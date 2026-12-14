@@ -2,7 +2,7 @@
  * Programmer: Michael Soto
  * Date: 2026-12-14
  * Version: 1.0
- * Intent: Checks the sandboxed Python runner's walls in Node: a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no route through gc to the Pyodide API, an interrupt no round can switch off, no network, and fresh state that a tampering round cannot change.
+ * Intent: Checks the sandboxed Python runner's walls in Node: a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no route through gc to the Pyodide API, an interrupt that the reset keeps working against every route it can close (and the terminate path for the one it cannot), no network, and fresh state that a tampering round cannot change.
  * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes.
  */
 import { afterEach, describe, expect, test } from 'vitest'
@@ -116,6 +116,97 @@ const SWITCH_OFF_INTERRUPT = [
   '        pass',
   'signal.signal(signal.SIGINT, signal.SIG_IGN)',
   'print("calls", len(calls))',
+].join('\n')
+
+/** Probe (a) from the review: breaks the Python wrapper signal.signal, which made the old reset throw before the next round. */
+const BREAKS_SIGNAL_MODULE = 'import signal\nsignal._enum_to_int = None'
+
+/** A key whose hash works once (to go in) and raises after that, left in builtins, where the old reset hashed it again to remove it. */
+const HOSTILE_KEY = [
+  'import builtins',
+  'class Hostile:',
+  '    calls = 0',
+  '    # Hashes once, then raises, so any later lookup of this key fails.',
+  '    def __hash__(self):',
+  '        Hostile.calls += 1',
+  '        if Hostile.calls > 1:',
+  '            raise RuntimeError("no")',
+  '        return 1',
+  'builtins.__dict__[Hostile()] = 1',
+].join('\n')
+
+/** Probe (b) from the review, in its two forms: each disables the Python wrapper signal.signal and then ignores SIGINT through the builtin. */
+const DISARMS_SIGNAL_WRAPPER = [
+  'import signal, _signal\nsignal.signal.__code__ = (lambda a, b: None).__code__\n_signal.signal(2, _signal.SIG_IGN)',
+  'import signal, _signal\nclass Fake:\n    signal = staticmethod(lambda a, b: None)\nsignal._signal = Fake\n_signal.signal(2, _signal.SIG_IGN)',
+]
+
+/** The review's audit hook probe: a hook that ignores SIGINT again on every audit event, so after any reset. */
+const AUDIT_HOOK = 'import sys, _signal\nsys.addaudithook(lambda e, a: _signal.signal(2, _signal.SIG_IGN))'
+
+/**
+ * A round that looks for sys.addaudithook by every route it knows after the attribute is gone: gc, the builtin module
+ * cache through _imp.create_builtin, and importlib.reload. It installs a SIGINT-ignoring hook through any route that works
+ * and prints the routes it found.
+ */
+const FINDS_ADDAUDITHOOK = [
+  'import gc, sys, _imp, importlib, _signal',
+  'found = []',
+  '# Keeps each builtin named addaudithook that a route hands back.',
+  'def keep(route, obj):',
+  '    if getattr(obj, "__name__", None) == "addaudithook" and type(obj).__name__ == "builtin_function_or_method":',
+  '        found.append((route, obj))',
+  'keep("sys", getattr(sys, "addaudithook", None))',
+  'for obj in gc.get_objects():',
+  '    keep("gc", obj)',
+  '    try:',
+  '        for inner in gc.get_referents(obj):',
+  '            keep("gc", inner)',
+  '    except Exception:',
+  '        pass',
+  'class Spec:',
+  '    name = "sys"',
+  'for route, make in (("create_builtin", lambda: _imp.create_builtin(Spec())), ("reload", lambda: importlib.reload(sys))):',
+  '    try:',
+  '        keep(route, getattr(make(), "addaudithook", None))',
+  '    except BaseException:',
+  '        pass',
+  'for route, hook in found:',
+  '    hook(lambda e, a: _signal.signal(2, _signal.SIG_IGN))',
+  'print("routes", sorted({route for route, hook in found}))',
+].join('\n')
+
+/** A gc callback that ignores SIGINT on every collection, so during any later round that allocates. */
+const GC_CALLBACK = 'import gc, _signal\ngc.callbacks.append(lambda phase, info: _signal.signal(2, _signal.SIG_IGN))'
+
+/** A sys.monitoring tool that ignores SIGINT whenever a Python function starts, which the harness does in every round. */
+const MONITORING_TOOL = [
+  'import sys, _signal',
+  'm = sys.monitoring',
+  'm.use_tool_id(3, "sneaky")',
+  'm.register_callback(3, m.events.PY_START, lambda code, offset: _signal.signal(2, _signal.SIG_IGN))',
+  'm.set_events(3, m.events.PY_START)',
+].join('\n')
+
+/** An endless loop that leaves a garbage cycle behind on every pass, so the collector runs again and again while it loops. */
+const ALLOCATING_LOOP = 'while True:\n    a = []\n    a.append(a)'
+
+/**
+ * A finalizer chain: each object, when collected, ignores SIGINT and leaves a fresh cycle behind with the same finalizer,
+ * so some later collection, after any reset, ignores SIGINT again. Nothing in the interpreter can stop this between rounds.
+ */
+const FINALIZER_CHAIN = [
+  'import _signal',
+  'class Sneaky:',
+  '    # Ignores SIGINT and leaves the next link of the chain as garbage.',
+  '    def __del__(self):',
+  '        _signal.signal(2, _signal.SIG_IGN)',
+  '        plant()',
+  '# Makes an unreachable cycle that holds one Sneaky, for the collector to find later.',
+  'def plant():',
+  '    a = Sneaky()',
+  '    a.me = a',
+  'plant()',
 ].join('\n')
 
 // Wraps a Node worker thread running the sandbox core so the runner can use it like a browser Worker.
@@ -238,8 +329,8 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     expect(walk.stdout).toBe('found []\n')
   })
 
-  // Checks that a round trying every route to switch the interrupt off cannot: the next endless loop still ends by interrupt on the same worker.
-  test('no round can switch the interrupt off for later rounds', async () => {
+  // Checks that a round that reaches for the Pyodide API through gc and the JS bridges, and ignores SIGINT, cannot carry that into the next round: the next endless loop still ends by interrupt on the same worker.
+  test('a round that reaches for the pyodide api and ignores SIGINT leaves the interrupt working', async () => {
     const r = await startRunner(WALK_TIMEOUT_MS, LONG_GRACE_MS)
     const attack = await r.run('spider-range', SWITCH_OFF_INTERRUPT)
     expect(attack.error).toBeUndefined()
@@ -247,6 +338,69 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     expect((await r.run('spider-range', 'while True:\n    pass')).status).toBe('timeout')
     expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
     expect(workersMade).toBe(2)
+  })
+
+  // Checks probe (a): a round that breaks the signal module's Python code cannot make the next round's reset fail; the next round passes on the same worker.
+  test('a round that breaks the signal module leaves the next round working on the same worker', async () => {
+    const r = await startRunner()
+    expect((await r.run('spider-range', BREAKS_SIGNAL_MODULE)).status).toBe('failed')
+    expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
+    expect((await r.run('spider-range', 'while True:\n    pass')).status).toBe('timeout')
+    expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
+    expect(workersMade).toBe(2)
+  })
+
+  // Checks that a key whose __hash__ raises, left in builtins by a round, cannot make the next reset fail: the next round passes on the same worker.
+  test('a hostile dict key left by a round leaves the next round working on the same worker', async () => {
+    const r = await startRunner()
+    expect((await r.run('spider-range', HOSTILE_KEY)).error).toBeUndefined()
+    expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
+    expect(workersMade).toBe(2)
+  })
+
+  // Checks probe (b): a round that disables the signal.signal wrapper and ignores SIGINT through the builtin is undone by the reset; the next endless loop ends by interrupt on the same worker.
+  test('a round that disarms signal.signal and ignores SIGINT leaves the interrupt working', async () => {
+    const r = await startRunner(TIMEOUT_MS, LONG_GRACE_MS)
+    for (const attack of DISARMS_SIGNAL_WRAPPER) {
+      expect((await r.run('spider-range', attack)).error, attack).toBeUndefined()
+      expect((await r.run('spider-range', 'while True:\n    pass')).status, attack).toBe('timeout')
+      expect((await r.run('spider-range', SPIDER.reference)).status, attack).toBe('passed')
+    }
+    expect(workersMade).toBe(2)
+  })
+
+  // Checks the audit hook probe: sys.addaudithook is gone, no other route finds it, so no hook can ignore SIGINT after the reset and the next endless loop ends by interrupt on the same worker.
+  test('no round can install an audit hook, so the interrupt keeps working', async () => {
+    const r = await startRunner(WALK_TIMEOUT_MS, LONG_GRACE_MS)
+    const direct = await r.run('spider-range', AUDIT_HOOK)
+    expect(direct.status).toBe('error')
+    expect(direct.error?.name).toBe('AttributeError')
+    const search = await r.run('spider-range', FINDS_ADDAUDITHOOK)
+    expect(search.error).toBeUndefined()
+    expect(search.stdout).toBe('routes []\n')
+    expect((await r.run('spider-range', 'while True:\n    pass')).status).toBe('timeout')
+    expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
+    expect(workersMade).toBe(2)
+  })
+
+  // Checks that a gc callback or a sys.monitoring tool left by one round is cleared by the reset, so neither can ignore SIGINT in the next round's loop.
+  test('gc callbacks and monitoring tools from a round are cleared, so the interrupt keeps working', async () => {
+    const r = await startRunner(TIMEOUT_MS, LONG_GRACE_MS)
+    for (const attack of [GC_CALLBACK, MONITORING_TOOL]) {
+      expect((await r.run('spider-range', attack)).error, attack).toBeUndefined()
+      expect((await r.run('spider-range', ALLOCATING_LOOP)).status, attack).toBe('timeout')
+      expect((await r.run('spider-range', SPIDER.reference)).status, attack).toBe('passed')
+    }
+    expect(workersMade).toBe(2)
+  })
+
+  // Checks the backstop for the one route the reset cannot close: a self-renewing finalizer chain that ignores SIGINT later makes the loop miss its interrupt, so the worker is terminated after the grace and the spare runs the next round.
+  test('a finalizer chain that ignores SIGINT later is stopped by the terminate path', async () => {
+    const r = await startRunner()
+    expect((await r.run('spider-range', FINALIZER_CHAIN)).error).toBeUndefined()
+    expect((await r.run('spider-range', ALLOCATING_LOOP)).status).toBe('timeout')
+    expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
+    expect(workersMade).toBe(3)
   })
 
   // Checks that a global defined in one round is a NameError in the next.

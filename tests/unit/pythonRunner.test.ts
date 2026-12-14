@@ -2,7 +2,7 @@
  * Programmer: Michael Soto
  * Date: 2026-12-14
  * Version: 1.0
- * Intent: Checks how the Python runner treats messages it did not ask for: a late ready or bootFailed from a worker that already booted, and replies whose shape or id match no pending round.
+ * Intent: Checks how the Python runner treats messages it did not ask for (a late ready or bootFailed from a worker that already booted, and replies whose shape or id match no pending round) a worker that reports its reset failed, and an interrupt that has to be written again.
  * Decision: A fake worker that answers only when the test says so stands in for the sandbox, so each stray message lands at a known moment without booting Pyodide.
  */
 import { afterEach, describe, expect, test } from 'vitest'
@@ -14,6 +14,8 @@ import type { RoundResult } from '../../src/runner/types.ts'
 /** A fake sandbox worker: it boots at once, keeps run requests until the test answers them, and lets the test post anything. */
 interface FakeWorker extends RunnerWorker {
   runs: Extract<WorkerRequest, { type: 'run' }>[]
+  terminated: boolean
+  interrupt: Int32Array | null
   send(message: unknown): void
 }
 
@@ -25,13 +27,19 @@ function fakeWorker(): FakeWorker {
   let deliver: (reply: unknown) => void = () => {}
   const fake: FakeWorker = {
     runs: [],
-    // Takes a message from the runner: answers boot with ready, keeps run requests for the test.
+    terminated: false,
+    interrupt: null,
+    // Takes a message from the runner: keeps the interrupt flag and answers boot with ready, keeps run requests for the test.
     postMessage(message) {
-      if (message.type === 'boot') queueMicrotask(() => deliver({ type: 'ready' }))
-      else fake.runs.push(message)
+      if (message.type === 'boot') {
+        fake.interrupt = new Int32Array(message.interrupt)
+        queueMicrotask(() => deliver({ type: 'ready' }))
+      } else fake.runs.push(message)
     },
-    // Does nothing: the fake has no thread to stop.
-    terminate() {},
+    // Records that the runner stopped this worker; the fake has no thread to stop.
+    terminate() {
+      fake.terminated = true
+    },
     // Keeps the runner's message handler so the fake can reply.
     listen(onMessage) {
       deliver = onMessage
@@ -47,10 +55,11 @@ function fakeWorker(): FakeWorker {
 let runner: PythonRunner | null = null
 let workers: FakeWorker[] = []
 
-// Starts a runner on fake workers and waits for its boot.
-async function startRunner(): Promise<PythonRunner> {
+// Starts a runner on fake workers (with the given time limits, if any) and waits for its boot.
+async function startRunner(limits: { timeoutMs?: number; graceMs?: number } = {}): Promise<PythonRunner> {
   workers = []
   runner = createPythonRunner({
+    ...limits,
     createWorker: () => {
       const fake = fakeWorker()
       workers.push(fake)
@@ -61,9 +70,9 @@ async function startRunner(): Promise<PythonRunner> {
   return runner
 }
 
-// Lets queued microtasks and the runner's pump run.
-async function settle(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 0))
+// Lets queued microtasks and the runner's pump run, after waiting the given milliseconds.
+async function settle(ms = 0): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 // Answers the active worker's latest run request with a passing result.
@@ -71,6 +80,12 @@ function answerLatest(): void {
   const active = workers[0]
   const request = active.runs[active.runs.length - 1]
   active.send({ type: 'result', id: request.id, result: PASSED })
+}
+
+// Answers the given worker's latest run request with a passing result.
+function answerOn(worker: FakeWorker): void {
+  const request = worker.runs[worker.runs.length - 1]
+  worker.send({ type: 'result', id: request.id, result: PASSED })
 }
 
 // Shuts the runner down after each test so no timer outlives it.
@@ -145,6 +160,55 @@ describe('python runner message guard', () => {
     expect(settled).toBe(false)
     answerLatest()
     await expect(round).resolves.toEqual(PASSED)
+    expect(workers).toHaveLength(2)
+  })
+
+  // Checks that a worker whose reset fails before a round is replaced, and the same round then runs on the promoted spare and gets its real result.
+  test('a worker that cannot reset is replaced and the round runs on the spare', async () => {
+    const r = await startRunner()
+    const round = r.run('spider-range', 'print(1)')
+    await settle()
+    workers[0].send({ type: 'resetFailed', id: workers[0].runs[0].id, message: 'reset broke' })
+    await settle()
+    expect(workers[0].terminated).toBe(true)
+    expect(workers).toHaveLength(3)
+    expect(workers[1].runs).toHaveLength(1)
+    expect(workers[1].runs[0].code).toBe('print(1)')
+    answerOn(workers[1])
+    await expect(round).resolves.toEqual(PASSED)
+    const next = r.run('spider-range', 'print(2)')
+    await settle()
+    answerOn(workers[1])
+    await expect(next).resolves.toEqual(PASSED)
+  })
+
+  // Checks that a round whose reset fails again on the fresh spare is rejected instead of being retried forever, and that worker is replaced too.
+  test('a round whose reset fails on the spare as well is rejected', async () => {
+    const r = await startRunner()
+    const round = r.run('spider-range', 'print(1)')
+    await settle()
+    workers[0].send({ type: 'resetFailed', id: workers[0].runs[0].id, message: 'reset broke' })
+    await settle()
+    workers[1].send({ type: 'resetFailed', id: workers[1].runs[0].id, message: 'reset broke again' })
+    await expect(round).rejects.toThrow('The Python sandbox failed: reset broke again')
+    expect(workers[1].terminated).toBe(true)
+    expect(workers).toHaveLength(4)
+  })
+
+  // Checks that an interrupt the worker wipes before reading it (Pyodide reads the flag and then clears it, so a write between the two is lost) is written again until the worker answers, and no longer after.
+  test('an unanswered interrupt is written again until the worker answers', async () => {
+    const r = await startRunner({ timeoutMs: 20, graceMs: 5000 })
+    const round = r.run('spider-range', 'while True:\n    pass')
+    await expect(round).resolves.toMatchObject({ status: 'timeout' })
+    const flag = workers[0].interrupt as Int32Array
+    expect(Atomics.load(flag, 0)).toBe(2)
+    Atomics.store(flag, 0, 0)
+    await settle(200)
+    expect(Atomics.load(flag, 0)).toBe(2)
+    workers[0].send({ type: 'interrupted', id: workers[0].runs[0].id })
+    Atomics.store(flag, 0, 0)
+    await settle(200)
+    expect(Atomics.load(flag, 0)).toBe(0)
     expect(workers).toHaveLength(2)
   })
 })

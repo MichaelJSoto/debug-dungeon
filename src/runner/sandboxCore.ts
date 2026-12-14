@@ -3,7 +3,7 @@
  * Date: 2026-12-14
  * Version: 1.0
  * Intent: The inside of the sandbox worker: boots Pyodide with the interrupt, the import blocker and no network, then runs each round in a freshly reset interpreter.
- * Decision: It never touches browser globals itself (the host passes the post function, the global scope and the Pyodide loader), so the same code runs in the browser worker and in a Node worker thread for tests; state is reset from snapshots held on the JS side and restored with builtin dict and list methods, so Python a round changed cannot undo the reset; Pyodide gets an empty frozen jsglobals, every Python route to its API is cut at boot, and the interrupt is armed again before every round, so no round can reach the worker or switch the interrupt off for later rounds.
+ * Decision: It never touches browser globals itself (the host passes the post function, the global scope and the Pyodide loader), so the same code runs in the browser worker and in a Node worker thread for tests; the reset calls only builtin functions and builtin dict and list methods captured at boot (never a lookup through a module a round can change), and clears each dict before refilling it so no round-defined __hash__ or __eq__ runs, so Python a round changed cannot undo or break the reset; it also clears gc callbacks and sys.monitoring tools, and sys.addaudithook is taken away at boot, so no round code is left to run after the reset except finalizers, which the terminate path covers; if the reset fails anyway the worker says so and is never used again; Pyodide gets an empty frozen jsglobals, every Python route to its API is cut at boot, and the interrupt is armed again before every round.
  */
 import type { PyodideInterface } from 'pyodide'
 import type { PyProxy } from 'pyodide/ffi'
@@ -66,6 +66,7 @@ export type WorkerReply =
   | { type: 'result'; id: number; result: RoundResult }
   | { type: 'interrupted'; id: number }
   | { type: 'crashed'; id: number; message: string }
+  | { type: 'resetFailed'; id: number; message: string }
 
 /** What the worker wrapper gives the sandbox: where replies go, the global scope to strip, and how to load Pyodide with the sandbox's settings. */
 export interface SandboxHost {
@@ -74,24 +75,21 @@ export interface SandboxHost {
   loadPyodide(options: SandboxLoadOptions): Promise<PyodideInterface>
 }
 
-/** A dict to put back: the live dict, its items at boot as an immutable tuple, and its keys at boot. */
-interface SavedDict {
-  target: Py
-  items: Py
-  keys: Set<string>
-}
-
-/** A list to put back: the live list and its items at boot as an immutable tuple. */
-interface SavedList {
+/** A dict or list to put back: the live container and its items at boot as an immutable tuple. */
+interface Saved {
   target: Py
   items: Py
 }
 
-/** A booted sandbox: the interpreter, its interrupt flag and the reset to run before every round. */
+/** sys.monitoring tool ids a round may claim (6 and 7 are the interpreter's own, for setprofile and settrace). */
+const MONITORING_TOOLS = [0, 1, 2, 3, 4, 5]
+
+/** A booted sandbox: the interpreter, its interrupt flag, the reset to run before every round, and whether a reset has failed (then no round may run here again). */
 interface Session {
   py: PyodideInterface
   interrupt: Int32Array
   reset(): void
+  broken: boolean
 }
 
 // Reports what each network global is in the given scope, for the test-build probe.
@@ -112,30 +110,23 @@ export function removeNetworkGlobals(scope: object): void {
 }
 
 // Takes a snapshot of a dict that can be put back later without running any Python a round could have changed.
-function saveDict(tuple: Py, target: Py): SavedDict {
-  const keys = new Set<string>()
-  for (const key of target) if (typeof key === 'string') keys.add(key)
-  return { target, items: tuple(target.items()), keys }
+function saveDict(tuple: Py, target: Py): Saved {
+  return { target, items: tuple(target.items()) }
 }
 
-// Puts a dict back to its snapshot: the saved values return and any key added since is removed.
-function restoreDict(saved: SavedDict): void {
+// Puts a dict back to its snapshot: emptied first (which hashes and compares nothing, so no key a round added can run code or raise), then refilled with the boot items, whose keys are all plain strings.
+function restoreDict(saved: Saved): void {
+  saved.target.clear()
   saved.target.update(saved.items)
-  const extra: unknown[] = []
-  for (const key of saved.target) if (typeof key !== 'string' || !saved.keys.has(key)) extra.push(key)
-  for (const key of extra) {
-    saved.target.pop(key)
-    if (key !== null && typeof key === 'object') (key as PyProxy).destroy()
-  }
 }
 
 // Puts a list back to its snapshot contents.
-function restoreList(saved: SavedList): void {
+function restoreList(saved: Saved): void {
   saved.target.clear()
   saved.target.extend(saved.items)
 }
 
-// Hides the JS bridges, drops blocked modules Pyodide already imported and cuts what still leads to them, warms up the harness and returns the reset that runs before every round.
+// Hides the JS bridges, drops blocked modules Pyodide already imported and cuts what still leads to them, warms up the harness, takes away sys.addaudithook and returns the reset that runs before every round.
 async function guard(py: PyodideInterface): Promise<() => void> {
   for (const name of JS_BRIDGES) py.unregisterJsModule(name)
   const builtins: Py = py.pyimport('builtins')
@@ -154,12 +145,16 @@ async function guard(py: PyodideInterface): Promise<() => void> {
   const boot = loadSandbox()
   boot.get('forget')(blocked)
   boot.get('sever')(blocked)
-  boot.destroy()
-  const signals: Py = py.pyimport('signal')
-  const { signal: setSignal, SIGINT, default_int_handler: defaultIntHandler } = signals
+  // The builtin _signal.signal and its SIGINT values, not the Python wrapper signal.signal, whose code and module globals a round can replace.
+  const rawSignal: Py = py.pyimport('_signal')
+  const { signal: setSignal, SIGINT, default_int_handler: defaultIntHandler } = rawSignal
+  const gcCallbacks: Py = py.pyimport('gc').callbacks
+  const { clear_tool_id: clearToolId, free_tool_id: freeToolId } = sys.monitoring
   const metaPath = sys.meta_path
   const finders = tuple(metaPath)
   await runChallenge(py, WARM_UP, WARM_UP.reference)
+  boot.get('seal')()
+  boot.destroy()
 
   const modules = sys.modules
   const dicts = [saveDict(tuple, modules)]
@@ -169,8 +164,13 @@ async function guard(py: PyodideInterface): Promise<() => void> {
   const recursionLimit = sys.getrecursionlimit()
   const importerCache = sys.path_importer_cache
 
-  // Puts the interpreter back to its boot snapshot, installs a brand new import blocker in front of Pyodide's own finders and gives SIGINT its default handler back.
+  // Drops the gc callbacks and monitoring tools a round left, puts the interpreter back to its boot snapshot, installs a brand new import blocker in front of Pyodide's own finders and gives SIGINT its default handler back, last, so nothing that runs during the reset can undo it.
   return () => {
+    gcCallbacks.clear()
+    for (const tool of MONITORING_TOOLS) {
+      clearToolId(tool)
+      freeToolId(tool)
+    }
     for (const saved of dicts) restoreDict(saved)
     for (const saved of lists) restoreList(saved)
     importerCache.clear()
@@ -205,7 +205,7 @@ async function boot(host: SandboxHost, interruptBuffer: SharedArrayBuffer): Prom
   const reset = await guard(py)
   reset()
   removeNetworkGlobals(host.scope)
-  return { py, interrupt, reset }
+  return { py, interrupt, reset, broken: false }
 }
 
 // Says whether an error thrown out of Pyodide is the KeyboardInterrupt the runner's timeout raised.
@@ -213,12 +213,28 @@ function isInterrupt(error: unknown): boolean {
   return error instanceof Error && Reflect.get(error, 'type') === 'KeyboardInterrupt'
 }
 
-// Runs one round: arms the interrupt again, resets the interpreter and the harness, then runs the player's code.
-async function runRound(host: SandboxHost, session: Session, id: number, challenge: Challenge, code: string): Promise<void> {
+// Arms the interrupt again and resets the interpreter and the harness; returns why it failed, or null, and marks the session broken on failure so no round runs here again.
+function prepareRound(session: Session): string | null {
+  if (session.broken) return 'An earlier reset failed.'
   try {
     armInterrupt(session.py, session.interrupt)
     session.reset()
     resetHarness(session.py)
+    return null
+  } catch (error) {
+    session.broken = true
+    return error instanceof Error ? error.message : String(error)
+  }
+}
+
+// Runs one round: prepares a fresh interpreter (or tells the runner this worker cannot be used, before any player code runs), then runs the player's code.
+async function runRound(host: SandboxHost, session: Session, id: number, challenge: Challenge, code: string): Promise<void> {
+  const failure = prepareRound(session)
+  if (failure !== null) {
+    host.post({ type: 'resetFailed', id, message: failure })
+    return
+  }
+  try {
     const result = await runChallenge(session.py, challenge, code)
     host.post({ type: 'result', id, result })
   } catch (error) {

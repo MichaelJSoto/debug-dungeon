@@ -3,7 +3,7 @@
  * Date: 2026-12-14
  * Version: 1.0
  * Intent: The game's way to run a player's Python: one sandboxed worker runs rounds one at a time with a time limit, and a warm spare stands by to replace it.
- * Decision: A round that runs past timeoutMs is answered as a timeout at once and the worker is interrupted; only if it stays silent for graceMs more is it terminated and the spare promoted, so a stuck loop costs one round, never the run. The worker factory is an option so Node tests can supply worker threads. Every reply is checked before it is used: a worker that already booted cannot boot or fail its boot again, and a reply whose shape or id matches no pending round is dropped, so a forged message cannot end the session.
+ * Decision: A round that runs past timeoutMs is answered as a timeout at once and the worker is interrupted, with the interrupt written again every INTERRUPT_REPEAT_MS because Pyodide reads and then clears the flag in two steps and can wipe a write that lands between them; only if it stays silent for graceMs more is it terminated and the spare promoted, so a stuck loop costs one round, never the run. The worker factory is an option so Node tests can supply worker threads. Every reply is checked before it is used: a worker that already booted cannot boot or fail its boot again, and a reply whose shape or id matches no pending round is dropped, so a forged message cannot end the session. A worker whose per-round reset fails is replaced and the round runs again on the spare (once), so a reset failure never costs the player a round.
  */
 import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
 import type { Challenge } from '../challenges/types.ts'
@@ -44,10 +44,11 @@ interface Slot {
   failure: Error | null
 }
 
-/** A round waiting for its turn. */
+/** A round waiting for its turn, and how many workers have already failed to reset for it. */
 interface Job {
   challenge: Challenge
   code: string
+  resetFailures: number
   resolve(result: RoundResult): void
   reject(error: Error): void
 }
@@ -60,7 +61,11 @@ interface Current {
   timedOut: boolean
   timer: ReturnType<typeof setTimeout>
   grace: ReturnType<typeof setTimeout> | null
+  repeat: ReturnType<typeof setInterval> | null
 }
+
+/** How often an unanswered interrupt is written again: Pyodide reads the flag and then clears it, so a write between the two is lost. */
+const INTERRUPT_REPEAT_MS = 50
 
 /** The statuses a round result may carry. */
 const STATUSES: ReadonlySet<unknown> = new Set(['passed', 'failed', 'error', 'timeout', 'blocked'])
@@ -91,6 +96,7 @@ function isWorkerReply(value: unknown): value is WorkerReply {
     case 'interrupted':
       return Number.isInteger(value.id)
     case 'crashed':
+    case 'resetFailed':
       return Number.isInteger(value.id) && typeof value.message === 'string'
     default:
       return false
@@ -168,14 +174,16 @@ export function createPythonRunner(opts: PythonRunnerOptions = {}): PythonRunner
     const job = queue.shift() as Job
     const id = nextId++
     const slot = active
-    current = { id, job, slot, timedOut: false, timer: setTimeout(() => onTimeout(id), timeoutMs), grace: null }
+    current = { id, job, slot, timedOut: false, timer: setTimeout(() => onTimeout(id), timeoutMs), grace: null, repeat: null }
     slot.worker.postMessage({ type: 'run', id, challenge: job.challenge, code: job.code })
   }
 
-  // Answers a round that ran too long as a timeout, interrupts it, and gives the worker graceMs to answer.
+  // Answers a round that ran too long as a timeout, interrupts it (again and again until it answers, so a lost write cannot strand it), and gives the worker graceMs to answer.
   function onTimeout(id: number): void {
     if (!current || current.id !== id) return
-    Atomics.store(current.slot.interrupt, 0, 2)
+    const interrupt = current.slot.interrupt
+    Atomics.store(interrupt, 0, 2)
+    current.repeat = setInterval(() => Atomics.store(interrupt, 0, 2), INTERRUPT_REPEAT_MS)
     current.timedOut = true
     current.job.resolve(timeoutResult())
     current.grace = setTimeout(() => onGraceOver(id), graceMs)
@@ -184,7 +192,7 @@ export function createPythonRunner(opts: PythonRunnerOptions = {}): PythonRunner
   // Terminates a worker that never answered its interrupt and moves on with the spare.
   function onGraceOver(id: number): void {
     if (!current || current.id !== id) return
-    current = null
+    finishCurrent()
     replaceActive()
     pump()
   }
@@ -196,12 +204,13 @@ export function createPythonRunner(opts: PythonRunnerOptions = {}): PythonRunner
     spare = makeSlot()
   }
 
-  // Ends the current round: clears its timers and frees the worker.
+  // Ends the current round: clears its timers (and stops writing the interrupt) and frees the worker.
   function finishCurrent(): Current | null {
     const done = current
     if (done) {
       clearTimeout(done.timer)
       if (done.grace) clearTimeout(done.grace)
+      if (done.repeat) clearInterval(done.repeat)
     }
     current = null
     return done
@@ -231,7 +240,17 @@ export function createPythonRunner(opts: PythonRunnerOptions = {}): PythonRunner
       if (!done.timedOut) done.job.reject(new Error(`The Python sandbox failed: ${reply.message}`))
       replaceActive()
     }
+    if (reply.type === 'resetFailed') retryOnSpare(done.job, reply.message, done.timedOut)
     pump()
+  }
+
+  // Replaces a worker whose reset failed before the round's code ran, and puts the round first in line for the promoted spare; a round whose reset fails a second time is rejected, and one already answered as a timeout is not run again.
+  function retryOnSpare(job: Job, message: string, answered: boolean): void {
+    replaceActive()
+    if (answered) return
+    job.resetFailures += 1
+    if (job.resetFailures > 1) job.reject(new Error(`The Python sandbox failed: ${message}`))
+    else queue.unshift(job)
   }
 
   // Handles a worker that failed outright: a booting worker fails its boot, and the active one is replaced.
@@ -258,7 +277,7 @@ export function createPythonRunner(opts: PythonRunnerOptions = {}): PythonRunner
       const challenge = PYTHON_CHALLENGES[challengeId]
       if (!challenge) return Promise.reject(new Error(`No Python challenge with id ${challengeId}.`))
       return new Promise<RoundResult>((resolve, reject) => {
-        queue.push({ challenge, code, resolve, reject })
+        queue.push({ challenge, code, resetFailures: 0, resolve, reject })
         pump()
       })
     },
