@@ -3,7 +3,7 @@
  * Date: 2026-12-14
  * Version: 1.0
  * Intent: The three tutorial typed rounds, posed by the senior dev's notes: text to number, an if/elif/else ladder, and a counting loop.
- * Decision: Function rounds get at least 3 value tests picked so every listed wrong answer fails one (hp 10 and 15 for bug_size); the stdout round takes no input, so it has exactly 1 printed-output test.
+ * Decision: Function rounds get at least 3 value tests picked so every listed wrong answer fails one (hp 10 and 15 for bug_size), plus a zero test where the input is a number; the stdout round takes no input, so it has exactly 1 printed-output test.
  */
 import type { Challenge } from '../types.ts'
 
@@ -47,6 +47,7 @@ export const TUTORIAL_CHALLENGES: Record<string, Challenge> = {
     prompt: 'Return "small" under 10 HP, "medium" under 20, else "large".',
     entry: { kind: 'function', name: 'bug_size' },
     valueTests: [
+      { args: [0], expected: 'small' },
       { args: [5], expected: 'small' },
       { args: [10], expected: 'medium' },
       { args: [15], expected: 'medium' },

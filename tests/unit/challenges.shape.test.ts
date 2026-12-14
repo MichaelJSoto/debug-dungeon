@@ -92,6 +92,13 @@ test.each(ALL)('%s has the right value tests for its entry kind', (_key, challen
   }
 })
 
+// Checks a function that takes a number has a zero test and one that takes a list has an empty-list test.
+test.each(ALL)('%s tests zero or an empty list where its input allows it', (_key, challenge) => {
+  const firstArgs = challenge.valueTests.flatMap((valueTest) => ('args' in valueTest ? [valueTest.args[0]] : []))
+  if (firstArgs.some((arg) => typeof arg === 'number')) expect(firstArgs).toContain(0)
+  if (firstArgs.some((arg) => Array.isArray(arg))) expect(firstArgs).toContainEqual([])
+})
+
 // Checks the reference and wrong answers are complete programs, and function ones define the entry function.
 test.each(ALL)('%s has a runnable-shaped reference and at least one wrong answer', (_key, challenge) => {
   const programs = [challenge.reference, ...challenge.wrongAnswers.map((wrong) => wrong.code)]
