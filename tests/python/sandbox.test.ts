@@ -2,7 +2,7 @@
  * Programmer: Michael Soto
  * Date: 2026-12-14
  * Version: 1.0
- * Intent: Checks the sandboxed Python runner's walls in Node: a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no route through gc to the Pyodide API, an interrupt that the reset keeps working against every route it can close (and the terminate path for the one it cannot), no network, and fresh state that a tampering round cannot change.
+ * Intent: Checks the sandboxed Python runner's walls in Node: a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no route through gc to the Pyodide API, an interrupt that keeps working after each of the named attack rounds (and the terminate path for a finalizer chain the reset does not stop), no network, and fresh state after the listed tampering rounds.
  * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes.
  */
 import { afterEach, describe, expect, test } from 'vitest'
@@ -329,7 +329,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     expect(walk.stdout).toBe('found []\n')
   })
 
-  // Checks that a round that reaches for the Pyodide API through gc and the JS bridges, and ignores SIGINT, cannot carry that into the next round: the next endless loop still ends by interrupt on the same worker.
+  // Checks that a round that reaches for the Pyodide API through gc and the JS bridges, and ignores SIGINT, does not carry that into the next round: the next endless loop still ends by interrupt on the same worker.
   test('a round that reaches for the pyodide api and ignores SIGINT leaves the interrupt working', async () => {
     const r = await startRunner(WALK_TIMEOUT_MS, LONG_GRACE_MS)
     const attack = await r.run('spider-range', SWITCH_OFF_INTERRUPT)
@@ -340,7 +340,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     expect(workersMade).toBe(2)
   })
 
-  // Checks probe (a): a round that breaks the signal module's Python code cannot make the next round's reset fail; the next round passes on the same worker.
+  // Checks probe (a): a round that breaks the signal module's Python code does not make the next round's reset fail; the next round passes on the same worker.
   test('a round that breaks the signal module leaves the next round working on the same worker', async () => {
     const r = await startRunner()
     expect((await r.run('spider-range', BREAKS_SIGNAL_MODULE)).status).toBe('failed')
@@ -350,7 +350,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     expect(workersMade).toBe(2)
   })
 
-  // Checks that a key whose __hash__ raises, left in builtins by a round, cannot make the next reset fail: the next round passes on the same worker.
+  // Checks that a key whose __hash__ raises, left in builtins by a round, does not make the next reset fail: the next round passes on the same worker.
   test('a hostile dict key left by a round leaves the next round working on the same worker', async () => {
     const r = await startRunner()
     expect((await r.run('spider-range', HOSTILE_KEY)).error).toBeUndefined()
@@ -369,8 +369,8 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     expect(workersMade).toBe(2)
   })
 
-  // Checks the audit hook probe: sys.addaudithook is gone, no other route finds it, so no hook can ignore SIGINT after the reset and the next endless loop ends by interrupt on the same worker.
-  test('no round can install an audit hook, so the interrupt keeps working', async () => {
+  // Checks the audit hook probe: calling sys.addaudithook fails, a search of sys, gc objects and their referents, _imp.create_builtin and importlib.reload finds no copy of it, and the next endless loop ends by interrupt on the same worker.
+  test('the audit hook probe finds no addaudithook and the interrupt keeps working', async () => {
     const r = await startRunner(WALK_TIMEOUT_MS, LONG_GRACE_MS)
     const direct = await r.run('spider-range', AUDIT_HOOK)
     expect(direct.status).toBe('error')
@@ -383,8 +383,8 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     expect(workersMade).toBe(2)
   })
 
-  // Checks that a gc callback or a sys.monitoring tool left by one round is cleared by the reset, so neither can ignore SIGINT in the next round's loop.
-  test('gc callbacks and monitoring tools from a round are cleared, so the interrupt keeps working', async () => {
+  // Checks that a gc callback or a sys.monitoring tool left by one round is cleared by the reset, and the next round's allocating loop still ends by interrupt on the same worker.
+  test('a gc callback or monitoring tool left by a round is cleared and the interrupt keeps working', async () => {
     const r = await startRunner(TIMEOUT_MS, LONG_GRACE_MS)
     for (const attack of [GC_CALLBACK, MONITORING_TOOL]) {
       expect((await r.run('spider-range', attack)).error, attack).toBeUndefined()
@@ -394,7 +394,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     expect(workersMade).toBe(2)
   })
 
-  // Checks the backstop for the one route the reset cannot close: a self-renewing finalizer chain that ignores SIGINT later makes the loop miss its interrupt, so the worker is terminated after the grace and the spare runs the next round.
+  // Checks the backstop for a route the reset does not close: a self-renewing finalizer chain that ignores SIGINT later makes the loop miss its interrupt, so the worker is terminated after the grace and the spare runs the next round.
   test('a finalizer chain that ignores SIGINT later is stopped by the terminate path', async () => {
     const r = await startRunner()
     expect((await r.run('spider-range', FINALIZER_CHAIN)).error).toBeUndefined()
@@ -412,8 +412,8 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     expect(result.error?.name).toBe('NameError')
   })
 
-  // Checks that rounds which rewrite builtins, the harness's globals, sys or the harness's json module leave the next round's result unchanged, without a new worker.
-  test('tampering rounds do not change the next round', async () => {
+  // Checks that the five rounds listed here, which rewrite builtins, the harness's globals, sys or json.dumps, leave the next round's result unchanged, without a new worker.
+  test('the listed tampering rounds do not change the next round', async () => {
     const r = await startRunner()
     const tampers = [
       'import builtins\nbuiltins.print = None',

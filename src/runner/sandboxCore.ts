@@ -3,7 +3,7 @@
  * Date: 2026-12-14
  * Version: 1.0
  * Intent: The inside of the sandbox worker: boots Pyodide with the interrupt, the import blocker and no network, then runs each round in a freshly reset interpreter.
- * Decision: It never touches browser globals itself (the host passes the post function, the global scope and the Pyodide loader), so the same code runs in the browser worker and in a Node worker thread for tests; the reset calls only builtin functions and builtin dict and list methods captured at boot (never a lookup through a module a round can change), and clears each dict before refilling it so no round-defined __hash__ or __eq__ runs, so Python a round changed cannot undo or break the reset; it also clears gc callbacks and sys.monitoring tools, and sys.addaudithook is taken away at boot, so no round code is left to run after the reset except finalizers, which the terminate path covers; if the reset fails anyway the worker says so and is never used again; Pyodide gets an empty frozen jsglobals, every Python route to its API is cut at boot, and the interrupt is armed again before every round.
+ * Decision: It never touches browser globals itself (the host passes the post function, the global scope and the Pyodide loader), so the same code runs in the browser worker and in a Node worker thread for tests. Before every round the reset restores builtins, the saved modules, sys.meta_path, the SIGINT handler captured at boot, gc callbacks and sys.monitoring, calling only builtins captured at boot and clearing each dict before refilling it, which closes the routes the sandbox tests name; sys.addaudithook is taken away at boot. It does not wall the interpreter off from itself: a round that rewrites stdlib code the harness calls (json, contextlib and the like) can still make a later round skip the interrupt, and then the terminate-and-promote path ends that round; finalizers a round leaves behind are the same case. Either way only the player's own session is affected, never JS or the network; a fresh interpreter per round is the Stage 2 option. If the reset fails the worker says so and is never used again; Pyodide gets an empty frozen jsglobals, every Python route to its API is cut at boot, and the interrupt is armed again before every round.
  */
 import type { PyodideInterface } from 'pyodide'
 import type { PyProxy } from 'pyodide/ffi'
@@ -164,13 +164,8 @@ async function guard(py: PyodideInterface): Promise<() => void> {
   const recursionLimit = sys.getrecursionlimit()
   const importerCache = sys.path_importer_cache
 
-  // Drops the gc callbacks and monitoring tools a round left, puts the interpreter back to its boot snapshot, installs a brand new import blocker in front of Pyodide's own finders and gives SIGINT its default handler back, last, so nothing that runs during the reset can undo it.
+  // Puts the interpreter back to its boot snapshot, installs a brand new import blocker in front of Pyodide's own finders, then drops the gc callbacks and monitoring tools a round left and gives SIGINT its default handler back, last, so code that runs during the earlier steps cannot re-add a callback or tool, or ignore SIGINT, after they are cleared.
   return () => {
-    gcCallbacks.clear()
-    for (const tool of MONITORING_TOOLS) {
-      clearToolId(tool)
-      freeToolId(tool)
-    }
     for (const saved of dicts) restoreDict(saved)
     for (const saved of lists) restoreList(saved)
     importerCache.clear()
@@ -184,12 +179,17 @@ async function guard(py: PyodideInterface): Promise<() => void> {
     settrace(undefined)
     setprofile(undefined)
     setrecursionlimit(recursionLimit)
+    gcCallbacks.clear()
+    for (const tool of MONITORING_TOOLS) {
+      clearToolId(tool)
+      freeToolId(tool)
+    }
     const previous: unknown = setSignal(SIGINT, defaultIntHandler)
     if (previous !== null && typeof previous === 'object') (previous as PyProxy).destroy()
   }
 }
 
-// Clears the interrupt flag and hands Pyodide the runner's buffer again, so a round that switched the interrupt off cannot carry that into the next round.
+// Clears the interrupt flag and hands Pyodide the runner's buffer again, so a round that swapped or cleared Pyodide's interrupt buffer does not carry that into the next round.
 function armInterrupt(py: PyodideInterface, interrupt: Int32Array): void {
   Atomics.store(interrupt, 0, 0)
   py.setInterruptBuffer(interrupt)
