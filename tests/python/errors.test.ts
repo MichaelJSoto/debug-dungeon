@@ -1,0 +1,152 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-14
+ * Version: 1.0
+ * Intent: Checks how the harness reports trouble in the player's code: syntax errors, exceptions, blocked imports, missing functions, runaway output and behavior checks.
+ * Decision: A tiny made-up challenge drives most cases so each test isolates one rule, and plainError is checked directly because its lines are also the Rubber Duck's words.
+ */
+import { beforeAll, describe, expect, test } from 'vitest'
+import { loadPyodide } from 'pyodide'
+import type { PyodideInterface } from 'pyodide'
+import type { Challenge } from '../../src/challenges/types.ts'
+import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
+import { plainError, runChallenge } from '../../src/runner/harness.ts'
+
+let py: PyodideInterface
+
+// Loads Pyodide once from node_modules before any round runs.
+beforeAll(async () => {
+  py = await loadPyodide()
+}, 60_000)
+
+const addBonus = PYTHON_CHALLENGES['tutorial-t1']
+
+/** A small stdout round used to isolate one rule at a time. */
+const printHi: Challenge = {
+  id: 'test-print-hi',
+  tier: 1,
+  bug: 'test',
+  prompt: 'Print hi.',
+  entry: { kind: 'stdout' },
+  valueTests: [{ stdout: 'hi' }],
+  behaviorChecks: [],
+  reference: 'print("hi")',
+  wrongAnswers: [],
+  hints: { syntax: '', full: '' },
+  damageOnFail: 1,
+}
+
+describe('errors in the player code', () => {
+  // Checks that a missing colon is a SyntaxError on line 1, with a plain line for the player.
+  test('syntax error on the first line', async () => {
+    const result = await runChallenge(py, addBonus, 'def add_bonus(text)\n return 1')
+    expect(result.status).toBe('error')
+    expect(result.error?.name).toBe('SyntaxError')
+    expect(result.error?.line).toBe(1)
+    expect(result.error?.plain).toBe(plainError('SyntaxError'))
+  })
+
+  // Checks that a body with the wrong indent reports IndentationError on its own line.
+  test('indentation error', async () => {
+    const result = await runChallenge(py, addBonus, 'def add_bonus(text):\nreturn 1')
+    expect(result.status).toBe('error')
+    expect(result.error?.name).toBe('IndentationError')
+    expect(result.error?.line).toBe(2)
+  })
+
+  // Checks that an exception raised on line 1 at definition time is reported as the player's line 1.
+  test('exception on the first line', async () => {
+    const result = await runChallenge(py, printHi, 'raise ValueError("x")')
+    expect(result.status).toBe('error')
+    expect(result.error?.name).toBe('ValueError')
+    expect(result.error?.line).toBe(1)
+    expect(result.error?.message).toBe('x')
+    expect(result.error?.plain).not.toBe('')
+  })
+
+  // Checks that an exception during a test call points at the line inside the player's function.
+  test('exception inside the called function', async () => {
+    const result = await runChallenge(py, addBonus, 'def add_bonus(text):\n    total = 3\n    return text + total')
+    expect(result.status).toBe('error')
+    expect(result.error?.name).toBe('TypeError')
+    expect(result.error?.line).toBe(3)
+    expect(result.tests[0]).toMatchObject({ label: "add_bonus('5')", passed: false })
+  })
+
+  // Checks that an exception raised from a builtin still reports the player's line, not one inside Python.
+  test('exception from a builtin', async () => {
+    const result = await runChallenge(py, addBonus, 'def add_bonus(text):\n    return int("five")')
+    expect(result.error?.name).toBe('ValueError')
+    expect(result.error?.line).toBe(2)
+  })
+
+  // Checks that a global from one round is gone in the next, because every round gets a fresh namespace.
+  test('each round starts with a fresh namespace', async () => {
+    await runChallenge(py, printHi, 'leftover = "hi"\nprint(leftover)')
+    const result = await runChallenge(py, printHi, 'print(leftover)')
+    expect(result.status).toBe('error')
+    expect(result.error?.name).toBe('NameError')
+  })
+})
+
+describe('other outcomes', () => {
+  // Checks that the sandbox's blocked-module message maps to status blocked.
+  test('blocked import', async () => {
+    const result = await runChallenge(py, printHi, `raise ModuleNotFoundError("That module isn't available in the dungeon.")`)
+    expect(result.status).toBe('blocked')
+    expect(result.error?.line).toBe(1)
+  })
+
+  // Checks that an ordinary missing module is a normal error, not a block.
+  test('ordinary missing module is an error', async () => {
+    const result = await runChallenge(py, printHi, 'import no_such_module_here')
+    expect(result.status).toBe('error')
+    expect(result.error?.name).toBe('ModuleNotFoundError')
+  })
+
+  // Checks that a missing function of the right name fails with a row that says so, rather than crashing.
+  test('missing function', async () => {
+    const result = await runChallenge(py, addBonus, 'def add_points(text):\n    return int(text) + 3')
+    expect(result.status).toBe('failed')
+    expect(result.error).toBeUndefined()
+    expect(result.tests).toHaveLength(1)
+    expect(result.tests[0].passed).toBe(false)
+    expect(result.tests[0].got).toContain('add_bonus')
+  })
+
+  // Checks that output past 10,000 characters stops the round as failed with "Too much output".
+  test('too much output', async () => {
+    const result = await runChallenge(py, printHi, 'for i in range(100000):\n    try:\n        print("hi")\n    except Exception:\n        pass')
+    expect(result.status).toBe('failed')
+    expect(result.stdout.length).toBe(10_000)
+    expect(JSON.stringify(result.tests)).toContain('Too much output')
+  })
+
+  // Checks that right values written the forbidden way still fail the behavior check.
+  test('behavior check fails on a library call', async () => {
+    const result = await runChallenge(py, PYTHON_CHALLENGES['bomb-2'], 'def count_live(wires):\n    for w in wires:\n        pass\n    return sum(wires)')
+    expect(result.status).toBe('failed')
+    expect(result.tests.every((t) => t.passed)).toBe(true)
+    expect(result.behavior).toEqual([
+      { kind: 'usesLoop', passed: true },
+      { kind: 'noLibraryCall', passed: false },
+    ])
+  })
+})
+
+describe('plainError', () => {
+  const NAMES = ['SyntaxError', 'IndentationError', 'NameError', 'TypeError', 'ValueError', 'IndexError', 'ZeroDivisionError']
+
+  // Checks that each named error has its own hand-written line, distinct from the fallback.
+  test('each named error has its own line', () => {
+    const lines = NAMES.map(plainError)
+    expect(new Set(lines).size).toBe(NAMES.length)
+    expect(lines).not.toContain(plainError('SomethingElseError'))
+    for (const line of lines) expect(line.length).toBeGreaterThan(0)
+  })
+
+  // Checks that no line uses an em or en dash, per the copy rules.
+  test('no em or en dashes', () => {
+    for (const name of [...NAMES, 'SomethingElseError']) expect(plainError(name)).not.toMatch(/[\u2013\u2014]/)
+  })
+})

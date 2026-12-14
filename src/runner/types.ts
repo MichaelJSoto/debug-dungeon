@@ -1,0 +1,16 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-14
+ * Version: 1.0
+ * Intent: The result shape of one typed round, shared by the Node tests, the Web Worker and the screens that show it.
+ * Decision: expected and got are display strings (Python repr) made by the harness, so the screens never format Python values themselves.
+ */
+
+/** What happened when the player's code ran against a challenge. */
+export interface RoundResult {
+  status: 'passed' | 'failed' | 'error' | 'timeout' | 'blocked'
+  tests: { label: string; passed: boolean; expected: string; got: string }[]
+  behavior: { kind: string; passed: boolean }[]
+  error?: { name: string; line: number | null; message: string; plain: string }
+  stdout: string
+}
