@@ -1,0 +1,23 @@
+# Programmer: Michael Soto
+# Date: 2026-12-14
+# Version: 1.0
+# Intent: Continuous integration that installs, tests and builds on every push and pull request.
+# Decision: One Ubuntu job on Node 22 with npm ci, so CI installs exactly what package-lock.json pins.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
