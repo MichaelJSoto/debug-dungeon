@@ -5,6 +5,9 @@
   "description": "A browser roguelike that teaches Python.",
   "author": "Michael Soto",
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
