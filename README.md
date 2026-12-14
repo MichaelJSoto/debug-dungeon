@@ -14,7 +14,7 @@ Next is Stage 2: the screens.
 
 ## Getting started
 
-Needs Node 22.12 or newer.
+Needs Node 22.18 or newer on the 22 line, or Node 24, or Node 26 and up. Node 23 and 25 are not supported.
 
 ```sh
 npm install
@@ -74,10 +74,11 @@ Player code is untrusted, so it never runs on the page.
 - **Time limit.** A round gets 3 seconds. After that the player gets the timeout result right away, and the runner interrupts Python through a `SharedArrayBuffer`. That buffer is why the site sends COOP and COEP headers: they make the page cross-origin isolated. If the worker has not answered 1 second after the interrupt, the runner terminates it, promotes a warm spare worker and starts a new spare. A stuck loop costs one round, never the run.
 - **Output cap.** Printed output is capped at 10,000 characters.
 - **Blocked modules.** An import blocker refuses `js`, `pyodide`, `pyodide_js`, `ctypes` and `micropip`, along with their submodules, and any copies Pyodide already imported are dropped at boot.
-- **No network.** After Pyodide loads, the worker deletes `fetch`, `XMLHttpRequest`, `WebSocket` and `importScripts`. Pyodide gets an empty, frozen `jsglobals`, so Python never sees the worker's global scope. These are extra layers. The main wall is the Content Security Policy: `connect-src 'self'` lets the page and its workers connect only to the site itself.
+- **The wall is the Content Security Policy.** Pyodide's internal `_pyodide_core` module can still hand Python JavaScript objects, and through them the JavaScript `Function` constructor. The CSP is what stops that: it has no `'unsafe-eval'`, so a string can't be turned into JavaScript, and `connect-src 'self'` lets the page and its workers connect only to the site itself. A browser test checks that a round going this way gets an error. `npm run dev` sends no CSP, so the dev server is not a sandbox for untrusted code.
+- **Second layer.** After Pyodide loads, the worker deletes `fetch`, `XMLHttpRequest`, `WebSocket` and `importScripts`, and Pyodide gets an empty, frozen `jsglobals`. With the block list above, these cut the obvious routes to JavaScript and the network. They are not what stops the route above.
 - **Clean rounds.** Player code runs in a fresh namespace, and before every round the worker resets the builtins, loaded modules, import hooks and other interpreter state it saved at boot.
 
-**Known limit.** One interpreter serves the whole run, so code in one round can still tamper with the Python interpreter for that player's own later rounds. It cannot reach the page or the network, and the terminate path still ends a stuck round. A fresh interpreter per round is a later option.
+**Known limit.** One interpreter serves the whole run, so code in one round can still tamper with the Python interpreter for that player's own later rounds. Under the site's CSP it cannot reach the page or another site, and the terminate path still ends a stuck round. A fresh interpreter per round is a later option.
 
 ## Hosting
 

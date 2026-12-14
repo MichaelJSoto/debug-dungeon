@@ -3,7 +3,7 @@
  * Date: 2026-12-14
  * Version: 1.0
  * Intent: The browser's sandbox worker: loads the self-hosted Pyodide and passes the runner's messages to the sandbox core.
- * Decision: A thin wrapper over sandboxCore so the walls are tested in Node too; it passes the core's load options (an empty frozen jsglobals) straight to loadPyodide so Python never sees self; the network probe exists only when import.meta.env.MODE is 'test' (the e2e build), so a production build strips it and never answers it.
+ * Decision: A thin wrapper over sandboxCore so the walls are tested in Node too; it passes the core's load options (an empty frozen jsglobals) straight to loadPyodide as a second layer, since _pyodide_core can still reach the JS Function constructor and the site's CSP (no 'unsafe-eval', connect-src 'self') is the wall that stops it; the network probe exists only when import.meta.env.MODE is 'test' (the e2e build), so a production build strips it and never answers it.
  */
 /// <reference types="vite/client" />
 import type { PyodideInterface } from 'pyodide'
