@@ -2,9 +2,10 @@
  * Programmer: Michael Soto
  * Date: 2026-12-14
  * Version: 1.0
- * Intent: The card fight rules: start a fight, play and take back cards, and end a turn by running the program and then the bug's intent.
+ * Intent: The card fight rules: start a fight, play and take back cards, and end a turn by running the program and then the bug's intent and its effects.
  * Decision: Every function clones its input state and returns the copy, so the screens can keep old states for undo and replays, and all randomness comes from the passed-in seeded Rng.
  */
+import { currentIntent } from './bugs.ts'
 import type { BugDef, Intent } from './bugs.ts'
 import { DEFAULT_CONDITION, isHeader } from './cards.ts'
 import type { Card, Condition } from './cards.ts'
@@ -16,6 +17,12 @@ const HAND_SIZE = 5
 const COMPUTE_PER_TURN = 3
 /** Why a header that ends the program does nothing. */
 const FIZZLE_REASON = 'Nothing came after this card, so it had nothing to run.'
+/** Why the first card fizzles after the Null Pointer Beetle's nullPoint. */
+const NULL_POINT_REASON = 'This card reached for a value that was None, so it did nothing. Start with if x is not None to guard it.'
+/** Why a card jumbled by the Syntax Slug's slime does nothing. */
+const JUMBLED_REASON = 'Slime jumbled this card, so Python could not read it. It clears at the end of this turn.'
+/** HP a looping bug heals at the start of every lap. */
+const LOOP_HEAL = 2
 
 /** One thing that happened in a fight, kept in order in the fight log. */
 export type FightEvent =
@@ -38,12 +45,14 @@ export interface FightState {
   turn: number
   status: 'playing' | 'won' | 'lost'
   log: FightEvent[]
+  /** Lasting bug effects: nullPoint arms a fizzle for the next program's first card; jumbled holds the uids of slimed cards in hand. */
+  effects: { nullPoint: boolean; jumbled: string[] }
 }
 
 // Sets up a fight: the deck shuffled into the draw pile, a hand of 5, full Compute, and the bug at full HP.
 export function startFight(bug: BugDef, deck: readonly Card[], player: { hp: number; maxHp: number }, rng: Rng): FightState {
   const state: FightState = {
-    bug: { id: bug.id, hp: bug.hp, maxHp: bug.hp, laps: 0, looping: false, intentIndex: 0, intents: structuredClone(bug.intents) },
+    bug: { id: bug.id, hp: bug.hp, maxHp: bug.hp, laps: 0, looping: bug.looping ?? false, intentIndex: 0, intents: structuredClone(bug.intents) },
     player: { hp: player.hp, maxHp: player.maxHp, shield: 0, compute: COMPUTE_PER_TURN, vars: { x: null } },
     draw: rng.shuffle(structuredClone(deck)),
     hand: [],
@@ -52,6 +61,7 @@ export function startFight(bug: BugDef, deck: readonly Card[], player: { hp: num
     turn: 1,
     status: 'playing',
     log: [],
+    effects: { nullPoint: false, jumbled: [] },
   }
   drawCards(state, HAND_SIZE, rng)
   return state
@@ -84,12 +94,13 @@ export function takeBack(state: FightState, cardUid: string): FightState {
   return s
 }
 
-// Ends the turn: runs the program, then (if the bug still stands) its intent, then discards, draws 5 and refills Compute.
+// Ends the turn: runs the program, then (if the bug still stands) its turn, clears jumbles, discards, draws 5, refills Compute, and lands any slime on the new hand.
 export function endTurn(state: FightState, rng: Rng): FightState {
   if (state.status !== 'playing') return state
   const s = structuredClone(state)
   runProgram(s)
-  if (s.status === 'playing') bugTurn(s)
+  const intent = s.status === 'playing' ? bugTurn(s) : undefined
+  s.effects.jumbled = []
   s.discard.push(...s.program)
   s.program = []
   if (s.status !== 'playing') return s
@@ -98,6 +109,7 @@ export function endTurn(state: FightState, rng: Rng): FightState {
   drawCards(s, HAND_SIZE, rng)
   s.player.compute = COMPUTE_PER_TURN
   s.turn += 1
+  if (intent?.kind === 'slime' && s.hand.length > 0) s.effects.jumbled = [rng.pick(s.hand).uid]
   return s
 }
 
@@ -113,9 +125,23 @@ function drawCards(s: FightState, n: number, rng: Rng): void {
   }
 }
 
-// Runs the program cards in order, each header taking the next card as its body, and stops the moment the bug falls.
+// Runs the program cards in order, each header taking the next card as its body, and stops the moment the bug falls; an armed nullPoint fizzles the first block unless it is an if x is not None, then clears.
 function runProgram(s: FightState): void {
-  for (let i = 0; i < s.program.length && s.status === 'playing'; i = afterBody(s.program, i)) runCard(s, i)
+  let start = 0
+  if (s.effects.nullPoint) {
+    s.effects.nullPoint = false
+    const first = s.program[0]
+    if (first && !guardsNone(first)) {
+      s.log.push({ kind: 'fizzle', cardUid: first.uid, reason: NULL_POINT_REASON })
+      start = afterBody(s.program, 0)
+    }
+  }
+  for (let i = start; i < s.program.length && s.status === 'playing'; i = afterBody(s.program, i)) runCard(s, i)
+}
+
+// Says whether a card is an if x is not None, the one first card that a nullPoint lets run.
+function guardsNone(card: Card): boolean {
+  return card.id === 'if' && card.condition?.subject === 'x' && card.condition.op === 'is not None'
 }
 
 // Returns the index just past the card at i and, for a header, past its whole body.
@@ -126,6 +152,10 @@ function afterBody(program: readonly Card[], i: number): number {
 // Runs the card at index i of the program, including its body when it is a header.
 function runCard(s: FightState, i: number): void {
   const card = s.program[i]
+  if (s.effects.jumbled.includes(card.uid)) {
+    s.log.push({ kind: 'fizzle', cardUid: card.uid, reason: JUMBLED_REASON })
+    return
+  }
   if (isHeader(card) && i + 1 >= s.program.length) {
     s.log.push({ kind: 'fizzle', cardUid: card.uid, reason: FIZZLE_REASON })
     return
@@ -184,13 +214,37 @@ function hitBug(s: FightState, amount: number): void {
   if (s.bug.hp === 0) s.status = 'won'
 }
 
-// Carries out the bug's current intent, then moves on to its next one; only attacks act for now.
-function bugTurn(s: FightState): void {
-  const intents = s.bug.intents
-  if (intents.length === 0) return
-  const intent = intents[s.bug.intentIndex % intents.length]
-  s.bug.intentIndex = (s.bug.intentIndex + 1) % intents.length
-  if (intent.kind === 'attack') hitPlayer(s, intent.amount)
+// Runs the bug's turn: a new lap (with a heal while looping), then its current intent, then moves on to its next one; returns the intent it used.
+function bugTurn(s: FightState): Intent | undefined {
+  s.bug.laps += 1
+  if (s.bug.looping) healBug(s, LOOP_HEAL)
+  if (s.bug.intents.length === 0) return undefined
+  const intent = currentIntent(s)
+  s.bug.intentIndex = (s.bug.intentIndex + 1) % s.bug.intents.length
+  switch (intent.kind) {
+    case 'attack':
+      hitPlayer(s, intent.amount)
+      break
+    case 'nullPoint':
+      s.effects.nullPoint = true
+      break
+    case 'rename':
+      s.player.vars.x = null
+      break
+    case 'slime':
+    case 'loopHeal':
+      // Slime lands after the new hand is drawn, in endTurn; loopHeal is the looping heal above, so it adds nothing here.
+      break
+  }
+  return intent
+}
+
+// Heals the bug by up to amount, capped at its max HP, and logs what it actually healed.
+function healBug(s: FightState, amount: number): void {
+  const healed = Math.min(amount, s.bug.maxHp - s.bug.hp)
+  if (healed <= 0) return
+  s.bug.hp += healed
+  s.log.push({ kind: 'heal', target: 'bug', amount: healed })
 }
 
 // Lands one attack on the player: a point of shield cancels it whole, otherwise HP drops (floored at 0) and 0 loses.
