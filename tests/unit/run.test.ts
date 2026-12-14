@@ -1,0 +1,80 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-14
+ * Version: 1.0
+ * Intent: Unit tests for run state: the starter run, fight rewards, rest healing, Bug Bounty banking and proving tiers.
+ * Decision: Tests use the exact numbers from the plan, so a balance change shows up as a failing test before it reaches a player.
+ */
+import { expect, test } from 'vitest'
+import { bankOnEnd, fightReward, newRun, proveTiers, rest } from '../../src/core/run.ts'
+
+const NO_BONUS = { noHints: false, firstTry: false, fast: false }
+const ALL_BONUS = { noHints: true, firstTry: true, fast: true }
+
+// Checks the starting HP, Bug Bounty and the ten starter cards with deterministic uids.
+test('new run starts at 40 HP with 10 cards', () => {
+  const run = newRun('seed-1', 'student')
+  expect(run.hp).toBe(40)
+  expect(run.maxHp).toBe(40)
+  expect(run.bounty).toBe(0)
+  expect(run.floorsCleared).toBe(0)
+  expect(run.provedTiers).toEqual([])
+  expect(run.deck).toHaveLength(10)
+  expect(run.deck.map((c) => c.id)).toEqual([
+    'print', 'print', 'print', 'assign', 'assign', 'if', 'for', 'tryExcept', 'squash', 'break',
+  ])
+  expect(run.deck.map((c) => c.uid)).toEqual(Array.from({ length: 10 }, (_, i) => `starter-${i}`))
+  expect(run.deck.find((c) => c.id === 'if')?.condition).toEqual({ subject: 'bug.hp', op: '<', value: 10 })
+  expect(newRun('seed-1', 'student')).toEqual(run)
+})
+
+// Checks the base pay for each fight kind with no bonuses.
+test('normal fight pays 10, elite 20, boss 30', () => {
+  expect(fightReward('normal', NO_BONUS)).toBe(10)
+  expect(fightReward('elite', NO_BONUS)).toBe(20)
+  expect(fightReward('boss', NO_BONUS)).toBe(30)
+})
+
+// Checks that each true bonus adds 5 on a boss fight.
+test('boss with all three bonuses pays 45', () => {
+  expect(fightReward('boss', ALL_BONUS)).toBe(45)
+})
+
+// Checks that a normal fight ignores clean-code bonuses.
+test('normal fight with all three bonuses still pays 10', () => {
+  expect(fightReward('normal', ALL_BONUS)).toBe(10)
+})
+
+// Checks that rest heals 30% of max (12) and leaves the input run unchanged.
+test('rest at 20/40 heals to 32', () => {
+  const run = { ...newRun('s', 'student'), hp: 20 }
+  expect(rest(run).hp).toBe(32)
+  expect(run.hp).toBe(20)
+})
+
+// Checks that rest never heals past max HP.
+test('rest at 35/40 caps at 40', () => {
+  expect(rest({ ...newRun('s', 'student'), hp: 35 }).hp).toBe(40)
+})
+
+// Checks the student bank rate: 25% plus 10% for one floor cleared.
+test('student bank with 100 held and 1 floor cleared is 35', () => {
+  expect(bankOnEnd({ ...newRun('s', 'student'), bounty: 100, floorsCleared: 1 })).toBe(35)
+})
+
+// Checks the beginner bank rate starts at 50%.
+test('beginner bank with 100 held and 0 floors is 50', () => {
+  expect(bankOnEnd({ ...newRun('s', 'beginner'), bounty: 100 })).toBe(50)
+})
+
+// Checks that banking rounds down (25% of 33 is 8.25).
+test('bank rounds down: student, 33 held, 0 floors is 8', () => {
+  expect(bankOnEnd({ ...newRun('s', 'student'), bounty: 33 })).toBe(8)
+})
+
+// Checks that proving tiers merges, drops duplicates, sorts, and leaves the input run unchanged.
+test('proveTiers merges without duplicates', () => {
+  const run = { ...newRun('s', 'student'), provedTiers: [3, 1] }
+  expect(proveTiers(run, [2, 3, 2]).provedTiers).toEqual([1, 2, 3])
+  expect(run.provedTiers).toEqual([3, 1])
+})
