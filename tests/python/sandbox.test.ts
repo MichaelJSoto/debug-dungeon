@@ -30,6 +30,12 @@ const WALK_TIMEOUT_MS = 8000
 /** Grace for the interrupt test: long enough that a busy machine's late answer still counts as the interrupt, while a switched-off interrupt never answers at all. */
 const LONG_GRACE_MS = 10_000
 
+/**
+ * A round that reaches the JS Function constructor through Pyodide's internal _pyodide_core module and runs a string as
+ * JavaScript. Node has no CSP, so this works here; the browser suite runs the same round under the site's CSP and expects an error.
+ */
+const FUNCTION_CONSTRUCTOR_ROUND = ['import _pyodide_core', 'make = _pyodide_core.to_js({}).constructor.constructor', 'print(make("return 1")())'].join('\n')
+
 /** Python that says whether an object is a JsProxy, without importing anything a round cannot. */
 const IS_JS = [
   'import gc, sys',
@@ -327,6 +333,14 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     const walk = await r.run('spider-range', WALK_FOR_API)
     expect(walk.error).toBeUndefined()
     expect(walk.stdout).toBe('found []\n')
+  })
+
+  // Documents a known limit that the CSP covers: with no CSP, as in Node and under npm run dev, _pyodide_core still reaches the JS Function constructor, so the browser test that expects this round to fail is testing a real route.
+  test('known limit covered by the CSP: with no CSP, _pyodide_core reaches the JS Function constructor', async () => {
+    const r = await startRunner()
+    const result = await r.run('spider-range', FUNCTION_CONSTRUCTOR_ROUND)
+    expect(result.error).toBeUndefined()
+    expect(result.stdout).toBe('1\n')
   })
 
   // Checks that a round that reaches for the Pyodide API through gc and the JS bridges, and ignores SIGINT, does not carry that into the next round: the next endless loop still ends by interrupt on the same worker.

@@ -2,7 +2,7 @@
  * Programmer: Michael Soto
  * Date: 2026-12-14
  * Version: 1.0
- * Intent: Browser checks for the sandboxed Python runner: isolation, a passing round, the loop timeout, capped output, blocked modules, no network and no state carried between rounds.
+ * Intent: Browser checks for the sandboxed Python runner: isolation, a passing round, the loop timeout, capped output, blocked modules, no network, the CSP stopping JavaScript built from a string, and no state carried between rounds.
  * Decision: Every check drives the real worker through the bare runner test page under vite preview, with the site's real headers, and any console error (a CSP block or a 404) fails the test.
  */
 import { expect, test } from '@playwright/test'
@@ -90,6 +90,19 @@ test('__import__("pyodide") is blocked', async ({ page }) => {
 test('fetch is undefined in the worker', async ({ page }) => {
   const globals = await page.evaluate(() => window.dungeon.workerGlobals())
   expect(globals).toEqual({ fetch: 'undefined', XMLHttpRequest: 'undefined', WebSocket: 'undefined', importScripts: 'undefined' })
+})
+
+// Checks that the CSP, which has no unsafe-eval, stops a round from turning a string into JavaScript through Pyodide's internal _pyodide_core module (the Node suite shows the same round succeeds with no CSP).
+test('the CSP stops a round from running JavaScript through _pyodide_core', async ({ page }) => {
+  const code = ['import _pyodide_core', 'make = _pyodide_core.to_js({}).constructor.constructor', 'print(make("return 1")())'].join('\n')
+  const result = await page.evaluate((c) => window.dungeon.run('spider-range', c), code)
+  expect(result.status).toBe('error')
+  expect(result.stdout).toBe('')
+  expect(result.error?.message).toContain('EvalError')
+  // Chromium logs the blocked eval as a console error; that message is the expected outcome here, so only it is dropped, in place so later errors still reach the check after the test.
+  const errors = consoleErrors.get(page) ?? []
+  const others = errors.filter((text) => !text.includes('unsafe-eval'))
+  errors.splice(0, errors.length, ...others)
 })
 
 // Checks that a name defined in one round is gone in the next.
