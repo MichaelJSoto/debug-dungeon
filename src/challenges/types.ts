@@ -1,0 +1,38 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-14
+ * Version: 1.0
+ * Intent: The language-neutral shape of a typed challenge: what the player is asked, how an answer is tested, and the hints and wrong answers that go with it.
+ * Decision: Types say nothing about Python; each language's runner decides how to call an entry and how to check a behavior, so later languages reuse this format unchanged.
+ */
+
+/** One value test: call the entry with these args and compare to expected, or run the program and compare its printed output. */
+export type ValueTest = { args: unknown[]; expected: unknown } | { stdout: string }
+
+/** A rule about how the answer is written, checked per language by walking the code. */
+export type BehaviorCheck = { kind: 'usesLoop' } | { kind: 'usesIf' } | { kind: 'noLibraryCall'; name: string }
+
+/** Where the runner looks for the answer: a named function to call, or the whole program's printed output. */
+export type ChallengeEntry = { kind: 'function'; name: string } | { kind: 'stdout' }
+
+/** A plausible mistake that must fail, with a plain-words line telling the player what went wrong. */
+export interface WrongAnswer {
+  code: string
+  why: string
+}
+
+/** One typed round: the prompt, its tests, a working reference, known wrong answers, hints, and the damage a failed test costs. */
+export interface Challenge {
+  id: string
+  tier: number
+  /** The id of who poses the challenge: a bug id, or a speaker id such as the senior dev in the tutorial. */
+  bug: string
+  prompt: string
+  entry: ChallengeEntry
+  valueTests: ValueTest[]
+  behaviorChecks: BehaviorCheck[]
+  reference: string
+  wrongAnswers: WrongAnswer[]
+  hints: { syntax: string; full: string }
+  damageOnFail: number
+}
