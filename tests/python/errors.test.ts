@@ -80,6 +80,31 @@ describe('errors in the player code', () => {
     expect(result.error?.line).toBe(2)
   })
 
+  // Checks that a def with too few parameters points at the player's def line, with advice about the number of values.
+  test('def with the wrong number of parameters', async () => {
+    const result = await runChallenge(py, addBonus, '# my answer\ndef add_bonus():\n    return 8')
+    expect(result.status).toBe('error')
+    expect(result.error?.name).toBe('TypeError')
+    expect(result.error?.line).toBe(2)
+    expect(result.error?.plain).toMatch(/number of values/)
+  })
+
+  // Checks that a def with too many parameters also points at its def line.
+  test('def with too many parameters', async () => {
+    const result = await runChallenge(py, addBonus, 'def add_bonus(text, extra):\n    return 8')
+    expect(result.error?.name).toBe('TypeError')
+    expect(result.error?.line).toBe(1)
+  })
+
+  // Checks that an error with no line (a null byte Python can't read) gets a plain line that doesn't point at "this line".
+  test('error with no line', async () => {
+    const result = await runChallenge(py, printHi, 'print("hi")\0')
+    expect(result.status).toBe('error')
+    expect(result.error?.line).toBeNull()
+    expect(result.error?.plain).not.toBe('')
+    expect(result.error?.plain).not.toMatch(/this line/i)
+  })
+
   // Checks that a global from one round is gone in the next, because every round gets a fresh namespace.
   test('each round starts with a fresh namespace', async () => {
     await runChallenge(py, printHi, 'leftover = "hi"\nprint(leftover)')
@@ -145,8 +170,27 @@ describe('plainError', () => {
     for (const line of lines) expect(line.length).toBeGreaterThan(0)
   })
 
-  // Checks that no line uses an em or en dash, per the copy rules.
+  // Checks that no line uses an em or en dash, per the copy rules, with or without a line number.
   test('no em or en dashes', () => {
-    for (const name of [...NAMES, 'SomethingElseError']) expect(plainError(name)).not.toMatch(/[\u2013\u2014]/)
+    for (const name of [...NAMES, 'SomethingElseError']) {
+      expect(plainError(name)).not.toMatch(/[\u2013\u2014]/)
+      expect(plainError(name, null)).not.toMatch(/[\u2013\u2014]/)
+    }
+  })
+
+  // Checks that every line written for an error with no line number avoids "this line" and stays distinct per error.
+  test('lines for errors with no line number', () => {
+    const lines = NAMES.map((name) => plainError(name, null))
+    expect(new Set(lines).size).toBe(NAMES.length)
+    for (const line of [...lines, plainError('SomethingElseError', null)]) {
+      expect(line.length).toBeGreaterThan(0)
+      expect(line).not.toMatch(/this line/i)
+    }
+  })
+
+  // Checks that the TypeError line covers a function given a different number of values than its def lists.
+  test('TypeError covers a wrong number of values', () => {
+    expect(plainError('TypeError')).toMatch(/number of values/)
+    expect(plainError('TypeError', null)).toMatch(/number of values/)
   })
 })

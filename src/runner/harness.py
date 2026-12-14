@@ -2,7 +2,7 @@
 # Date: 2026-12-14
 # Version: 1.0
 # Intent: Runs a player's Python answer against one typed challenge and reports the tests, behavior checks, output and any error as JSON.
-# Decision: Everything crosses the JS boundary as JSON text, and the player's code is compiled as "<your code>" so error lines come only from the player's own frames, never from this file.
+# Decision: Everything crosses the JS boundary as JSON text, and the player's code is compiled as "<your code>" so error lines come only from the player's own frames (or the def line when calling the entry fails), never from this file.
 
 import ast
 import json
@@ -91,11 +91,22 @@ def player_line(exc):
     return line
 
 
-# Turns an exception from the player's code into the result's error fields and status.
-def describe_error(exc):
+# Returns the line where the player's own function starts, or None when it wasn't defined in the player's code.
+def def_line(fn):
+    code = getattr(fn, "__code__", None)
+    if code is not None and code.co_filename == PLAYER_FILE:
+        return code.co_firstlineno
+    return None
+
+
+# Turns an exception from the player's code into the result's error fields and status; `called` is the entry the harness was calling, if any.
+def describe_error(exc, called=None):
     message = exc.msg if isinstance(exc, SyntaxError) else str(exc)
     blocked = isinstance(exc, ImportError) and message == BLOCKED_MESSAGE
-    error = {"name": type(exc).__name__, "line": player_line(exc), "message": message}
+    line = player_line(exc)
+    if line is None and called is not None:
+        line = def_line(called)
+    error = {"name": type(exc).__name__, "line": line, "message": message}
     return ("blocked" if blocked else "error"), error
 
 
@@ -125,6 +136,7 @@ def run(payload_json):
     out = CappedOutput()
     namespace = {"__name__": "__main__"}
     tests = result["tests"]
+    calling = None
 
     try:
         with redirect_stdout(out):
@@ -139,7 +151,9 @@ def run(payload_json):
                     for vt in value_tests:
                         row = {"label": call_label(name, vt["args"]), "passed": False, "expected": show(vt["expected"]), "got": ""}
                         tests.append(row)
+                        calling = fn
                         value = fn(*vt["args"])
+                        calling = None
                         if out.over:
                             break
                         row["got"] = show(value)
@@ -149,7 +163,7 @@ def run(payload_json):
     except KeyboardInterrupt:
         raise
     except BaseException as exc:
-        result["status"], result["error"] = describe_error(exc)
+        result["status"], result["error"] = describe_error(exc, calling)
         if tests and tests[-1]["got"] == "":
             tests[-1]["got"] = type(exc).__name__
 
