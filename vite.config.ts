@@ -3,10 +3,15 @@
  * Date: 2026-12-14
  * Version: 1.0
  * Intent: Vite build and server settings for the Debug Dungeon web app.
- * Decision: Both dev and preview servers send COOP and COEP so the page is cross-origin isolated, matching the deployed _headers file.
+ * Decision: Both dev and preview servers send COOP and COEP so the page is cross-origin isolated; preview also sends the site's Content Security Policy so end-to-end tests run under what ships, and only a test-mode build adds the runner test page.
  */
 import react from '@vitejs/plugin-react'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
+
+/** The site's Content Security Policy, the same string public/_headers ships (a unit test keeps the two equal). */
+export const CONTENT_SECURITY_POLICY =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
 
 // Cross-origin isolation headers, shared by the dev and preview servers.
 const isolationHeaders = {
@@ -14,8 +19,22 @@ const isolationHeaders = {
   'Cross-Origin-Embedder-Policy': 'require-corp',
 }
 
-export default defineConfig({
+// Resolves a path in this project to an absolute file path for the build inputs.
+const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+
+// Lists the pages to build: the game, plus the runner test page in test mode only.
+function pages(mode: string): Record<string, string> {
+  const inputs: Record<string, string> = { main: fromRoot('./index.html') }
+  if (mode === 'test') inputs.runner = fromRoot('./tests/e2e/runner.html')
+  return inputs
+}
+
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
   server: { headers: isolationHeaders },
-  preview: { headers: isolationHeaders },
-})
+  preview: { headers: { ...isolationHeaders, 'Content-Security-Policy': CONTENT_SECURITY_POLICY } },
+  worker: { format: 'es' },
+  build: {
+    rolldownOptions: { input: pages(mode) },
+  },
+}))

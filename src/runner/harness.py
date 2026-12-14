@@ -11,7 +11,6 @@ from contextlib import redirect_stdout
 
 PLAYER_FILE = "<your code>"
 OUTPUT_CAP = 10_000
-BLOCKED_MESSAGE = "That module isn't available in the dungeon."
 REPR_CAP = 300
 
 
@@ -99,10 +98,10 @@ def def_line(fn):
     return None
 
 
-# Turns an exception from the player's code into the result's error fields and status; `called` is the entry the harness was calling, if any.
-def describe_error(exc, called=None):
+# Turns an exception from the player's code into the result's error fields and status; `blocked_message` is the import blocker's text and `called` is the entry the harness was calling, if any.
+def describe_error(exc, blocked_message, called=None):
     message = exc.msg if isinstance(exc, SyntaxError) else str(exc)
-    blocked = isinstance(exc, ImportError) and message == BLOCKED_MESSAGE
+    blocked = isinstance(exc, ImportError) and message == blocked_message
     line = player_line(exc)
     if line is None and called is not None:
         line = def_line(called)
@@ -122,6 +121,7 @@ def run(payload_json):
     entry = payload["entry"]
     value_tests = payload["valueTests"]
     checks = payload["behaviorChecks"]
+    blocked_message = payload["blockedMessage"]
     result = {"status": "failed", "tests": [], "behavior": [], "stdout": ""}
 
     try:
@@ -129,7 +129,7 @@ def run(payload_json):
         tree = ast.parse(code, PLAYER_FILE)
     except SyntaxError as exc:
         result["behavior"] = [{"kind": c["kind"], "passed": False} for c in checks]
-        result["status"], result["error"] = describe_error(exc)
+        result["status"], result["error"] = describe_error(exc, blocked_message)
         return json.dumps(result)
 
     result["behavior"] = [{"kind": c["kind"], "passed": check_behavior(tree, c)} for c in checks]
@@ -163,7 +163,7 @@ def run(payload_json):
     except KeyboardInterrupt:
         raise
     except BaseException as exc:
-        result["status"], result["error"] = describe_error(exc, calling)
+        result["status"], result["error"] = describe_error(exc, blocked_message, calling)
         if tests and tests[-1]["got"] == "":
             tests[-1]["got"] = type(exc).__name__
 

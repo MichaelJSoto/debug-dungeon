@@ -1,0 +1,19 @@
+<!doctype html>
+<!--
+  Programmer: Michael Soto
+  Date: 2026-12-14
+  Version: 1.0
+  Intent: Bare test page that boots the sandboxed Python runner for the Playwright runner tests.
+  Decision: Only built in test mode, so it never ships; a data: favicon keeps the console free of 404s, and the poke button lets a test prove the page answers clicks while Python runs.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="data:," />
+    <title>Runner test page</title>
+  </head>
+  <body>
+    <button id="poke" type="button">Poke</button>
+    <script type="module" src="./runner-entry.ts"></script>
+  </body>
+</html>

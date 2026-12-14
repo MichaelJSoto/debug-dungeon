@@ -3,7 +3,7 @@
  * Date: 2026-12-14
  * Version: 1.0
  * Intent: Playwright settings for end-to-end tests against the built site.
- * Decision: Tests run against vite preview of a fresh production build on a fixed port, in Chromium only, so they see what ships.
+ * Decision: Tests run against vite preview of a fresh test-mode build (the production build plus the runner test page) on a fixed port, in Chromium only, so they see what ships.
  */
 import { defineConfig, devices } from '@playwright/test'
 
@@ -15,7 +15,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   use: { baseURL },
   webServer: {
-    command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+    command: 'npm run build:e2e && npm run preview -- --port 4173 --strictPort',
     url: baseURL,
     reuseExistingServer: !process.env.CI,
   },

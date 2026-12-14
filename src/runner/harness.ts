@@ -3,22 +3,29 @@
  * Date: 2026-12-14
  * Version: 1.0
  * Intent: Runs a player's answer against a typed challenge through harness.py in Pyodide, and holds the Rubber Duck's plain-words error lines.
- * Decision: harness.py loads once per Pyodide instance into its own namespace and talks only in JSON text; the ?raw import type-checks in both tsconfigs through the vite/client reference below, the smallest change that covers the node config too.
+ * Decision: harness.py is compiled once per Pyodide instance and run with the builtin exec into a fresh namespace, then reused until resetHarness asks for a new one, so loading it never goes through Python code a round could have changed; it talks only in JSON text. The ?raw import type-checks in both tsconfigs through the vite/client reference below.
  */
 /// <reference types="vite/client" />
 import type { PyodideInterface } from 'pyodide'
+import type { PyCallable, PyProxy } from 'pyodide/ffi'
 import type { Challenge } from '../challenges/types.ts'
 import type { RoundResult } from './types.ts'
+import { BLOCKED_MESSAGE } from './messages.ts'
 import harnessSource from './harness.py?raw'
 
 /** The full text of harness.py, for the worker to load. */
 export const HARNESS_SOURCE: string = harnessSource
 
-/** The harness's run function, one per Pyodide instance. */
-const runners = new WeakMap<PyodideInterface, (payload: string) => string>()
+/** What one Pyodide instance keeps to load the harness: its compiled code, the original exec and dict, and the current run function. */
+interface HarnessCache {
+  code: PyProxy
+  exec: PyCallable
+  dict: PyCallable
+  run: PyCallable | null
+}
 
-/** The message the sandbox's import blocker raises; it doubles as the plain line for a blocked round. */
-const BLOCKED_MESSAGE = "That module isn't available in the dungeon."
+/** The harness cache, one per Pyodide instance. */
+const caches = new WeakMap<PyodideInterface, HarnessCache>()
 
 /** The TypeError line reads the same with or without a line number, and covers the two usual causes. */
 const PLAIN_TYPE_ERROR =
@@ -72,27 +79,49 @@ export function plainError(name: string, line?: number | null): string {
   return PLAIN_ERRORS[name] ?? PLAIN_FALLBACK
 }
 
-// Loads harness.py into its own namespace on first use with this Pyodide instance and returns its run function.
-function harnessFor(py: PyodideInterface): (payload: string) => string {
-  let run = runners.get(py)
-  if (!run) {
-    const namespace = py.globals.get('dict')()
-    py.runPython(HARNESS_SOURCE, { globals: namespace, filename: 'harness.py' })
-    run = namespace.get('run') as (payload: string) => string
-    runners.set(py, run)
+// Compiles harness.py once for this Pyodide instance and keeps the original builtin exec and dict next to it.
+function cacheFor(py: PyodideInterface): HarnessCache {
+  let cache = caches.get(py)
+  if (!cache) {
+    const builtins = py.pyimport('builtins')
+    // exec and dict are borrowed from the builtins proxy, so it stays alive with the cache.
+    cache = { code: builtins.compile(HARNESS_SOURCE, 'harness.py', 'exec'), exec: builtins.exec, dict: builtins.dict, run: null }
+    caches.set(py, cache)
   }
-  return run
+  return cache
 }
 
-// Runs the player's code against the challenge in a fresh Python namespace and returns the round result.
+// Returns the harness's run function, running the compiled harness into a new namespace when there is none yet.
+function harnessFor(py: PyodideInterface): PyCallable {
+  const cache = cacheFor(py)
+  if (!cache.run) {
+    const namespace = cache.dict()
+    cache.exec(cache.code, namespace)
+    cache.run = namespace.get('run') as PyCallable
+    namespace.destroy()
+  }
+  return cache.run
+}
+
+// Drops this Pyodide instance's harness namespace, so the next runChallenge loads harness.py fresh and nothing a round changed in it carries over.
+export function resetHarness(py: PyodideInterface): void {
+  const cache = caches.get(py)
+  if (cache?.run) {
+    cache.run.destroy()
+    cache.run = null
+  }
+}
+
+// Runs the player's code against the challenge in a fresh Python namespace and returns the round result; the harness itself is reused until resetHarness.
 export async function runChallenge(py: PyodideInterface, challenge: Challenge, code: string): Promise<RoundResult> {
   const payload = JSON.stringify({
     code,
     entry: challenge.entry,
     valueTests: challenge.valueTests,
     behaviorChecks: challenge.behaviorChecks,
+    blockedMessage: BLOCKED_MESSAGE,
   })
-  const result = JSON.parse(harnessFor(py)(payload)) as RoundResult
+  const result = JSON.parse(harnessFor(py)(payload) as string) as RoundResult
   if (result.error) {
     result.error.plain = result.status === 'blocked' ? BLOCKED_MESSAGE : plainError(result.error.name, result.error.line)
   }
