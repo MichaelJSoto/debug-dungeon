@@ -43,7 +43,7 @@ function end(state: FightState): FightState {
   return endTurn(state, createRng('t'))
 }
 
-// Checks that after the beetle's nullPoint the first card of the next program fizzles, the second still deals 3, and the effect then clears.
+// Checks that after the beetle's nullPoint the first card of the next program fizzles with a reason naming the if x is not None guard, the second still deals 3, and the effect then clears.
 test('beetle nullPoint cancels the first card', () => {
   let s = start('nullPointerBeetle', prints(5))
   expect(s.bug.hp).toBe(20)
@@ -55,6 +55,7 @@ test('beetle nullPoint cancels the first card', () => {
   expect(s.bug.hp).toBe(17)
   expect(s.log).toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'c0' }))
   expect(s.log.filter((e) => e.kind === 'fizzle')).toHaveLength(1)
+  expect(s.log.find((e) => e.kind === 'fizzle')).toMatchObject({ reason: expect.stringContaining('if x is not None') })
   expect(s.effects.nullPoint).toBe(false)
   expect(s.player.hp).toBe(28)
 })

@@ -18,7 +18,7 @@ const COMPUTE_PER_TURN = 3
 /** Why a header that ends the program does nothing. */
 const FIZZLE_REASON = 'Nothing came after this card, so it had nothing to run.'
 /** Why the first card fizzles after the Null Pointer Beetle's nullPoint. */
-const NULL_POINT_REASON = 'This card reached for a value that was None, so it did nothing. Start with if x is not None to guard it.'
+const NULL_POINT_REASON = "The Null Pointer Beetle's null pointer made this card do nothing. Next time it aims one, start your program with if x is not None to guard against it."
 /** Why a card jumbled by the Syntax Slug's slime does nothing. */
 const JUMBLED_REASON = 'Slime jumbled this card, so Python could not read it. It clears at the end of this turn.'
 /** HP a looping bug heals at the start of every lap. */
