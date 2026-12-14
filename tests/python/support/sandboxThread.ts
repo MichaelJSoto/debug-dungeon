@@ -3,7 +3,7 @@
  * Date: 2026-12-14
  * Version: 1.0
  * Intent: A Node worker thread that plays the browser worker's part for the sandbox tests, running the same sandbox core on real Pyodide.
- * Decision: Node strips the TypeScript types itself, and one small load hook serves the ?raw Python imports that Vite would otherwise provide, so the thread runs the shipped sandbox code unchanged.
+ * Decision: Node strips the TypeScript types itself, and one small load hook serves the ?raw Python imports that Vite would otherwise provide, so the thread runs the shipped sandbox code unchanged and passes the core's load options (an empty frozen jsglobals) to loadPyodide exactly as the browser worker does.
  */
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
@@ -30,7 +30,7 @@ if (!port) throw new Error('sandboxThread must run as a worker thread')
 const handle = createSandbox({
   post: (reply) => port.postMessage(reply),
   scope: globalThis,
-  loadPyodide: () => loadPyodide(),
+  loadPyodide: (options) => loadPyodide(options),
 })
 
 // Passes each message to the sandbox, answering the network probe here the way the test build of worker.ts does.

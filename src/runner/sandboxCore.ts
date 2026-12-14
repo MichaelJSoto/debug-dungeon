@@ -3,7 +3,7 @@
  * Date: 2026-12-14
  * Version: 1.0
  * Intent: The inside of the sandbox worker: boots Pyodide with the interrupt, the import blocker and no network, then runs each round in a freshly reset interpreter.
- * Decision: It never touches browser globals itself (the host passes the post function, the global scope and the Pyodide loader), so the same code runs in the browser worker and in a Node worker thread for tests; state is reset from snapshots held on the JS side and restored with builtin dict and list methods, so Python a round changed cannot undo the reset.
+ * Decision: It never touches browser globals itself (the host passes the post function, the global scope and the Pyodide loader), so the same code runs in the browser worker and in a Node worker thread for tests; state is reset from snapshots held on the JS side and restored with builtin dict and list methods, so Python a round changed cannot undo the reset; Pyodide gets an empty frozen jsglobals, every Python route to its API is cut at boot, and the interrupt is armed again before every round, so no round can reach the worker or switch the interrupt off for later rounds.
  */
 import type { PyodideInterface } from 'pyodide'
 import type { PyProxy } from 'pyodide/ffi'
@@ -27,6 +27,14 @@ const RESTORED_MODULES = ['builtins', 'sys', 'json', 'json.decoder', 'json.encod
 
 /** Lists on sys whose contents are put back before every round (sys.meta_path is rebuilt separately, with a new finder). */
 const RESTORED_SYS_LISTS = ['path', 'path_hooks']
+
+/** What Pyodide's own globalThis is to Python: an empty frozen object, so nothing that reaches config.jsglobals or the js module finds the worker's scope. */
+export const SANDBOX_JSGLOBALS: object = Object.freeze({})
+
+/** The loadPyodide settings every host must pass on, so the browser worker and the Node test thread boot the same way. */
+export interface SandboxLoadOptions {
+  jsglobals: object
+}
 
 /** A Python object reached through a PyProxy; Pyodide types these as any, so this alias only names them. */
 type Py = any
@@ -59,11 +67,11 @@ export type WorkerReply =
   | { type: 'interrupted'; id: number }
   | { type: 'crashed'; id: number; message: string }
 
-/** What the worker wrapper gives the sandbox: where replies go, the global scope to strip, and how to load Pyodide. */
+/** What the worker wrapper gives the sandbox: where replies go, the global scope to strip, and how to load Pyodide with the sandbox's settings. */
 export interface SandboxHost {
   post(reply: WorkerReply): void
   scope: object
-  loadPyodide(): Promise<PyodideInterface>
+  loadPyodide(options: SandboxLoadOptions): Promise<PyodideInterface>
 }
 
 /** A dict to put back: the live dict, its items at boot as an immutable tuple, and its keys at boot. */
@@ -127,7 +135,7 @@ function restoreList(saved: SavedList): void {
   saved.target.extend(saved.items)
 }
 
-// Hides the JS bridges, drops blocked modules Pyodide already imported, warms up the harness and returns the reset that runs before every round.
+// Hides the JS bridges, drops blocked modules Pyodide already imported and cuts what still leads to them, warms up the harness and returns the reset that runs before every round.
 async function guard(py: PyodideInterface): Promise<() => void> {
   for (const name of JS_BRIDGES) py.unregisterJsModule(name)
   const builtins: Py = py.pyimport('builtins')
@@ -145,7 +153,10 @@ async function guard(py: PyodideInterface): Promise<() => void> {
 
   const boot = loadSandbox()
   boot.get('forget')(blocked)
+  boot.get('sever')(blocked)
   boot.destroy()
+  const signals: Py = py.pyimport('signal')
+  const { signal: setSignal, SIGINT, default_int_handler: defaultIntHandler } = signals
   const metaPath = sys.meta_path
   const finders = tuple(metaPath)
   await runChallenge(py, WARM_UP, WARM_UP.reference)
@@ -158,7 +169,7 @@ async function guard(py: PyodideInterface): Promise<() => void> {
   const recursionLimit = sys.getrecursionlimit()
   const importerCache = sys.path_importer_cache
 
-  // Puts the interpreter back to its boot snapshot and installs a brand new import blocker in front of Pyodide's own finders.
+  // Puts the interpreter back to its boot snapshot, installs a brand new import blocker in front of Pyodide's own finders and gives SIGINT its default handler back.
   return () => {
     for (const saved of dicts) restoreDict(saved)
     for (const saved of lists) restoreList(saved)
@@ -173,16 +184,24 @@ async function guard(py: PyodideInterface): Promise<() => void> {
     settrace(undefined)
     setprofile(undefined)
     setrecursionlimit(recursionLimit)
+    const previous: unknown = setSignal(SIGINT, defaultIntHandler)
+    if (previous !== null && typeof previous === 'object') (previous as PyProxy).destroy()
   }
+}
+
+// Clears the interrupt flag and hands Pyodide the runner's buffer again, so a round that switched the interrupt off cannot carry that into the next round.
+function armInterrupt(py: PyodideInterface, interrupt: Int32Array): void {
+  Atomics.store(interrupt, 0, 0)
+  py.setInterruptBuffer(interrupt)
 }
 
 // Loads Pyodide and walls it in, in the order the plan sets: interrupt buffer, import blocker, then no network.
 async function boot(host: SandboxHost, interruptBuffer: SharedArrayBuffer): Promise<Session> {
-  const py = await host.loadPyodide()
+  const py = await host.loadPyodide({ jsglobals: SANDBOX_JSGLOBALS })
   py.setStdout({ batched: () => {} })
   py.setStderr({ batched: () => {} })
   const interrupt = new Int32Array(interruptBuffer)
-  py.setInterruptBuffer(interrupt)
+  armInterrupt(py, interrupt)
   const reset = await guard(py)
   reset()
   removeNetworkGlobals(host.scope)
@@ -194,10 +213,10 @@ function isInterrupt(error: unknown): boolean {
   return error instanceof Error && Reflect.get(error, 'type') === 'KeyboardInterrupt'
 }
 
-// Runs one round: clears the interrupt flag, resets the interpreter and the harness, then runs the player's code.
+// Runs one round: arms the interrupt again, resets the interpreter and the harness, then runs the player's code.
 async function runRound(host: SandboxHost, session: Session, id: number, challenge: Challenge, code: string): Promise<void> {
-  Atomics.store(session.interrupt, 0, 0)
   try {
+    armInterrupt(session.py, session.interrupt)
     session.reset()
     resetHarness(session.py)
     const result = await runChallenge(session.py, challenge, code)

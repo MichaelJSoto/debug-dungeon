@@ -3,7 +3,7 @@
  * Date: 2026-12-14
  * Version: 1.0
  * Intent: The game's way to run a player's Python: one sandboxed worker runs rounds one at a time with a time limit, and a warm spare stands by to replace it.
- * Decision: A round that runs past timeoutMs is answered as a timeout at once and the worker is interrupted; only if it stays silent for graceMs more is it terminated and the spare promoted, so a stuck loop costs one round, never the run. The worker factory is an option so Node tests can supply worker threads.
+ * Decision: A round that runs past timeoutMs is answered as a timeout at once and the worker is interrupted; only if it stays silent for graceMs more is it terminated and the spare promoted, so a stuck loop costs one round, never the run. The worker factory is an option so Node tests can supply worker threads. Every reply is checked before it is used: a worker that already booted cannot boot or fail its boot again, and a reply whose shape or id matches no pending round is dropped, so a forged message cannot end the session.
  */
 import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
 import type { Challenge } from '../challenges/types.ts'
@@ -11,11 +11,11 @@ import { TIMEOUT_MESSAGE } from './messages.ts'
 import type { WorkerReply, WorkerRequest } from './sandboxCore.ts'
 import type { RoundResult } from './types.ts'
 
-/** The sandbox worker as the runner sees it: a browser Worker in the game, a worker thread in Node tests. */
+/** The sandbox worker as the runner sees it: a browser Worker in the game, a worker thread in Node tests. Its messages are untrusted until checked. */
 export interface RunnerWorker {
   postMessage(message: WorkerRequest): void
   terminate(): void
-  listen(onMessage: (reply: WorkerReply) => void, onError: (reason: string) => void): void
+  listen(onMessage: (reply: unknown) => void, onError: (reason: string) => void): void
 }
 
 /** Settings for createPythonRunner; every one is optional. */
@@ -62,6 +62,41 @@ interface Current {
   grace: ReturnType<typeof setTimeout> | null
 }
 
+/** The statuses a round result may carry. */
+const STATUSES: ReadonlySet<unknown> = new Set(['passed', 'failed', 'error', 'timeout', 'blocked'])
+
+// Says whether a value is a plain object, so its fields can be read without throwing.
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+// Says whether a value has the RoundResult shape: a known status, test and behavior lists of objects, text stdout and an optional error object.
+function isRoundResult(value: unknown): value is RoundResult {
+  if (!isRecord(value) || !STATUSES.has(value.status) || typeof value.stdout !== 'string') return false
+  if (!Array.isArray(value.tests) || !value.tests.every(isRecord)) return false
+  if (!Array.isArray(value.behavior) || !value.behavior.every(isRecord)) return false
+  return value.error === undefined || isRecord(value.error)
+}
+
+// Says whether a message has the shape of one of the replies a sandbox worker sends.
+function isWorkerReply(value: unknown): value is WorkerReply {
+  if (!isRecord(value)) return false
+  switch (value.type) {
+    case 'ready':
+      return true
+    case 'bootFailed':
+      return typeof value.message === 'string'
+    case 'result':
+      return Number.isInteger(value.id) && isRoundResult(value.result)
+    case 'interrupted':
+      return Number.isInteger(value.id)
+    case 'crashed':
+      return Number.isInteger(value.id) && typeof value.message === 'string'
+    default:
+      return false
+  }
+}
+
 // Builds the result for a round stopped by the time limit, with the friendly loop line as its plain words.
 function timeoutResult(): RoundResult {
   return {
@@ -80,7 +115,7 @@ function browserWorker(): RunnerWorker {
     postMessage: (message) => worker.postMessage(message),
     terminate: () => worker.terminate(),
     listen(onMessage, onError) {
-      worker.onmessage = (event: MessageEvent<WorkerReply>) => onMessage(event.data)
+      worker.onmessage = (event: MessageEvent<unknown>) => onMessage(event.data)
       worker.onerror = (event: ErrorEvent) => {
         event.preventDefault()
         onError(event.message)
@@ -172,9 +207,12 @@ export function createPythonRunner(opts: PythonRunnerOptions = {}): PythonRunner
     return done
   }
 
-  // Handles a worker's reply; a reply from a replaced worker or for a round already finished is ignored.
-  function onReply(slot: Slot, reply: WorkerReply, settle: { resolve(): void; reject(error: Error): void }): void {
-    if (disposed) return
+  // Handles a worker's reply; a malformed reply, a second boot answer, or a reply from a replaced worker or for a round already finished is ignored.
+  function onReply(slot: Slot, reply: unknown, settle: { resolve(): void; reject(error: Error): void }): void {
+    if (disposed || !isWorkerReply(reply)) return
+    if (reply.type === 'ready' || reply.type === 'bootFailed') {
+      if (slot.booted || slot.failure) return
+    }
     if (reply.type === 'ready') {
       slot.booted = true
       settle.resolve()

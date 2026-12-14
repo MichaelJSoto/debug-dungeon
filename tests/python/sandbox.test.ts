@@ -2,8 +2,8 @@
  * Programmer: Michael Soto
  * Date: 2026-12-14
  * Version: 1.0
- * Intent: Checks the sandboxed Python runner's walls in Node: a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no network, and fresh state that a tampering round cannot change.
- * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite.
+ * Intent: Checks the sandboxed Python runner's walls in Node: a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no route through gc to the Pyodide API, an interrupt no round can switch off, no network, and fresh state that a tampering round cannot change.
+ * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes.
  */
 import { afterEach, describe, expect, test } from 'vitest'
 import { Worker } from 'node:worker_threads'
@@ -21,6 +21,103 @@ const GRACE_MS = 3000
 /** A loop that swallows the interrupt every time, so only terminating the worker can stop it. */
 const SWALLOWS_INTERRUPT = ['while True:', '    try:', '        while True:', '            pass', '    except BaseException:', '        pass'].join('\n')
 
+/** Names that mark a JsProxy of the Pyodide API, its internal API or the worker's globals. */
+const API_MARKERS = ['_api', 'config', 'globals', 'setInterruptBuffer', 'FS']
+
+/** Time limit for the rounds that walk every object in the interpreter, which take longer than a normal round on a busy machine. */
+const WALK_TIMEOUT_MS = 8000
+
+/** Grace for the interrupt test: long enough that a busy machine's late answer still counts as the interrupt, while a switched-off interrupt never answers at all. */
+const LONG_GRACE_MS = 10_000
+
+/** Python that says whether an object is a JsProxy, without importing anything a round cannot. */
+const IS_JS = [
+  'import gc, sys',
+  '# Says whether an object is a JsProxy by its class names, since pyodide.ffi cannot be imported.',
+  'def is_js(obj):',
+  '    try:',
+  '        return any(c.__name__ == "JsProxy" for c in type(obj).__mro__)',
+  '    except Exception:',
+  '        return False',
+].join('\n')
+
+/** A round that walks gc.get_objects() and gc.get_referents breadth first and prints each JsProxy whose dir() shows an API marker. */
+const WALK_FOR_API = [
+  IS_JS,
+  `MARKERS = set(${JSON.stringify(API_MARKERS)})`,
+  'seen = set()',
+  'queue = list(gc.get_objects())',
+  'queue.append(sys.modules)',
+  'found = []',
+  'for obj in queue:',
+  '    if id(obj) in seen:',
+  '        continue',
+  '    seen.add(id(obj))',
+  '    if is_js(obj):',
+  '        try:',
+  '            keys = set(dir(obj))',
+  '        except Exception:',
+  '            keys = set()',
+  '        hit = sorted(MARKERS & keys)',
+  '        if hit:',
+  '            found.append(",".join(hit))',
+  '    try:',
+  '        queue.extend(gc.get_referents(obj))',
+  '    except Exception:',
+  '        pass',
+  'print("found", found)',
+].join('\n')
+
+/**
+ * A round that tries every known way to switch the interrupt off for later rounds: the review's gc walk to each JsLoader's
+ * jsproxy and to any JsProxy with the API's methods (and on to _api and config.jsglobals), the JS bridges by import,
+ * and ignoring SIGINT. It calls setInterruptBuffer(None) on everything it reaches and prints how many calls went through.
+ */
+const SWITCH_OFF_INTERRUPT = [
+  IS_JS,
+  'import signal',
+  'calls = []',
+  '# Calls setInterruptBuffer(None) on a JS object that has it, and counts the call.',
+  'def switch_off(js):',
+  '    try:',
+  '        js.setInterruptBuffer(None)',
+  '        calls.append(1)',
+  '    except BaseException:',
+  '        pass',
+  '# Follows the review\'s route from a JsProxy of the API to the internal API and the worker\'s globals.',
+  'def follow(js):',
+  '    switch_off(js)',
+  '    for path in (("_api",), ("_api", "config", "jsglobals"), ("pyodide_py",)):',
+  '        target = js',
+  '        try:',
+  '            for name in path:',
+  '                target = getattr(target, name)',
+  '        except BaseException:',
+  '            continue',
+  '        switch_off(target)',
+  'seen = set()',
+  'queue = list(gc.get_objects())',
+  'for obj in queue:',
+  '    if id(obj) in seen:',
+  '        continue',
+  '    seen.add(id(obj))',
+  '    if type(obj).__name__ == "JsLoader":',
+  '        follow(getattr(obj, "jsproxy", None))',
+  '    if is_js(obj):',
+  '        follow(obj)',
+  '    try:',
+  '        queue.extend(gc.get_referents(obj))',
+  '    except Exception:',
+  '        pass',
+  'for name in ("js", "pyodide_js"):',
+  '    try:',
+  '        follow(__import__(name))',
+  '    except BaseException:',
+  '        pass',
+  'signal.signal(signal.SIGINT, signal.SIG_IGN)',
+  'print("calls", len(calls))',
+].join('\n')
+
 // Wraps a Node worker thread running the sandbox core so the runner can use it like a browser Worker.
 function threadWorker(): RunnerWorker {
   const thread = new Worker(THREAD)
@@ -37,12 +134,12 @@ function threadWorker(): RunnerWorker {
 let runner: PythonRunner | null = null
 let workersMade = 0
 
-// Starts a runner on worker threads with short limits and counts how many workers it asks for.
-async function startRunner(): Promise<PythonRunner> {
+// Starts a runner on worker threads with short limits (or the given ones) and counts how many workers it asks for.
+async function startRunner(timeoutMs = TIMEOUT_MS, graceMs = GRACE_MS): Promise<PythonRunner> {
   workersMade = 0
   runner = createPythonRunner({
-    timeoutMs: TIMEOUT_MS,
-    graceMs: GRACE_MS,
+    timeoutMs,
+    graceMs,
     createWorker: () => {
       workersMade += 1
       return threadWorker()
@@ -123,7 +220,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
   })
 
   // Checks that the JS bridges Pyodide imported for itself are gone from sys.modules, and that beating the finder still finds no js module.
-  test('js and pyodide_js are out of reach even around the finder', async () => {
+  test('js and pyodide_js are gone from sys.modules and cannot be imported around the finder', async () => {
     const r = await startRunner()
     const seen = await r.run('spider-range', 'import sys\nprint(sorted(n for n in sys.modules if n.split(".")[0] in ("js", "pyodide", "pyodide_js")))')
     expect(seen.stdout).toBe('[]\n')
@@ -131,6 +228,25 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     expect(around.status).toBe('error')
     expect(around.error?.name).toBe('ModuleNotFoundError')
     expect((await r.run('spider-range', 'import js')).status).toBe('blocked')
+  })
+
+  // Checks that walking every object gc can reach finds no JsProxy of the Pyodide API, its internal API or the worker's globals.
+  test('no object reachable through gc leads to the pyodide api', async () => {
+    const r = await startRunner(WALK_TIMEOUT_MS)
+    const walk = await r.run('spider-range', WALK_FOR_API)
+    expect(walk.error).toBeUndefined()
+    expect(walk.stdout).toBe('found []\n')
+  })
+
+  // Checks that a round trying every route to switch the interrupt off cannot: the next endless loop still ends by interrupt on the same worker.
+  test('no round can switch the interrupt off for later rounds', async () => {
+    const r = await startRunner(WALK_TIMEOUT_MS, LONG_GRACE_MS)
+    const attack = await r.run('spider-range', SWITCH_OFF_INTERRUPT)
+    expect(attack.error).toBeUndefined()
+    expect(attack.stdout).toMatch(/^calls \d+\n$/)
+    expect((await r.run('spider-range', 'while True:\n    pass')).status).toBe('timeout')
+    expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
+    expect(workersMade).toBe(2)
   })
 
   // Checks that a global defined in one round is a NameError in the next.

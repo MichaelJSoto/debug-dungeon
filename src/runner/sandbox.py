@@ -1,8 +1,8 @@
 # Programmer: Michael Soto
 # Date: 2026-12-14
 # Version: 1.0
-# Intent: The sandbox's import blocker: a sys.meta_path finder that refuses the blocked modules, and a boot step that drops any copy Pyodide already imported.
-# Decision: The worker runs this file into a fresh namespace before every round and puts a brand new finder first, so a round that rewrites the finder's class or empties sys.meta_path cannot carry that into the next round.
+# Intent: The sandbox's import blocker: a sys.meta_path finder that refuses the blocked modules, and boot steps that drop any copy Pyodide already imported and cut what still leads to it.
+# Decision: The worker runs this file into a fresh namespace before every round and puts a brand new finder first, so a round that rewrites the finder's class or empties sys.meta_path cannot carry that into the next round; at boot, sever() empties every leftover blocked module and every JsLoader found through gc, because dropping them from sys.modules does not free them and gc.get_objects() would still hand a round the Pyodide API.
 
 import sys
 
@@ -27,3 +27,20 @@ def forget(blocked):
     for name in list(sys.modules):
         if name.partition(".")[0] in blocked:
             del sys.modules[name]
+
+
+# Cuts the references Python still holds to the JS side once the blocked modules are forgotten: every JsLoader lets go of its
+# JsProxy (the Pyodide API and its internal API), and every leftover module of a blocked package is emptied, which drops what
+# it imported from them (webloop's scheduleCallback, the package loader's loadedPackages and the rest).
+def sever(blocked):
+    import gc
+    from _pyodide._importhook import JsLoader
+
+    module_type = type(sys)
+    for obj in gc.get_objects():
+        if isinstance(obj, JsLoader):
+            obj.jsproxy = None
+        elif isinstance(obj, module_type):
+            name = obj.__dict__.get("__name__")
+            if isinstance(name, str) and name.partition(".")[0] in blocked and sys.modules.get(name) is not obj:
+                obj.__dict__.clear()
