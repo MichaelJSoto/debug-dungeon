@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.4
  * Intent: Checks the site loads on laptop, tablet and phone sizes, in each theme, and keeps a screenshot of each.
- * Decision: The first screen check every later step builds on: the page has its main heading, nothing scrolls sideways, no console error appears (a CSP block or a missing file would show up here), the fonts come from the site itself, and a saved theme and text size show on first paint.
+ * Decision: The first screen check every later step builds on: the page has its main heading, nothing scrolls sideways, no console error appears (a CSP block or a missing file would show up here), the fonts come from the site itself, and a saved theme and text size show on first paint. It also checks the files around the game (favicon, 404 page, no-JavaScript note, sharing tags) and the sharing card image, and that an answer to a repeat request still carries the isolation headers, since Safari checks a worker's COEP on that answer.
  */
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -68,4 +68,54 @@ test('high contrast and reduced motion settings reach the page', async ({ page }
   expect(await page.evaluate(() => document.documentElement.dataset.contrast)).toBe('high')
   expect(await page.evaluate(() => document.documentElement.dataset.motion)).toBe('reduced')
   await saveShot(page, 'home-high-contrast')
+})
+
+// Checks the built site serves the favicon as an SVG.
+test('the favicon is served as an SVG', async ({ request }) => {
+  const response = await request.get('/favicon.svg')
+  expect(response.status()).toBe(200)
+  expect(response.headers()['content-type']).toContain('image/svg+xml')
+})
+
+// Checks the 404 page renders on its own with one way home and no console errors.
+test('the 404 page renders with a link home', async ({ page }) => {
+  const seen = watch(page)
+  await page.goto('/404.html')
+  await expect(page.getByRole('heading', { level: 1, name: "This page isn't in the dungeon." })).toBeVisible()
+  const home = page.getByRole('link', { name: 'Back to Debug Dungeon' })
+  await expect(home).toHaveAttribute('href', '/')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await saveShot(page, '404')
+  expect(seen.errors).toEqual([])
+})
+
+// Checks the served page carries the no-JavaScript note. Chromium's switch for turning scripts off doesn't change how the page is parsed, so the note is checked in the HTML the site sends.
+test('the served page has the no-JavaScript note', async ({ request }) => {
+  const html = await (await request.get('/')).text()
+  expect(html).toMatch(/<noscript>[\s\S]*Debug Dungeon needs JavaScript to run\.[\s\S]*<\/noscript>/)
+})
+
+// Checks the sharing tags reach the built page.
+test('the built page carries the sharing tags', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'https://dungeon.michaeljsoto.com/social.png')
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image')
+})
+
+// Checks the built site serves the sharing card as a PNG.
+test('the sharing card is served as a PNG', async ({ request }) => {
+  const response = await request.get('/social.png')
+  expect(response.status()).toBe(200)
+  expect(response.headers()['content-type']).toContain('image/png')
+})
+
+// Checks a repeat request answered with 304 Not Modified still sends COOP and COEP, which Safari checks when it loads the same worker again.
+test('a not modified answer keeps the isolation headers', async ({ request }) => {
+  const first = await request.get('/favicon.svg')
+  const etag = first.headers()['etag']
+  expect(etag).toBeTruthy()
+  const again = await request.get('/favicon.svg', { headers: { 'if-none-match': etag } })
+  expect(again.status()).toBe(304)
+  expect(again.headers()['cross-origin-embedder-policy']).toBe('require-corp')
+  expect(again.headers()['cross-origin-opener-policy']).toBe('same-origin')
 })

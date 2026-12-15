@@ -347,3 +347,9 @@ test('fightAfterTurn previews exactly the fight that endTurn makes', () => {
   expect(state.fight).toEqual(preview)
   expect(fightAfterTurn(initialGame(freshSave(), false))).toBeNull()
 })
+
+// Checks the plain game flow ignores Continue run; playing a saved run back is the app's job.
+test('continueRun changes nothing in the game flow', () => {
+  const s = initialGame(freshSave(), false)
+  expect(gameReducer(s, { type: 'continueRun' })).toBe(s)
+})

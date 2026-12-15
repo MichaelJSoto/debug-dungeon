@@ -1,0 +1,106 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Checks Continue run on the title: it shows when a run is saved, it takes the player back to where they were, and a stale run is dropped with a reassuring note.
+ * Decision: Runs are saved through the same pure reducer the page uses, then the app is mounted on that storage, which is what a reload does.
+ */
+import { render, screen, waitFor } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { expect, test } from 'vitest'
+import App from '../../src/App.tsx'
+import { appReducer, RUN_DROPPED_NOTE } from '../../src/app/appState.ts'
+import type { AppState } from '../../src/app/appState.ts'
+import { DEFAULT_SAVE } from '../../src/core/save.ts'
+import { initialGame } from '../../src/game/flow.ts'
+import type { GameAction } from '../../src/game/actions.ts'
+import { RUN_LOG_KEY, writeRunLog } from '../../src/game/runLog.ts'
+import { greedyPlays } from '../support/greedyPlayer.ts'
+import { memoryStorage } from './support/memoryStorage.ts'
+
+// Plays actions on a fresh title the way the page would and returns where it ends up.
+function played(...actions: GameAction[]): AppState {
+  return actions.reduce(appReducer, { game: initialGame(structuredClone(DEFAULT_SAVE), false), log: null })
+}
+
+// Plays the tutorial's moth fight with the greedy player, then goes on to the map.
+function pastTheMoth(): AppState {
+  let s = played({ type: 'startTutorial' }, { type: 'enterRoom', roomId: 'tut-moth' })
+  for (let turn = 0; turn < 40 && s.game.screen === 'fight'; turn++) {
+    const plays = greedyPlays(s.game.fight!).map((uid): GameAction => ({ type: 'playCard', uid }))
+    s = [...plays, { type: 'endTurn' } as GameAction].reduce(appReducer, s)
+  }
+  for (let i = 0; i < 5 && s.game.screen !== 'map'; i++) {
+    s = appReducer(s, s.game.screen === 'reward' ? { type: 'chooseReward', pick: 'skip' } : { type: 'continue' })
+  }
+  return s
+}
+
+// Lists the accent buttons on the page by their names.
+function accentButtons(): string[] {
+  return screen
+    .getAllByRole('button')
+    .filter((b) => b.dataset.variant === 'accent')
+    .map((b) => b.textContent ?? '')
+}
+
+// Checks a saved run makes Continue run the one accent action, with the usual start button quiet beside it.
+test('a saved run shows Continue run as the accent', () => {
+  const storage = memoryStorage()
+  writeRunLog(storage, played({ type: 'startTutorial' }).log!)
+  render(<App storage={storage} />)
+  expect(accentButtons()).toEqual(['Continue run'])
+  expect(screen.getByRole('button', { name: 'Start your first day' })).toHaveAttribute('data-variant', 'quiet')
+})
+
+// Checks Continue run lands on the screen the run was on, with the same HP.
+test('Continue run returns to the saved screen', async () => {
+  const user = userEvent.setup()
+  const run = pastTheMoth()
+  expect(run.game.screen).toBe('map')
+  expect(run.game.visited).toEqual(['tut-moth'])
+  const storage = memoryStorage()
+  writeRunLog(storage, run.log!)
+  render(<App storage={storage} />)
+  await user.click(screen.getByRole('button', { name: 'Continue run' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+  expect(screen.getByText(`HP ${run.game.run!.hp} of ${run.game.run!.maxHp}`)).toBeInTheDocument()
+})
+
+// Checks a run that no longer replays is dropped once with the reassuring note and no Continue run.
+test('a stale run shows the dropped note and no Continue run', () => {
+  const storage = memoryStorage()
+  const log = played({ type: 'startTutorial' }).log!
+  writeRunLog(storage, { ...log, check: { ...log.check, hp: 1 } })
+  render(<App storage={storage} />)
+  expect(screen.getByText(RUN_DROPPED_NOTE)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Continue run' })).not.toBeInTheDocument()
+  expect(accentButtons()).toEqual(['Start your first day'])
+  expect(storage.getItem(RUN_LOG_KEY)).toBeNull()
+})
+
+// Checks the page writes the log as the player goes, so a reload finds it.
+test('starting the first day saves the run for a reload', async () => {
+  const user = userEvent.setup()
+  const storage = memoryStorage()
+  const { unmount } = render(<App storage={storage} />)
+  await user.click(screen.getByRole('button', { name: 'Start your first day' }))
+  await screen.findByRole('heading', { level: 1, name: 'The floor map' })
+  await waitFor(() => expect(storage.getItem(RUN_LOG_KEY)).not.toBeNull())
+  unmount()
+  render(<App storage={storage} />)
+  expect(screen.getByRole('button', { name: 'Continue run' })).toBeInTheDocument()
+})
+
+// Checks a storage that refuses writes keeps the game going, shows the save note, and offers no Continue run next time.
+test('refused storage shows the save note and no Continue run on the next visit', async () => {
+  const user = userEvent.setup()
+  const storage = memoryStorage({ refuseWrites: true })
+  const { unmount } = render(<App storage={storage} />)
+  await user.click(screen.getByRole('button', { name: 'Start your first day' }))
+  await screen.findByRole('heading', { level: 1, name: 'The floor map' })
+  expect(await screen.findByText(/Your progress may not be kept/)).toBeInTheDocument()
+  unmount()
+  render(<App storage={storage} />)
+  expect(screen.queryByRole('button', { name: 'Continue run' })).not.toBeInTheDocument()
+})

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: Build check that keeps Phaser and CodeMirror out of the first screen's download and prints the gzip size of each part.
- * Decision: Reads Vite's build manifest and follows only static imports from the game's entry, so a stray import anywhere in the first screen's chunks fails CI with the module named; Node runs this file directly by stripping its types.
+ * Version: 1.1
+ * Intent: Build check that keeps Phaser and CodeMirror out of the first screen's download, prints the gzip size of each part and fails when a part is over its budget.
+ * Decision: Reads Vite's build manifest and follows only static imports from the game's entry, so a stray import anywhere in the first screen's chunks fails CI with the module named; Node runs this file directly by stripping its types. The budgets come from the Stage 3 design and sit a little above today's sizes, so a real jump fails CI while normal drift does not.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,6 +17,7 @@ export interface ManifestChunk {
   isDynamicEntry?: boolean
   imports?: string[]
   dynamicImports?: string[]
+  css?: string[]
 }
 
 /** Vite's build manifest, keyed by source module. */
@@ -49,6 +50,27 @@ export function heavyInEntry(manifest: Manifest, entry: string): string[] {
   return entryKeys(manifest, entry).filter((key) => key !== entry && HEAVY.test(key))
 }
 
+/** Gzip budgets in kB: the first screen's JavaScript and CSS, and the two parts that load later. */
+export const BUDGETS = { entryJs: 115, entryCss: 6, phaser: 430, codemirror: 130 } as const
+
+/** Measured gzip sizes in kB, one for each budget. */
+export type BudgetSizes = Record<keyof typeof BUDGETS, number>
+
+/** The name each budget is reported under. */
+const BUDGET_NAMES: Record<keyof typeof BUDGETS, string> = {
+  entryJs: 'First screen JavaScript',
+  entryCss: 'First screen CSS',
+  phaser: 'Phaser',
+  codemirror: 'CodeMirror',
+}
+
+// Lists each part over its budget, with its size and the budget, in budget order.
+export function overBudget(sizes: BudgetSizes): string[] {
+  return (Object.keys(BUDGETS) as (keyof typeof BUDGETS)[])
+    .filter((part) => sizes[part] > BUDGETS[part])
+    .map((part) => `${BUDGET_NAMES[part]} is ${sizes[part]} kB gzip, over its ${BUDGETS[part]} kB budget.`)
+}
+
 // Returns a built file's gzip size in kB, to one decimal place.
 function gzipKb(dist: string, file: string): number {
   return Math.round(gzipSync(readFileSync(join(dist, file))).length / 100) / 10
@@ -66,9 +88,22 @@ function main(): void {
   const first = entryFiles(manifest, 'index.html').filter((file) => file.endsWith('.js'))
   const total = Math.round(first.reduce((sum, file) => sum + gzipKb(dist, file), 0) * 10) / 10
   console.log(`First screen JavaScript: ${total} kB gzip (${first.join(', ')})`)
+  const css = [...new Set(entryKeys(manifest, 'index.html').flatMap((key) => manifest[key].css ?? []))]
+  const cssTotal = Math.round(css.reduce((sum, file) => sum + gzipKb(dist, file), 0) * 10) / 10
+  console.log(`First screen CSS: ${cssTotal} kB gzip (${css.join(', ')})`)
+  const later = { phaser: 0, codemirror: 0 }
   for (const [key, chunk] of Object.entries(manifest)) {
-    if (chunk.isDynamicEntry && HEAVY.test(key)) console.log(`Loads later: ${chunk.file} ${gzipKb(dist, chunk.file)} kB gzip`)
+    if (!chunk.isDynamicEntry || !HEAVY.test(key)) continue
+    const size = gzipKb(dist, chunk.file)
+    console.log(`Loads later: ${chunk.file} ${size} kB gzip`)
+    later[/phaser/i.test(key) ? 'phaser' : 'codemirror'] = size
   }
+  const over = overBudget({ entryJs: total, entryCss: cssTotal, ...later })
+  if (over.length > 0) {
+    for (const line of over) console.error(line)
+    process.exit(1)
+  }
+  console.log('Every part is within its budget.')
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main()

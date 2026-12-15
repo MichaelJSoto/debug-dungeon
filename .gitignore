@@ -28,3 +28,6 @@ npm-debug.log*
 *.njsproj
 *.sln
 *.sw?
+
+# Cloudflare Wrangler local state
+.wrangler/

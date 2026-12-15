@@ -1,13 +1,15 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.4
  * Intent: The card fight screen: the bug and its next move, the arena, your HP and Compute, this turn's program, and the hand with End turn.
- * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons. In the tutorial the senior dev's note sits under the bug's header, above the arena, so it never covers the hand; the moth's note changes once the first card is played.
+ * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons. In the tutorial the senior dev's note sits under the bug's header, above the arena, so it never covers the hand; the moth's note changes once the first card is played. An arena that fails to load leaves the fight playable without it and asks whether a newer version is online. Either way the screen tells the runner the fight is up, so Python starts loading only once the fight is on screen.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { systemReducedMotion } from '../app/browser.ts'
 import { useGame } from '../app/GameProvider.tsx'
+import { useUpdateCheck } from '../app/useUpdateCheck.ts'
+import { useRunner } from '../app/RunnerProvider.tsx'
 import { stageScript } from '../arena/stageScript.ts'
 import type { ArenaHandle, StageStep } from '../arena/types.ts'
 import { BUGS, currentIntent } from '../core/bugs.ts'
@@ -42,6 +44,12 @@ interface Shown {
 // Renders the card fight screen; arena mounts the Phaser arena into its box (tests pass a fake).
 export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<ArenaHandle> }) {
   const { state, dispatch } = useGame()
+  const { check } = useUpdateCheck()
+  const checkRef = useRef(check)
+  checkRef.current = check
+  const { fightShown } = useRunner()
+  const shownRef = useRef(fightShown)
+  shownRef.current = fightShown
   const fight = state.fight!
   const bug = BUGS[fight.bug.id as BugId]
   const settings = state.save.settings
@@ -56,7 +64,7 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
   const look = useRef({ palette, reducedMotion, bugId: bug.id })
   look.current = { palette, reducedMotion, bugId: bug.id }
 
-  // Mounts the arena once; a mount that finishes after the screen has gone is destroyed at once.
+  // Mounts the arena once; a mount that finishes after the screen has gone is destroyed at once, and one that fails asks for a newer version.
   useEffect(() => {
     let gone = false
     const box = arenaBox.current
@@ -65,10 +73,15 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
       .then((h) => {
         if (gone) return h.destroy()
         handle.current = h
+        shownRef.current()
         h.send({ kind: 'look', palette: look.current.palette, reducedMotion: look.current.reducedMotion })
         h.send({ kind: 'show', bugId: look.current.bugId })
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (gone) return
+        shownRef.current()
+        checkRef.current()
+      })
     return () => {
       gone = true
       handle.current?.destroy()

@@ -1,8 +1,8 @@
 # Programmer: Michael Soto
 # Date: 2026-12-15
-# Version: 1.4
-# Intent: Continuous integration that installs, tests and builds on every push and pull request, then runs the browser tests.
-# Decision: Actions are on their Node 24 majors (checkout and setup-node v5, upload-artifact v6), since the older ones ran on Node 20, which GitHub has deprecated. Two Ubuntu jobs on Node 22 with npm ci and read-only repository access: one runs the Node and screen tests, the build and the check that keeps Phaser and CodeMirror off the first screen, the other installs Chromium and runs the Playwright tests at laptop, tablet and phone sizes against the test-mode build. The screenshots are kept after every run, pass or fail, so each build step can be looked at; the report is kept when the tests fail.
+# Version: 1.7
+# Intent: Continuous integration that installs, tests and builds on every push and pull request, runs the browser tests, and on main deploys the game to Cloudflare and checks the live site.
+# Decision: Actions are on their Node 24 majors (checkout and setup-node v5, upload-artifact v6), since the older ones ran on Node 20, which GitHub has deprecated. Two Ubuntu jobs on Node 22 with npm ci and read-only repository access: one runs the Node and screen tests, the build the check that keeps Phaser and CodeMirror off the first screen and the check that the upload fits Cloudflare's free plan, the other installs Chromium, WebKit and Firefox and runs the Playwright tests at laptop, tablet and phone sizes, plus Safari on an iPhone and Firefox on a laptop, against the test-mode build. The screenshots are kept after every run, pass or fail, so each build step can be looked at; the report is kept when the tests fail. A deploy job runs only on a push to main after both test jobs pass, one deploy at a time and never cut off midway, in the production environment that holds the Cloudflare secrets; no other job reads them. Until the secrets exist it skips with a notice instead of failing, and the smoke job then checks the live site (headers, isolation, version, Pyodide, 404s and the first fight) only after a deploy went out.
 name: CI
 
 on:
@@ -25,6 +25,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run check:entry
+      - run: npm run check:dist
 
   e2e:
     runs-on: ubuntu-latest
@@ -35,7 +36,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit firefox
       - run: npm run test:e2e
       - if: always()
         uses: actions/upload-artifact@v6
@@ -50,3 +51,55 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  deploy:
+    needs: [test-and-build, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    outputs:
+      deployed: ${{ steps.publish.outputs.deployed }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+      - id: publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Deploy skipped: add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID to the production environment"
+            echo "deployed=false" >> "$GITHUB_OUTPUT"
+          else
+            npx wrangler deploy
+            echo "deployed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  smoke:
+    needs: deploy
+    if: needs.deploy.outputs.deployed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --project=live
+        env:
+          LIVE_URL: https://dungeon.michaeljsoto.com
+          GITHUB_SHA: ${{ github.sha }}

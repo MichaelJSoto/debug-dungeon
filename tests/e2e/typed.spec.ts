@@ -1,13 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.5
  * Intent: Checks the typed round screen in a real browser: real Pyodide boots under the site's Content Security Policy, a wrong answer shows its error and costs HP, the right answer passes every test, and Continue leaves the room.
  * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types. Text checks match whole elements exactly, since the screen reader's live region repeats the same words inside a longer sentence.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { selectAllCode } from './support/play.ts'
 import { saveShot } from './support/shots.ts'
 
 /** How long Pyodide may take to boot and run on a CI machine. */
@@ -16,7 +17,7 @@ const BOOT_WAIT = { timeout: 60_000 }
 // Replaces everything in the CodeMirror editor with the given code.
 async function typeCode(page: Page, code: string): Promise<void> {
   await page.locator('.cm-content').click()
-  await page.keyboard.press('ControlOrMeta+a')
+  await selectAllCode(page)
   await page.keyboard.insertText(code)
 }
 
@@ -66,7 +67,7 @@ test('the editor does not join symbols', async ({ page }) => {
 // Checks no key is lost when the code editor loads while the player is typing in the middle of the code.
 test('typing carries on when the code editor loads', async ({ page }) => {
   const letIn = await holdEditor(page)
-  await page.goto('/?tutorial&room=tut-t1')
+  await page.goto('/?tutorial&room=tut-t1', { waitUntil: 'domcontentloaded' })
   const box = page.locator('.plain-editor')
   await box.click()
   await page.keyboard.press('ControlOrMeta+Home')
@@ -90,7 +91,7 @@ test('a key pressed as the code editor appears is kept', async ({ page }) => {
     watch.observe(document, { childList: true, subtree: true })
   })
   const letIn = await holdEditor(page)
-  await page.goto('/?tutorial&room=tut-t1')
+  await page.goto('/?tutorial&room=tut-t1', { waitUntil: 'domcontentloaded' })
   await page.locator('.plain-editor').click()
   await page.keyboard.press('ControlOrMeta+Home')
   letIn()
@@ -102,7 +103,7 @@ test('a key pressed as the code editor appears is kept', async ({ page }) => {
 // Checks selected code is still selected after the code editor loads, from the same end, so the next key does what the player expects.
 test('a selection stays when the code editor loads', async ({ page }) => {
   const letIn = await holdEditor(page)
-  await page.goto('/?tutorial&room=tut-t1')
+  await page.goto('/?tutorial&room=tut-t1', { waitUntil: 'domcontentloaded' })
   await page.locator('.plain-editor').click()
   await page.keyboard.press('ControlOrMeta+End')
   await page.keyboard.press('ControlOrMeta+Shift+Home')
@@ -116,7 +117,7 @@ test('a selection stays when the code editor loads', async ({ page }) => {
 // Checks the code editor leaves focus alone when the player is on something else as it loads.
 test('the code editor does not take focus from a button', async ({ page }) => {
   const letIn = await holdEditor(page)
-  await page.goto('/?tutorial&room=tut-t1')
+  await page.goto('/?tutorial&room=tut-t1', { waitUntil: 'domcontentloaded' })
   const run = page.getByRole('button', { name: 'Run code' })
   await run.focus()
   letIn()

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: The game flow: one reducer that takes the player from the title through a run's rooms, fights, typed rounds, reports, rewards, shop and rest to the end of the run, and keeps the save up to date.
- * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes.
+ * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it.
  */
 import { BUGS } from '../core/bugs.ts'
 import type { AnyBugId, BugId } from '../core/bugs.ts'
@@ -58,7 +58,7 @@ export interface GameState {
   offers: Card[]
   outcome: 'won' | 'lost' | null
   banked: number
-  notes: ('reshuffled' | 'notEnoughBounty')[]
+  notes: ('reshuffled' | 'notEnoughBounty' | 'runDropped')[]
 }
 
 // Builds the title screen state around a loaded save.
@@ -302,5 +302,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return { ...state, save: { ...state.save, settings: { ...state.save.settings, ...action.patch } } }
     case 'saveResult':
       return { ...state, saveFailed: !action.ok }
+    case 'continueRun':
+      return state
   }
 }

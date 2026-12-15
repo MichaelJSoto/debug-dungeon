@@ -1,0 +1,16 @@
+// Programmer: Michael Soto
+// Date: 2026-12-15
+// Version: 1.0
+// Intent: Cloudflare settings that publish the built game at dungeon.michaeljsoto.com.
+// Decision: Static assets only (no Worker script), so public/_headers applies to every response and requests stay free; the custom domain makes Cloudflare create the DNS record and certificate on the first deploy, and workers_dev is off so the game has one address.
+{
+  "name": "debug-dungeon",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "dungeon.michaeljsoto.com", "custom_domain": true }]
+}

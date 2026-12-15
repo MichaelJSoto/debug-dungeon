@@ -1,14 +1,17 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
- * Intent: Shows the screen the game flow is on, the save-failed note when the browser would not keep progress, and the live region; moves focus to each new screen's heading.
- * Decision: Moving focus to the heading on every screen change tells keyboard and screen reader users where they are, the way a page load would. Every screen in the game flow has its own component.
+ * Version: 1.5
+ * Intent: Shows the screen the game flow is on, the save-failed note when the browser would not keep progress, the new version note when one is online, and the live region; moves focus to each new screen's heading.
+ * Decision: Moving focus to the heading on every screen change tells keyboard and screen reader users where they are, the way a page load would. Every screen in the game flow has its own component. While the new version note shows, its Reload takes the accent and the screen's own accent steps down to plain.
  */
 import { useEffect, useRef } from 'react'
 import type { Screen } from '../game/flow.ts'
 import { LiveRegion } from '../ui/LiveRegion.tsx'
 import { StickyNote } from '../ui/StickyNote.tsx'
+import { AccentContext } from '../ui/Button.tsx'
+import { UpdateNotice } from './UpdateNotice.tsx'
+import { useUpdateCheck } from './useUpdateCheck.ts'
 import { TitleScreen } from '../screens/TitleScreen.tsx'
 import { FightScreen } from '../screens/FightScreen.tsx'
 import { TypedScreen } from '../screens/TypedScreen.tsx'
@@ -52,6 +55,8 @@ function CurrentScreen({ arena }: { arena: (el: HTMLElement) => Promise<ArenaHan
 // Renders the current screen inside the page's main area; the fight screen gets the arena to mount.
 export function Screens({ arena }: { arena: (el: HTMLElement) => Promise<ArenaHandle> }) {
   const { state } = useGame()
+  const { status } = useUpdateCheck()
+  const newer = status === 'newer'
   const main = useRef<HTMLElement>(null)
   const shown = useRef<Screen>(state.screen)
 
@@ -65,7 +70,10 @@ export function Screens({ arena }: { arena: (el: HTMLElement) => Promise<ArenaHa
     <>
       <main ref={main} className="app-main">
         {state.saveFailed && <StickyNote tone="warn">{SAVE_FAILED_NOTE}</StickyNote>}
-        <CurrentScreen arena={arena} />
+        {newer && <UpdateNotice />}
+        <AccentContext.Provider value={!newer}>
+          <CurrentScreen arena={arena} />
+        </AccentContext.Provider>
       </main>
       <LiveRegion />
     </>

@@ -1,0 +1,133 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Keeps a run in progress as its list of actions, so a reload, a closed tab or a new version of the site can carry on the same run.
+ * Decision: The game reducer is pure, so the actions are the whole run and replaying them rebuilds it exactly; each log also stores where the run stood (screen, room, HP, Bug Bounty) and the bank when it started, and a replay that ends anywhere else, or a save that has banked since, is refused, so a stale or finished run is dropped rather than shown wrong or banked twice.
+ */
+import type { SaveData } from '../core/save.ts'
+import type { GameAction } from './actions.ts'
+import { gameReducer, initialGame } from './flow.ts'
+import type { GameState, Screen } from './flow.ts'
+
+/** Where the run log is kept in localStorage. */
+export const RUN_LOG_KEY = 'debug-dungeon:run:v1'
+
+/** A run in progress: its actions, the build that made them, and where they lead. */
+export interface RunLog {
+  version: 1
+  build: string
+  bankedAtStart: number
+  actions: GameAction[]
+  check: { screen: Screen; roomId: string | null; hp: number; bounty: number }
+}
+
+/** Action types the log may hold: every action that changes the run. */
+const LOGGED_TYPES: ReadonlySet<string> = new Set([
+  'startTutorial',
+  'startRun',
+  'enterRoom',
+  'playCard',
+  'takeBack',
+  'endTurn',
+  'typedResult',
+  'typedStart',
+  'useHint',
+  'continue',
+  'chooseReward',
+  'shop',
+  'rest',
+])
+
+/** Screens a run can be continued on. */
+const SCREENS: ReadonlySet<string> = new Set(['map', 'fight', 'typed', 'report', 'reward', 'shop', 'rest'])
+
+// Says whether an action belongs in the run log; settings and save results are about the app, and going to the title keeps the run for later.
+export function shouldLog(action: GameAction): boolean {
+  return LOGGED_TYPES.has(action.type)
+}
+
+// Takes where the game stands now, for the log's checkpoint.
+function checkpoint(state: GameState): RunLog['check'] {
+  return { screen: state.screen, roomId: state.roomId, hp: state.run?.hp ?? 0, bounty: state.run?.bounty ?? 0 }
+}
+
+// Starts a new log from the action that began the run and the state just after it.
+export function startLog(state: GameState, first: GameAction, build: string): RunLog {
+  return { version: 1, build, bankedAtStart: state.save.bankedBounty, actions: [first], check: checkpoint(state) }
+}
+
+// Returns the log with one more action and the checkpoint of the state after it.
+export function appendLog(log: RunLog, action: GameAction, after: GameState): RunLog {
+  return { ...log, actions: [...log.actions, action], check: checkpoint(after) }
+}
+
+// Plays a log's actions from the title and returns the run, or null when the log is from a different save, does not lead to its checkpoint, or the run is over.
+export function replayRun(save: SaveData, log: RunLog): GameState | null {
+  if (log.version !== 1 || save.bankedBounty !== log.bankedAtStart) return null
+  const first = log.actions[0]?.type
+  if (first !== 'startTutorial' && first !== 'startRun') return null
+  let state: GameState
+  try {
+    state = log.actions.reduce(gameReducer, initialGame(save, false))
+  } catch {
+    return null
+  }
+  if (state.run === null || !SCREENS.has(state.screen)) return null
+  const check = checkpoint(state)
+  const same =
+    check.screen === log.check.screen && check.roomId === log.check.roomId && check.hp === log.check.hp && check.bounty === log.check.bounty
+  return same ? state : null
+}
+
+// Checks stored data has the shape of a run log, with only known action types.
+function isRunLog(value: unknown): value is RunLog {
+  if (typeof value !== 'object' || value === null) return false
+  const log = value as Partial<RunLog>
+  const check = log.check as Partial<RunLog['check']> | undefined
+  return (
+    log.version === 1 &&
+    typeof log.build === 'string' &&
+    typeof log.bankedAtStart === 'number' &&
+    Array.isArray(log.actions) &&
+    log.actions.every((a) => typeof a === 'object' && a !== null && LOGGED_TYPES.has((a as { type?: string }).type ?? '')) &&
+    typeof check === 'object' &&
+    check !== null &&
+    typeof check.screen === 'string' &&
+    typeof check.hp === 'number' &&
+    typeof check.bounty === 'number' &&
+    (check.roomId === null || typeof check.roomId === 'string')
+  )
+}
+
+// Reads the stored run log, or null when there is none, it can't be read, or it isn't a run log.
+export function readRunLog(storage: Storage | null): RunLog | null {
+  try {
+    const text = storage?.getItem(RUN_LOG_KEY)
+    if (!text) return null
+    const value: unknown = JSON.parse(text)
+    return isRunLog(value) ? value : null
+  } catch {
+    return null
+  }
+}
+
+// Stores the run log; returns false when storage is missing, full or refused.
+export function writeRunLog(storage: Storage | null, log: RunLog): boolean {
+  if (storage === null) return false
+  try {
+    storage.setItem(RUN_LOG_KEY, JSON.stringify(log))
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Removes the stored run log; does nothing when storage is missing or refuses.
+export function clearRunLog(storage: Storage | null): void {
+  try {
+    storage?.removeItem(RUN_LOG_KEY)
+  } catch {
+    // Nothing to do: a log that can't be removed is refused later by its checkpoint or bank.
+  }
+}
