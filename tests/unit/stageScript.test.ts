@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks that a turn's fight log becomes the right playback steps for the arena and the screen reader.
  * Decision: Each test runs a real program through the fight engine where it can, so the steps follow the events the game actually logs.
  */
@@ -92,7 +92,7 @@ test('each step has a say sentence with no em dash', () => {
   expect(steps).toHaveLength(events.length)
   for (const step of steps) {
     expect(step.say.length).toBeGreaterThan(0)
-    expect(step.say).not.toContain('—')
+    expect(step.say).not.toContain('\u2014')
     expect(step.say).toMatch(/[.!]$/)
   }
 })
