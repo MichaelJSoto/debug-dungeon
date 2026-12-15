@@ -1,12 +1,12 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.0
+ * Date: 2026-12-15
+ * Version: 1.1
  * Intent: Builds floor maps: the seeded 8-room floor of choices and the fixed tutorial floor.
- * Decision: Rows are joined by link patterns picked from a list where every room ahead has a way in, so every map is valid by construction and still varies with the seed.
+ * Decision: Rows are joined by link patterns picked from a list where every room ahead has a way in, so every map is valid by construction and still varies with the seed. A room's bug is any bug, card or typed (AnyBugId from bugs.ts).
  */
 import type { Rng } from './rng.ts'
-import type { BugId } from './bugs.ts'
+import type { AnyBugId, BugId } from './bugs.ts'
 
 /** What a room holds. A typed room is a typed round and is only used by the tutorial floor. */
 export type RoomKind = 'fight' | 'elite' | 'shop' | 'rest' | 'mystery' | 'boss' | 'typed'
@@ -15,7 +15,7 @@ export type RoomKind = 'fight' | 'elite' | 'shop' | 'rest' | 'mystery' | 'boss' 
 export interface Room {
   id: string
   kind: RoomKind
-  bugId?: BugId | 'offByOneSpider' | 'logicBomb'
+  bugId?: AnyBugId
   next: string[]
   challengeIds?: string[]
 }

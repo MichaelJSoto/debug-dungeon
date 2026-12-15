@@ -1,0 +1,171 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Checks the rule additions the screens need: turn playback events, program lines tagged by card, nested loop names, card text, typed bugs and bug reports.
+ * Decision: The playback events are new kinds added beside the stage 1 events, so these tests also run the old fight and bug suites unchanged; card text is checked word for word because it is what the player reads.
+ */
+import { describe, expect, test } from 'vitest'
+import { BUGS, TYPED_BUGS } from '../../src/core/bugs.ts'
+import type { AnyBugId, BugDef } from '../../src/core/bugs.ts'
+import { makeCard } from '../../src/core/cards.ts'
+import type { Card, CardId } from '../../src/core/cards.ts'
+import { cardFace } from '../../src/core/cardText.ts'
+import { endTurn, playCard, startFight } from '../../src/core/fight.ts'
+import type { FightState } from '../../src/core/fight.ts'
+import { programLines, programToPython } from '../../src/core/program.ts'
+import { createRng } from '../../src/core/rng.ts'
+import { BUG_REPORTS } from '../../src/content/bugReports.ts'
+
+// Builds a 30 HP test bug that attacks for 5 each turn.
+function dummy(): BugDef {
+  return { id: 'dummy', name: 'Dummy', hp: 30, intents: [{ kind: 'attack', amount: 5 }], intentText: {} } as unknown as BugDef
+}
+
+// Starts a fight with a five-card deck (uids c0 to c4) so the whole deck is the opening hand.
+function start(ids: CardId[]): FightState {
+  const deck = ids.map((id, i) => makeCard(id, `c${i}`))
+  return startFight(dummy(), deck, { hp: 40, maxHp: 40 }, createRng('fight'))
+}
+
+// Plays cards by uid in order and ends the turn.
+function playAndEnd(state: FightState, ...uids: string[]): FightState {
+  for (const uid of uids) {
+    const result = playCard(state, uid)
+    if (!result.ok) throw new Error(result.reason)
+    state = result.state
+  }
+  return endTurn(state, createRng('turn'))
+}
+
+describe('turn playback events', () => {
+  // Checks a for card logs ran once and the print under it logs ran each time it repeats.
+  test('for + print logs ran for the for card once and the print card 3 times', () => {
+    const s = playAndEnd(start(['for', 'print', 'print', 'print', 'print']), 'c0', 'c1')
+    const ran = s.log.filter((e) => e.kind === 'ran')
+    expect(ran).toEqual([
+      { kind: 'ran', cardUid: 'c0' },
+      { kind: 'ran', cardUid: 'c1' },
+      { kind: 'ran', cardUid: 'c1' },
+      { kind: 'ran', cardUid: 'c1' },
+    ])
+  })
+
+  // Checks each print's damage comes right after its ran event, so playback can pair them.
+  test('damage follows the ran event of the card that dealt it', () => {
+    const s = playAndEnd(start(['print', 'print', 'print', 'print', 'print']), 'c0', 'c1')
+    const kinds = s.log.map((e) => e.kind)
+    expect(kinds.slice(0, 4)).toEqual(['ran', 'damage', 'ran', 'damage'])
+  })
+
+  // Checks the bug's turn is marked, after the last card of the program.
+  test('bugTurn comes after the last ran of the turn', () => {
+    const s = playAndEnd(start(['print', 'print', 'print', 'print', 'print']), 'c0')
+    const kinds = s.log.map((e) => e.kind)
+    expect(kinds).toEqual(['ran', 'damage', 'bugTurn', 'damage'])
+  })
+
+  // Checks a fight won mid-program logs no bug turn.
+  test('a bug that falls takes no turn', () => {
+    let s = start(['squash', 'print', 'print', 'print', 'print'])
+    s = { ...s, bug: { ...s.bug, hp: 5 } }
+    s = playAndEnd(s, 'c0')
+    expect(s.log.map((e) => e.kind)).toEqual(['ran', 'squashed'])
+  })
+})
+
+describe('program lines', () => {
+  // Checks each line carries the uid of the card that wrote it, and the try tail lines carry none.
+  test('programLines tags each line with its card uid and try/except tail lines with null', () => {
+    const cards = [makeCard('tryExcept', 't'), makeCard('print', 'p')]
+    expect(programLines(cards)).toEqual([
+      { text: 'try:', cardUid: 't' },
+      { text: '    print("hit")', cardUid: 'p' },
+      { text: 'except Exception:', cardUid: null },
+      { text: '    pass', cardUid: null },
+    ])
+  })
+
+  // Checks a header with nothing after it shows pass with no card.
+  test('a header at the end gets a pass line with no card', () => {
+    expect(programLines([makeCard('for', 'f')])).toEqual([
+      { text: 'for i in range(3):', cardUid: 'f' },
+      { text: '    pass', cardUid: null },
+    ])
+  })
+
+  // Checks nested loops get their own variable names, as real Python code would.
+  test('for + for + print renders for j in range(3) on the inner loop', () => {
+    const cards = [makeCard('for', 'a'), makeCard('for', 'b'), makeCard('for', 'c'), makeCard('print', 'd')]
+    expect(programToPython(cards)).toBe(
+      'for i in range(3):\n    for j in range(3):\n        for k in range(3):\n            print("hit")',
+    )
+  })
+
+  // Checks programToPython is exactly the lines joined, so the panel and the runner see the same text.
+  test('programToPython joins programLines', () => {
+    const cards: Card[] = [makeCard('assign', 'a'), makeCard('if', 'b', { condition: { subject: 'x', op: 'is not None' } }), makeCard('print', 'c')]
+    expect(programToPython(cards)).toBe(programLines(cards).map((l) => l.text).join('\n'))
+    expect(programToPython(cards)).toBe('x = 5\nif x is not None:\n    print(x)')
+  })
+})
+
+describe('card text', () => {
+  // Checks a print card shows its code and what it does.
+  test('cardFace for print says print("hit") and Deals 3 damage', () => {
+    const face = cardFace(makeCard('print', 'p'))
+    expect(face.code).toBe('print("hit")')
+    expect(face.effect).toBe('Deals 3 damage.')
+  })
+
+  // Checks an upgraded for card's label carries its new count and its cost.
+  test('cardFace label for upgraded for says range(4) and costs 2 Compute', () => {
+    const face = cardFace(makeCard('for', 'f', { upgraded: true }))
+    expect(face.code).toBe('for i in range(4):')
+    expect(face.label).toBe('for i in range(4):, upgraded, costs 2 Compute. Runs the next card 4 times.')
+  })
+
+  // Checks an if card shows its own condition.
+  test('cardFace for if x is not None shows the condition', () => {
+    const face = cardFace(makeCard('if', 'i', { condition: { subject: 'x', op: 'is not None' } }))
+    expect(face.code).toBe('if x is not None:')
+    expect(face.effect).toContain('x')
+  })
+
+  // Checks every card has text, a cost in its label, and no em dash.
+  test.each(['print', 'assign', 'if', 'for', 'tryExcept', 'break', 'squash'] as CardId[])('%s has a code line, an effect and a label', (id) => {
+    const card = makeCard(id, 'x')
+    const face = cardFace(card)
+    expect(face.code.length).toBeGreaterThan(0)
+    expect(face.effect).toMatch(/\.$/)
+    expect(face.label).toContain(`costs ${card.cost} Compute`)
+    expect(`${face.code}${face.effect}${face.label}`).not.toMatch(/—/)
+  })
+})
+
+describe('typed bugs and bug reports', () => {
+  // Checks the two typed bugs have names and intros.
+  test('Off-by-One Spider and Logic Bomb are typed bugs', () => {
+    expect(TYPED_BUGS.offByOneSpider.name).toBe('Off-by-One Spider')
+    expect(TYPED_BUGS.logicBomb.name).toBe('Logic Bomb')
+  })
+
+  const ALL_BUGS: AnyBugId[] = [...(Object.keys(BUGS) as AnyBugId[]), ...(Object.keys(TYPED_BUGS) as AnyBugId[])]
+
+  // Checks every bug, card or typed, has a bug report with a one-line fix in real Python and no em dash.
+  test.each(ALL_BUGS)('%s has a bug report with a one-line fix', (id) => {
+    const report = BUG_REPORTS[id]
+    expect(report.fix).not.toContain('\n')
+    expect(report.fix.length).toBeGreaterThan(0)
+    expect(report.whatItDid.length).toBeGreaterThan(0)
+    expect(report.concept.length).toBeGreaterThan(0)
+    expect([1, 2, 3]).toContain(report.tier)
+    expect(JSON.stringify(report)).not.toMatch(/—/)
+  })
+
+  // Checks no intent text or typed bug intro uses an em dash.
+  test('every BugDef intent text and TYPED_BUGS intro has no em dash', () => {
+    const text = JSON.stringify([Object.values(BUGS).map((b) => b.intentText), Object.values(TYPED_BUGS).map((b) => b.intro)])
+    expect(text).not.toMatch(/—/)
+  })
+})

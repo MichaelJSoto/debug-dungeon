@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.0
+ * Date: 2026-12-15
+ * Version: 1.1
  * Intent: The card fight rules: start a fight, play and take back cards, and end a turn by running the program and then the bug's intent and its effects.
- * Decision: Every function clones its input state and returns the copy, so the screens can keep old states for undo and replays, and all randomness comes from the passed-in seeded Rng.
+ * Decision: Every function clones its input state and returns the copy, so the screens can keep old states for undo and replays, and all randomness comes from the passed-in seeded Rng. The log also marks each card as it starts to run (ran) and the start of the bug's turn (bugTurn), so the fight screen can replay a turn step by step and light up the line that is running; these are new event kinds, so nothing that reads the older events changes.
  */
 import { currentIntent } from './bugs.ts'
 import type { BugDef, Intent } from './bugs.ts'
@@ -33,6 +33,8 @@ export type FightEvent =
   | { kind: 'loopBroken' }
   | { kind: 'squashed' }
   | { kind: 'nameError' }
+  | { kind: 'ran'; cardUid: string }
+  | { kind: 'bugTurn' }
 
 /** Everything about a fight in progress; a plain object so it can be cloned and saved. */
 export interface FightState {
@@ -152,6 +154,7 @@ function afterBody(program: readonly Card[], i: number): number {
 // Runs the card at index i of the program, including its body when it is a header.
 function runCard(s: FightState, i: number): void {
   const card = s.program[i]
+  s.log.push({ kind: 'ran', cardUid: card.uid })
   if (s.effects.jumbled.includes(card.uid)) {
     s.log.push({ kind: 'fizzle', cardUid: card.uid, reason: JUMBLED_REASON })
     return
@@ -216,6 +219,7 @@ function hitBug(s: FightState, amount: number): void {
 
 // Runs the bug's turn: a new lap (with a heal while looping), then its current intent, then moves on to its next one; returns the intent it used.
 function bugTurn(s: FightState): Intent | undefined {
+  s.log.push({ kind: 'bugTurn' })
   s.bug.laps += 1
   if (s.bug.looping) healBug(s, LOOP_HEAL)
   if (s.bug.intents.length === 0) return undefined
