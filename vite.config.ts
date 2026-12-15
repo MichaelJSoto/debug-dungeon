@@ -1,17 +1,23 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.6
+ * Version: 1.7
  * Intent: Vite build and server settings for the Debug Dungeon web app.
- * Decision: Both dev and preview servers send COOP and COEP so the page is cross-origin isolated; preview also sends the site's Content Security Policy so end-to-end tests run under what ships, only a test-mode build adds the runner, arena, fight, typed, map and between rooms test pages, and the build writes a manifest so scripts/check-entry.ts can prove the first screen stays light.
+ * Decision: Both dev and preview servers send COOP and COEP so the page is cross-origin isolated; preview also sends the site's Content Security Policy so end-to-end tests run under what ships, only a test-mode build adds the runner, arena, fight, typed, map and between rooms test pages, the build writes a manifest so scripts/check-entry.ts can prove the first screen stays light, and the worker is told the Pyodide version so it loads from that version's folder.
  */
 import react from '@vitejs/plugin-react'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 
 /** The site's Content Security Policy, the same string public/_headers ships (a unit test keeps the two equal). */
 export const CONTENT_SECURITY_POLICY =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+
+/** The installed Pyodide version; Pyodide is served from public/pyodide/<version>/ so it can be cached for a year. */
+export const PYODIDE_VERSION = (
+  JSON.parse(readFileSync(new URL('./node_modules/pyodide/package.json', import.meta.url), 'utf8')) as { version: string }
+).version
 
 // Cross-origin isolation headers, shared by the dev and preview servers.
 const isolationHeaders = {
@@ -38,6 +44,7 @@ function pages(mode: string): Record<string, string> {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  define: { __PYODIDE_VERSION__: JSON.stringify(PYODIDE_VERSION) },
   server: { headers: isolationHeaders },
   preview: { headers: { ...isolationHeaders, 'Content-Security-Policy': CONTENT_SECURITY_POLICY } },
   worker: { format: 'es' },
