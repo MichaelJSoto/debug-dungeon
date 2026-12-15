@@ -1,13 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: Checks the typed round screen in a real browser: real Pyodide boots under the site's Content Security Policy, a wrong answer shows its error and costs HP, the right answer passes every test, and Continue leaves the room.
  * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types. Text checks match whole elements exactly, since the screen reader's live region repeats the same words inside a longer sentence.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { selectAllCode } from './support/play.ts'
 import { saveShot } from './support/shots.ts'
 
 /** How long Pyodide may take to boot and run on a CI machine. */
@@ -16,7 +17,7 @@ const BOOT_WAIT = { timeout: 60_000 }
 // Replaces everything in the CodeMirror editor with the given code.
 async function typeCode(page: Page, code: string): Promise<void> {
   await page.locator('.cm-content').click()
-  await page.keyboard.press('ControlOrMeta+a')
+  await selectAllCode(page)
   await page.keyboard.insertText(code)
 }
 

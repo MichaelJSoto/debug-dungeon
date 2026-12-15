@@ -1,12 +1,22 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Moves a browser test makes the way a player does: pressing a control by keyboard or tap, collecting console problems, and beating the first-day moth fight.
- * Decision: Shared by the first-day play test and the Continue run test so both play the fight the same way. Laptop projects (Chrome and Firefox) press with the keyboard and touch projects tap, read from the device's touch setting so a new browser project needs no change here. After each skipped turn the test waits out the game's short pause, because the new turn shows before the game takes input again and a fast test would lose every press.
+ * Decision: Shared by the first-day play test and the Continue run test so both play the fight the same way. Laptop projects (Chrome and Firefox) press with the keyboard and touch projects tap, read from the device's touch setting so a new browser project needs no change here. After each skipped turn the test waits out the game's short pause, because the new turn shows before the game takes input again and a fast test would lose every press. Select all uses the key the focused box expects: the plain text box follows the test machine, CodeMirror follows the device it thinks it is on, so an iPhone gets Meta even on a Linux runner.
  */
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+
+// Selects all the code in the focused box: Meta+A in CodeMirror on an Apple device (an emulated iPhone included), as CodeMirror reads the device; the machine's own key everywhere else.
+export async function selectAllCode(page: Page): Promise<void> {
+  const appleEditor = await page.evaluate(() => {
+    const inEditor = document.activeElement?.closest('.cm-content') != null
+    const apple = /Mac/.test(navigator.platform) || /Mobile\/\w+/.test(navigator.userAgent)
+    return inEditor && apple
+  })
+  await page.keyboard.press(appleEditor ? 'Meta+a' : 'ControlOrMeta+a')
+}
 
 /** How long Pyodide may take to boot and run on a CI machine. */
 export const BOOT_WAIT = { timeout: 60_000 }

@@ -1,13 +1,13 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Plays the start of the first day end to end on laptop, tablet and phone sizes: start the tutorial, beat the moth with break and prints, read the bug report, pick a reward card, solve the first typed room in real Python and reach the map, with no console errors and no Content Security Policy problems on the way.
  * Decision: The laptop plays with the keyboard alone (focus and Enter, a key to skip each turn) and the tablet and phone play by tapping, so both ways a player moves through the game are covered on the real game page under the site's own Content Security Policy. The moves themselves live in support/play.ts so the Continue run test plays the same way.
  */
 import { expect, test } from '@playwright/test'
 import { saveShot } from './support/shots.ts'
-import { BOOT_WAIT, beatTheMoth, press, problems } from './support/play.ts'
+import { BOOT_WAIT, beatTheMoth, press, problems, selectAllCode } from './support/play.ts'
 
 
 // Plays from the title to the map after the first typed room.
@@ -34,7 +34,7 @@ test('the first day plays from the title to the map with no errors', async ({ pa
   await expect(page.getByRole('heading', { level: 1, name: 'Note from the senior dev' })).toBeVisible()
   const editor = page.getByRole('textbox', { name: 'Your Python' })
   await editor.focus()
-  await page.keyboard.press('ControlOrMeta+a')
+  await selectAllCode(page)
   await page.keyboard.insertText('def add_bonus(text):\n    return int(text) + 3')
   await press(page, page.getByRole('button', { name: 'Run code' }))
   await expect(page.getByRole('list', { name: 'Tests' }).getByText('Passed', { exact: true })).toHaveCount(3, BOOT_WAIT)
