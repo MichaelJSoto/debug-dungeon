@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Layout and look of the card fight screen: the Bug's header, the arena, the player's numbers, the program panel and the hand.
- * Decision: One grid that changes shape by width. A laptop shows the arena and the program side by side; a phone stacks everything in one column, folds the program to its newest line and lets the hand scroll sideways so cards keep a readable width. The only accent on screen is End turn when nothing else can be played, so cards use ink borders and the current program line uses a tinted marker, never the accent.
+ * Decision: One grid that changes shape by width. A laptop shows the arena and the program side by side; a phone stacks everything in one column, folds the program to its newest line and lets the hand scroll sideways so cards keep a readable width. The only accent on screen is End turn when nothing else can be played, so cards use ink borders and the current program line uses a tinted marker, never the accent. The arena is the one part that gives way on a short window: it is capped by what the rest of the screen needs, so the cards and End turn stay in view, and a phone pins End turn to the bottom edge. The caps use svh, so the arena does not change size as a phone's browser bars slide away.
  */
 .fight {
   width: min(100%, 72rem);
@@ -37,9 +37,26 @@
   grid-area: arena;
   aspect-ratio: 16 / 9;
   width: 100%;
+  max-height: max(6rem, 100svh - 30rem);
   border: 2px solid var(--ink);
   border-radius: 14px 4px 12px 6px;
   overflow: hidden;
+}
+
+/* A wide window needs less room around the arena, except while a senior dev note is open above it. */
+@media (min-width: 48rem) {
+  .arena {
+    max-height: max(6rem, 100svh - 21.5rem);
+  }
+
+  .fight:has(.dev-note) .arena {
+    max-height: max(5.5rem, 100svh - 30.5rem);
+  }
+
+  /* The note runs wider here than elsewhere so each of its lines fits on one row and takes less height from the fight. */
+  .fight-bug .dev-note {
+    width: min(100%, 48rem);
+  }
 }
 
 .arena canvas {
@@ -148,6 +165,17 @@
   font-size: 1.2rem;
 }
 
+/* The null pointer warning: tinted like a warn note, so it reads as a warning next to the plain program lines. */
+.program-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.6rem;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--damage) 10%, var(--paper));
+}
+
 .program-toggle {
   min-height: var(--target);
   min-width: var(--target);
@@ -211,7 +239,7 @@
   flex-wrap: wrap;
 }
 
-.end-turn {
+.end-bar {
   align-self: center;
 }
 
@@ -233,5 +261,26 @@
 
   .end-turn {
     width: 100%;
+  }
+
+  /* End turn stays at the bottom edge, like the code keys in a typed round. */
+  .end-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    padding: 0.5rem clamp(0.75rem, 4vw, 3rem);
+    background: var(--paper);
+    border-top: 2px solid var(--ink);
+  }
+
+  /* Room for the bar, so it never covers the end of the page or a card that takes focus. */
+  .fight {
+    padding-bottom: 3.5rem;
+  }
+
+  html:has(.fight) {
+    scroll-padding-bottom: 4.5rem;
   }
 }

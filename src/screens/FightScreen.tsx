@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The card fight screen: the bug and its next move, the arena, your HP and Compute, this turn's program, and the hand with End turn.
  * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons. In the tutorial the senior dev's note sits under the bug's header, above the arena, so it never covers the hand; the moth's note changes once the first card is played.
  */
@@ -22,7 +22,7 @@ import { StickyNote } from '../ui/StickyNote.tsx'
 import { paletteFor } from '../ui/tokens.ts'
 import { BugHeader, HpBar } from './fight/BugHeader.tsx'
 import { Hand } from './fight/Hand.tsx'
-import { ProgramPanel } from './fight/ProgramPanel.tsx'
+import { NULL_POINT_WARNING, ProgramPanel } from './fight/ProgramPanel.tsx'
 import { usePlayback } from './fight/usePlayback.ts'
 import { DevNote } from './tutorial/DevNote.tsx'
 import { mothNoteKey } from '../content/seniorDevNotes.ts'
@@ -189,6 +189,12 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
     target?.focus()
   }, [fight.turn])
 
+  // Reads out an armed null pointer at the start of the turn it hits, since the warning is above the card that takes focus.
+  const nullPointed = fight.effects.nullPoint
+  useEffect(() => {
+    if (nullPointed) announce(NULL_POINT_WARNING)
+  }, [fight.turn, nullPointed])
+
   const lines = useMemo(() => programLines(fight.program), [fight.program])
   const anyPlayable = fight.hand.some((c) => c.cost <= fight.player.compute)
   const intent = currentIntent(fight)
@@ -230,6 +236,7 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
         current={shown?.line ?? null}
         takeBackCode={lastCard ? cardFace(lastCard).code : null}
         playing={playing}
+        nullPointed={nullPointed}
         onTakeBack={takeBack}
       />
       <div className="fight-hand" ref={handRow}>

@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule.
  * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules.
  */
@@ -19,6 +19,7 @@ import { startFight } from '../../src/core/fight.ts'
 import { createRng } from '../../src/core/rng.ts'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
 import { gameReducer, initialGame } from '../../src/game/flow.ts'
+import { NULL_POINT_WARNING } from '../../src/screens/fight/ProgramPanel.tsx'
 import type { GameState } from '../../src/game/flow.ts'
 import { memoryStorage } from './support/memoryStorage.ts'
 
@@ -229,6 +230,24 @@ test('a jumbled card says it does nothing this turn', () => {
   const face = cardFace(makeCard('print', 'x'))
   expect(card).toHaveAccessibleName(`${face.code}${face.spoken} Jumbled by slime: does nothing this turn.`)
 })
+
+// Checks the warning is on screen, and read out, for exactly the turn whose first card the null pointer hits.
+test('an armed null pointer warns on the turn it hits and not before or after', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['print', 'assign', 'break', 'tryExcept', 'squash'], { bug: 'nullPointerBeetle' }))
+  // Ends the turn with no cards and waits for the next one.
+  const endTurnInto = async (turn: number) => {
+    await user.click(screen.getByRole('button', { name: 'End turn' }))
+    await waitFor(() => expect(screen.getByText(`Turn ${turn}`)).toBeInTheDocument(), PLAYBACK_WAIT)
+  }
+  await endTurnInto(2)
+  expect(programPanel()).not.toHaveTextContent(NULL_POINT_WARNING)
+  await endTurnInto(3)
+  expect(programPanel()).toHaveTextContent(NULL_POINT_WARNING)
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(NULL_POINT_WARNING))
+  await endTurnInto(4)
+  expect(programPanel()).not.toHaveTextContent(NULL_POINT_WARNING)
+}, 15_000)
 
 // Checks the reshuffle note shows after a turn that ran the draw pile out.
 test('a reshuffle shows the sticky note', () => {

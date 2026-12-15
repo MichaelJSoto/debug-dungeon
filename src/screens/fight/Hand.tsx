@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: The hand of cards along the bottom of the fight screen, with End turn at its right end.
- * Decision: Every card is a real button whose name comes from its own visible text plus a hidden line with the cost, so voice control users can say what they see and it matches the card's label, so it works by tap, click, Enter and the number keys. A card the player cannot afford stays focusable and its name ends with why, instead of going grey and silent. A jumbled card's effect line says it does nothing this turn. Cards are drawn by the shared CardFace, which sets each card's 44 px floor inline from the design tokens so no style sheet can shrink it.
+ * Decision: Every card is a real button whose name comes from its own visible text plus a hidden line with the cost, so voice control users can say what they see and it matches the card's label, so it works by tap, click, Enter and the number keys. A card the player cannot afford stays focusable and its name ends with why, instead of going grey and silent. A jumbled card's effect line says it does nothing this turn. Cards are drawn by the shared CardFace, which sets each card's 44 px floor inline from the design tokens so no style sheet can shrink it. End turn sits in its own small bar, which a phone pins to the bottom of the screen, so ending a turn never needs a scroll.
  */
 import type { Card } from '../../core/cards.ts'
 import { Button } from '../../ui/Button.tsx'
@@ -54,14 +54,16 @@ export function Hand(props: {
         ))}
         {props.cards.length === 0 && <p className="meta">Your hand is empty.</p>}
       </div>
-      <Button
-        className="end-turn"
-        variant={props.endTurnAccent ? 'accent' : 'plain'}
-        aria-disabled={props.playing || undefined}
-        onClick={props.onEndTurn}
-      >
-        End turn
-      </Button>
+      <div className="end-bar">
+        <Button
+          className="end-turn"
+          variant={props.endTurnAccent ? 'accent' : 'plain'}
+          aria-disabled={props.playing || undefined}
+          onClick={props.onEndTurn}
+        >
+          End turn
+        </Button>
+      </div>
     </div>
   )
 }
