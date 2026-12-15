@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the game is quick on a mid-range phone: from opening the page to a playable first fight takes under 3 seconds, and Python's download waits until that fight is on screen.
  * Decision: Runs on the phone project only, in Chromium, where the DevTools protocol can slow the CPU four times and the network to Fast 4G (9 Mbps down, 1.5 Mbps up, 60 ms) with the cache off. Each button is pressed as soon as it can be, so the time measures the game and not a slow test. The time is read from the page's own clock, which starts at navigation, and kept as a test note for the build log.
  */
@@ -50,6 +50,7 @@ test('the first fight is playable within 3 seconds on a throttled phone', async 
   await throttle(page)
   const ms = Math.round(await toFirstFight(page))
   test.info().annotations.push({ type: 'first fight ms', description: String(ms) })
+  console.log(`First fight playable after ${ms} ms on the throttled phone.`)
   expect(ms).toBeLessThan(FIRST_FIGHT_MS)
 })
 
