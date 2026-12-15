@@ -1,0 +1,33 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: For test builds only, reads ?tutorial, ?seed=, ?room=, ?theme=afterHours, ?contrast=high and ?scale= from the address and builds the game state they describe, so browser tests can open any screen of the real game directly.
+ * Decision: The function returns nothing unless the build mode is test, and main.tsx only calls it in a test build, so a player's address can never skip ahead or change a run. A room is reached through the real game flow by standing in the room that leads to it, so the screen opens exactly as a player would find it.
+ */
+import type { SaveData } from '../core/save.ts'
+import { gameReducer, initialGame } from '../game/flow.ts'
+import type { GameState } from '../game/flow.ts'
+
+/** The text sizes a test may ask for. */
+const SCALES = [1, 1.25, 1.5] as const
+
+// Builds the game state the address asks for in a test build, or returns undefined in any other build or with no test parameters.
+export function testStart(search: string, mode: string, save: SaveData): GameState | undefined {
+  if (mode !== 'test') return undefined
+  const params = new URLSearchParams(search)
+  if (![...params.keys()].some((key) => ['tutorial', 'seed', 'room', 'theme', 'contrast', 'scale'].includes(key))) return undefined
+  const settings = { ...save.settings }
+  if (params.get('theme') === 'afterHours') settings.theme = 'afterHours'
+  if (params.get('contrast') === 'high') settings.highContrast = true
+  const scale = Number(params.get('scale'))
+  if (SCALES.includes(scale as (typeof SCALES)[number])) settings.textScale = scale as SaveData['settings']['textScale']
+  let state = initialGame({ ...save, settings }, false)
+  if (params.has('tutorial')) state = gameReducer(state, { type: 'startTutorial' })
+  else if (params.has('seed')) state = gameReducer(state, { type: 'startRun', seed: params.get('seed')!, difficulty: 'student' })
+  const roomId = params.get('room')
+  if (roomId === null || state.floor === null) return state
+  const parent = state.floor.rooms.find((room) => room.next.includes(roomId))
+  const standing = parent === undefined ? state : { ...state, roomId: parent.id, visited: [parent.id] }
+  return gameReducer(standing, { type: 'enterRoom', roomId })
+}

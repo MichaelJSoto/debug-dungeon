@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: Script for the between rooms test page: starts a fixed-seed run and stands the player on the screen named by ?screen= (report, reward, shop, rest or runEnd). ?bounty= and ?hp= set those numbers, ?won ends the run won, ?theme=afterHours picks the after hours colors and ?scale=1.5 the largest text size.
+ * Version: 1.1
+ * Intent: Script for the between rooms test page: starts a fixed-seed run and stands the player on the screen named by ?screen= (report, reward, shop, rest or runEnd). ?bounty= and ?hp= set those numbers, ?won ends the run won, ?theme=afterHours picks the after hours colors, ?contrast=high high contrast and ?scale=1.5 the largest text size.
  * Decision: Each screen is reached from the real game flow with only the numbers under test set by hand, the same way the screen tests do it, so every device sees the same state and screenshots can be compared.
  */
 import { StrictMode } from 'react'
@@ -27,6 +27,7 @@ const params = new URLSearchParams(location.search)
 const save = structuredClone(DEFAULT_SAVE)
 if (params.get('theme') === 'afterHours') save.settings.theme = 'afterHours'
 if (params.get('scale') === '1.5') save.settings.textScale = 1.5
+if (params.get('contrast') === 'high') save.settings.highContrast = true
 const bounty = Number(params.get('bounty') ?? 45)
 const hp = Number(params.get('hp') ?? 20)
 
