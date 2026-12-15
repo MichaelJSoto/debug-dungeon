@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.0
+ * Version: 1.1
  * Intent: Run state that lasts between fights: HP, Bug Bounty, the deck, floors cleared and proved tiers, plus the rules for rewards, rest and banking.
  * Decision: Every function is pure and returns fresh objects, and percentages use integer math with Math.floor, so a run replays exactly from its seed with no float drift.
  */
@@ -38,8 +38,10 @@ const REST_HEAL_PERCENT = 30
 const BASE_REWARD = 10
 const BONUS_REWARD = 5
 const REWARD_MULTIPLIER: Record<FightKind, number> = { normal: 1, elite: 2, boss: 3 }
-const BANK_BASE_PERCENT: Record<Difficulty, number> = { student: 25, beginner: 50 }
-const BANK_PERCENT_PER_FLOOR = 10
+/** The share of Bug Bounty banked at the end of a run, before floors: half on Beginner, a quarter on Student. */
+export const BANK_BASE_PERCENT: Record<Difficulty, number> = { student: 25, beginner: 50 }
+/** The extra share banked for each floor cleared. */
+export const BANK_PERCENT_PER_FLOOR = 10
 
 /** The starter deck in order; position becomes the card uid. */
 const STARTER_DECK: CardId[] = [

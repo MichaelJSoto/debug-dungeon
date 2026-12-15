@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, banking and settings.
  * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results.
  */
@@ -162,6 +162,7 @@ test('winning a normal fight pays 10 and offers 3 cards', () => {
   expect(s.screen).toBe('report')
   expect(s.report!.bounty).toBe(10)
   expect(s.report!.provedTiers).toEqual([])
+  expect(s.report!.bonuses).toEqual([])
   expect(s.run!.bounty).toBe(10)
   expect(s.run!.hp).toBe(s.fight!.player.hp)
   s = send(s, { type: 'continue' })
@@ -183,7 +184,7 @@ test('the boss win ends the run won with floorsCleared 1', () => {
   expect(s.typed!.speaker).toBe('logicBomb')
   s = passTypedRoom(s)
   expect(s.screen).toBe('report')
-  expect(s.report).toEqual({ bugId: 'logicBomb', bounty: 45, provedTiers: [2, 3] })
+  expect(s.report).toEqual({ bugId: 'logicBomb', bounty: 45, provedTiers: [2, 3], bonuses: ['noHints', 'firstTry', 'fast'] })
   s = send(s, { type: 'continue' })
   expect(s.screen).toBe('runEnd')
   expect(s.outcome).toBe('won')

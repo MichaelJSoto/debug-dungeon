@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Layout and look of the card fight screen: the Bug's header, the arena, the player's numbers, the program panel and the hand.
  * Decision: One grid that changes shape by width. A laptop shows the arena and the program side by side; a phone stacks everything in one column, folds the program to its newest line and lets the hand scroll sideways so cards keep a readable width. The only accent on screen is End turn when nothing else can be played, so cards use ink borders and the current program line uses a tinted marker, never the accent.
  */
@@ -211,82 +211,6 @@
   flex-wrap: wrap;
 }
 
-.card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.3rem;
-  width: 9.5rem;
-  padding: 0.6rem 0.7rem;
-  border: 2px solid var(--ink);
-  border-radius: 10px 4px 12px 5px;
-  background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    transform var(--fast) var(--ease),
-    box-shadow var(--fast) var(--ease);
-}
-
-.card[data-playable='true']:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 4px 0 -1px var(--line);
-}
-
-.card[aria-disabled='true'] {
-  cursor: default;
-  border-style: dashed;
-  color: var(--ink-soft);
-}
-
-.card[data-jumbled] .card-code {
-  text-decoration: line-through wavy var(--damage);
-}
-
-.card-top {
-  display: flex;
-  width: 100%;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.card-cost {
-  display: inline-grid;
-  place-items: center;
-  width: 1.6rem;
-  height: 1.6rem;
-  border: 2px solid currentColor;
-  border-radius: 50%;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.key-hint {
-  font-family: var(--font-code);
-  font-size: 0.75rem;
-  color: var(--ink-soft);
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  padding: 0 0.3rem;
-}
-
-.card-code {
-  font-family: var(--font-code);
-  font-size: 0.95rem;
-}
-
-.card-effect,
-.card-needs {
-  font-size: 0.85rem;
-}
-
-.card-needs {
-  font-weight: 700;
-}
-
 .end-turn {
   align-self: center;
 }
@@ -301,21 +225,13 @@
     flex-basis: 100%;
   }
 
-  .card {
+  .hand .card {
     flex: none;
     width: 7.5rem;
     scroll-snap-align: start;
   }
 
-  .key-hint {
-    display: none;
-  }
-
   .end-turn {
     width: 100%;
   }
-}
-
-:root[data-motion='reduced'] .card[data-playable='true']:hover {
-  transform: none;
 }

@@ -1,0 +1,104 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Layout of the screens between fights: the bug report, the card reward, the shop, the rest stop and the end of a run.
+ * Decision: These screens share one narrow column so the eye always starts in the same place. The bug report alone sits on a paper sheet, since it reads like a filed note; the reward and the shop lay their cards straight on the page so no card ever sits inside another box. Numbers use tabular figures so prices and Bug Bounty line up.
+ */
+
+.between {
+  width: min(100%, 36rem);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.between p,
+.between h1,
+.between h2 {
+  margin: 0;
+}
+
+.between-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.between-numbers {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.between-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.between-section h2 {
+  font-size: 1.25rem;
+}
+
+/* The bug report: a filed note on paper, read top to bottom. */
+.bug-report {
+  width: min(100%, 36rem);
+  padding: clamp(1.25rem, 5vw, 2.25rem);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px;
+  box-shadow: 4px 5px 0 -2px var(--line);
+}
+
+:root[data-contrast='high'] .bug-report {
+  border-width: 3px;
+  box-shadow: none;
+}
+
+.kicker {
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.report-part {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.report-part h2 {
+  font-size: 1.15rem;
+}
+
+.report-fix {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border-left: 3px solid var(--line);
+  font-family: var(--font-code);
+  font-size: 0.95rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.report-pay {
+  padding-top: 0.75rem;
+  border-top: 2px dashed var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.report-bounty {
+  font-weight: 700;
+}
+
+.report-bonuses {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.run-end-bank {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,48 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: The end of a run, won or lost: what happened in kind words, the Bug Bounty banked and why, the concepts proved, and New run or Title.
+ * Decision: A loss is said plainly and kindly ("A bug got you this time."), never as a failure of the player, and the banked share is spelled out in words so the reward for trying is clear. New run starts a fresh shuffled run straight away on the player's last difficulty, so trying again is one press; the save-failed note shows here from the screen frame like everywhere else.
+ */
+import { useGame } from '../app/GameProvider.tsx'
+import { newSeed } from '../app/browser.ts'
+import { Button } from '../ui/Button.tsx'
+import { bankedInWords, bugName, tiersInWords } from './between/words.ts'
+
+// Renders the end of the run.
+export function RunEndScreen() {
+  const { state, dispatch } = useGame()
+  const run = state.run!
+  const won = state.outcome === 'won'
+  const boss = state.floor?.rooms.find((r) => r.id === state.floor?.bossId)?.bugId
+
+  // Goes back through the title and starts a fresh run on the last difficulty picked.
+  function newRun() {
+    dispatch({ type: 'continue' })
+    dispatch({ type: 'startRun', seed: newSeed(), difficulty: state.save.settings.difficulty })
+  }
+
+  return (
+    <div className="between run-end">
+      <header className="between-header">
+        <h1 id="screen-heading" tabIndex={-1}>
+          {won ? 'Run won' : 'Run over'}
+        </h1>
+        <p className="lede">{won ? `The ${bugName(boss ?? 'logicBomb')} is defused.` : 'A bug got you this time.'}</p>
+      </header>
+      <p className="run-end-bank">{bankedInWords(run, state.banked)}</p>
+      <p>Your bank now holds {state.save.bankedBounty} Bug Bounty.</p>
+      {run.provedTiers.length > 0 && <p>Concepts proved this run: {tiersInWords(run.provedTiers)}</p>}
+      {!won && <p>Every run teaches the next one. The bugs will be here when you're ready.</p>}
+      <div className="actions">
+        <Button variant="accent" onClick={newRun}>
+          New run
+        </Button>
+        <Button variant="plain" onClick={() => dispatch({ type: 'toTitle' })}>
+          Title
+        </Button>
+      </div>
+    </div>
+  )
+}

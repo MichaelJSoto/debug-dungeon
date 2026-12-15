@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The game flow: one reducer that takes the player from the title through a run's rooms, fights, typed rounds, reports, rewards, shop and rest to the end of the run, and keeps the save up to date.
  * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes.
  */
@@ -36,6 +36,9 @@ const TUTORIAL_TIERS = [1, 2, 3]
 /** Cards drawn each turn; a turn that starts with fewer in the draw pile reshuffles the discard. */
 const HAND_SIZE = 5
 
+/** The order the bug report lists bonuses in. */
+const BONUS_ORDER: readonly (keyof FightBonuses)[] = ['noHints', 'firstTry', 'fast']
+
 /** No bonuses, for card fights, which never pay them. */
 const NO_BONUSES: FightBonuses = { noHints: false, firstTry: false, fast: false }
 
@@ -51,7 +54,7 @@ export interface GameState {
   visited: string[]
   fight: FightState | null
   typed: TypedFightState | null
-  report: { bugId: AnyBugId; bounty: number; provedTiers: number[] } | null
+  report: { bugId: AnyBugId; bounty: number; provedTiers: number[]; bonuses: (keyof FightBonuses)[] } | null
   offers: Card[]
   outcome: 'won' | 'lost' | null
   banked: number
@@ -153,14 +156,16 @@ function endRun(state: GameState, outcome: 'won' | 'lost'): GameState {
   return { ...state, screen: 'runEnd', run, save, outcome, banked, fight: null, typed: null, offers: [] }
 }
 
-// Handles a won room: pays Bug Bounty, proves the room's typed tiers and shows the bug report, or for a tutorial note goes straight back to the map.
+// Handles a won room: pays Bug Bounty, proves the room's typed tiers and shows the bug report with the bonuses that paid, or for a tutorial note goes straight back to the map.
 function winRoom(state: GameState, bonuses: FightBonuses): GameState {
   const room = currentRoom(state)!
   if (room.bugId === undefined) return { ...state, screen: 'map', typed: null }
-  const bounty = fightReward(fightKind(room), bonuses)
+  const kind = fightKind(room)
+  const bounty = fightReward(kind, bonuses)
   const provedTiers = tiersFor(room)
+  const paid = kind === 'normal' ? [] : BONUS_ORDER.filter((name) => bonuses[name])
   const run = proveTiers({ ...state.run!, bounty: state.run!.bounty + bounty }, provedTiers)
-  return { ...state, screen: 'report', run, report: { bugId: room.bugId, bounty, provedTiers } }
+  return { ...state, screen: 'report', run, report: { bugId: room.bugId, bounty, provedTiers, bonuses: paid } }
 }
 
 // Returns the fight as End turn would leave it, without changing the game; the fight screen plays this turn's log before it sends endTurn.

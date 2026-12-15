@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the typed round screen: the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output and the code keys.
  * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test.
  */
@@ -151,7 +151,7 @@ test('a passed elite round shows the bug report after Continue', async () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Off-by-One Spider' })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Run code' }))
   await user.click(await screen.findByRole('button', { name: 'Continue' }, RUN_WAIT))
-  expect(screen.getByRole('heading', { level: 1, name: 'Bug report' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: 'What it did' })).toBeInTheDocument()
 })
 
 // Checks the boss poses its three challenges one after another.

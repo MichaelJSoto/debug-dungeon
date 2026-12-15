@@ -1,0 +1,85 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: The card reward after a fight: pick one of three cards to add to the deck, or upgrade a card already in it, or skip.
+ * Decision: Picking a card only marks it (aria-pressed), so a stray tap never changes the deck; the confirm button then appears as the one accent, worded for what it does (Add to deck or Upgrade card). Before a pick there is no accent at all, since nothing is the obvious next press. Skip is quiet, a side path.
+ */
+import { useState } from 'react'
+import { useGame } from '../app/GameProvider.tsx'
+import { upgradeable } from '../core/rewards.ts'
+import { Button } from '../ui/Button.tsx'
+import { CardFace } from '../ui/CardFace.tsx'
+import { announce } from '../ui/LiveRegion.tsx'
+
+/** What the player has picked so far. */
+type Pick = { card: string } | { upgrade: string } | null
+
+// Renders the reward pick.
+export function RewardScreen() {
+  const { state, dispatch } = useGame()
+  const run = state.run!
+  const [pick, setPick] = useState<Pick>(null)
+  const [upgrading, setUpgrading] = useState(false)
+  const canUpgrade = upgradeable(run.deck)
+
+  // Marks one card as the pick, or clears the pick when it is pressed again.
+  function choose(next: NonNullable<Pick>) {
+    const same = pick !== null && JSON.stringify(pick) === JSON.stringify(next)
+    setPick(same ? null : next)
+  }
+
+  // Confirms the pick and goes back to the map.
+  function confirm() {
+    if (pick === null) return
+    announce('card' in pick ? 'Card added to your deck.' : 'Card upgraded.')
+    dispatch({ type: 'chooseReward', pick })
+  }
+
+  return (
+    <div className="between">
+      <header className="between-header">
+        <h1 id="screen-heading" tabIndex={-1}>
+          Pick a card
+        </h1>
+        <p className="lede">Add one card to your deck, or upgrade one you already have.</p>
+        <p className="between-numbers">Bug Bounty {run.bounty}</p>
+      </header>
+      <div className="card-grid" role="group" aria-label="Cards on offer">
+        {state.offers.map((card) => (
+          <CardFace key={card.uid} card={card} pressed={pick !== null && 'card' in pick && pick.card === card.uid} onPress={() => choose({ card: card.uid })} />
+        ))}
+      </div>
+      {canUpgrade.length > 0 && (
+        <div className="between-section">
+          <Button variant="plain" aria-expanded={upgrading} onClick={() => setUpgrading((v) => !v)}>
+            Upgrade a card instead
+          </Button>
+          {upgrading && (
+            <div className="card-grid" role="group" aria-label="Cards you can upgrade">
+              {canUpgrade.map((card) => (
+                <CardFace
+                  key={card.uid}
+                  card={card}
+                  note="Upgrade free"
+                  pressed={pick !== null && 'upgrade' in pick && pick.upgrade === card.uid}
+                  onPress={() => choose({ upgrade: card.uid })}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <div className="actions">
+        {pick !== null && (
+          <Button variant="accent" onClick={confirm}>
+            {'card' in pick ? 'Add to deck' : 'Upgrade card'}
+          </Button>
+        )}
+        <Button variant="quiet" onClick={() => dispatch({ type: 'chooseReward', pick: 'skip' })}>
+          Skip
+        </Button>
+      </div>
+    </div>
+  )
+}

@@ -1,17 +1,17 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The floor map: where the player has been, which rooms they can enter next, their HP, Bug Bounty and deck.
  * Decision: The lines are a picture, but every room is a real button placed over it, named in words with "next" or "done", so keyboard, touch and screen readers get the same map. Only the rooms ahead are enabled and they form one tab stop; the arrow keys move between them and the focused one is the single accent, so the thing to press next is always the thing in focus.
  */
 import { useId, useMemo, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { useGame } from '../app/GameProvider.tsx'
-import { cardFace } from '../core/cardText.ts'
 import type { Room } from '../core/floor.ts'
 import { reachable } from '../game/flow.ts'
 import { Button } from '../ui/Button.tsx'
+import { CardFace } from '../ui/CardFace.tsx'
 import { ROOM_SPOKEN, ROOM_WORDS, layoutMap } from './map/layoutMap.ts'
 import type { MapSpot } from './map/layoutMap.ts'
 import { mapLines } from './map/mapLines.ts'
@@ -81,17 +81,12 @@ function DeckList() {
         Deck, {deck.length} cards
       </Button>
       {open && (
-        <ul id={listId} className="deck-list" aria-label="Your deck">
-          {deck.map((card) => {
-            const face = cardFace(card)
-            return (
-              <li key={card.uid}>
-                <code>{face.code}</code>
-                {card.upgraded && <span className="deck-upgraded"> (upgraded)</span>}
-                <span className="deck-cost"> {card.cost} Compute.</span> {face.effect}
-              </li>
-            )
-          })}
+        <ul id={listId} className="deck-list card-grid" aria-label="Your deck">
+          {deck.map((card) => (
+            <li key={card.uid}>
+              <CardFace card={card} />
+            </li>
+          ))}
         </ul>
       )}
     </div>

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: Styles for the shared pieces every screen uses: the page frame, the paper sheet, buttons, sticky notes and form choices, plus the title screen.
- * Decision: Every color is a palette variable, so themes and high contrast need nothing here. The hand-drawn edges come from uneven border radii, not images. Only the accent button is filled with the marker color; radios and checkboxes use ink, so the accent always means the one thing to press next. Motion is color only (no moves, nothing bounces).
+ * Version: 1.1
+ * Intent: Styles for the shared pieces every screen uses: the page frame, the paper sheet, buttons, sticky notes, form choices and card faces, plus the title screen.
+ * Decision: Every color is a palette variable, so themes and high contrast need nothing here. The hand-drawn edges come from uneven border radii, not images. Only the accent button is filled with the marker color; radios and checkboxes use ink, so the accent always means the one thing to press next; a picked card is marked with a thick ink outline for the same reason. Motion is color only (no moves, nothing bounces).
  */
 
 .app-main {
@@ -185,4 +185,130 @@
   display: block;
   color: var(--ink-soft);
   font-size: 0.9rem;
+}
+
+/* Card faces, shared by the hand, rewards, the shop and the deck list. */
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  width: 9.5rem;
+  padding: 0.6rem 0.7rem;
+  border: 2px solid var(--ink);
+  border-radius: 10px 4px 12px 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+.card[data-playable='true']:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 4px 0 -1px var(--line);
+}
+
+.card[aria-disabled='true'] {
+  cursor: default;
+  border-style: dashed;
+  color: var(--ink-soft);
+}
+
+.card[data-jumbled] .card-code {
+  text-decoration: line-through wavy var(--damage);
+}
+
+.card-top {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.card-cost {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.key-hint {
+  font-family: var(--font-code);
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 0.3rem;
+}
+
+.card-code {
+  font-family: var(--font-code);
+  font-size: 0.95rem;
+}
+
+.card-effect,
+.card-needs {
+  font-size: 0.85rem;
+}
+
+.card-needs {
+  font-weight: 700;
+}
+
+.card-note {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+.card-upgraded {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.card[data-static] {
+  cursor: default;
+}
+
+.card[aria-pressed='true'] {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.card:not([aria-disabled='true']):not([data-static]):hover {
+  transform: translateY(-3px);
+  box-shadow: 0 4px 0 -1px var(--line);
+}
+
+/* A wrapping row of cards that stays inside the screen on a phone. */
+.card-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 47.99rem) {
+  .card-grid .card {
+    width: calc(50% - 0.3rem);
+  }
+
+  .key-hint {
+    display: none;
+  }
+}
+
+:root[data-motion='reduced'] .card:hover {
+  transform: none;
 }

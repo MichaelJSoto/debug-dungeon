@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule.
  * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules.
  */
@@ -208,7 +208,7 @@ test('winning shows the report screen', async () => {
   renderFight(fightWith(['print', 'assign', 'break', 'tryExcept', 'squash'], { bugHp: 3 }))
   await user.click(handCard('print'))
   await user.click(screen.getByRole('button', { name: 'End turn' }))
-  expect(await screen.findByRole('heading', { level: 1, name: 'Bug report' }, PLAYBACK_WAIT)).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 2, name: 'What it did' }, PLAYBACK_WAIT)).toBeInTheDocument()
 })
 
 // Checks every hand card is at least the 44 px touch target.
