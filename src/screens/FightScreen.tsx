@@ -1,0 +1,256 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.2
+ * Intent: The card fight screen: the bug and its next move, the arena, your HP and Compute, this turn's program, and the hand with End turn.
+ * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons. In the tutorial the senior dev's note sits under the bug's header, above the arena, so it never covers the hand; the moth's note changes once the first card is played.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { systemReducedMotion } from '../app/browser.ts'
+import { useGame } from '../app/GameProvider.tsx'
+import { stageScript } from '../arena/stageScript.ts'
+import type { ArenaHandle, StageStep } from '../arena/types.ts'
+import { BUGS, currentIntent } from '../core/bugs.ts'
+import type { BugId } from '../core/bugs.ts'
+import type { Card } from '../core/cards.ts'
+import { COMPUTE_PER_TURN } from '../core/fight.ts'
+import { cardFace } from '../core/cardText.ts'
+import { programLines } from '../core/program.ts'
+import { fightAfterTurn } from '../game/flow.ts'
+import { announce } from '../ui/LiveRegion.tsx'
+import { StickyNote } from '../ui/StickyNote.tsx'
+import { paletteFor } from '../ui/tokens.ts'
+import { BugHeader, HpBar } from './fight/BugHeader.tsx'
+import { Hand } from './fight/Hand.tsx'
+import { NULL_POINT_WARNING, ProgramPanel } from './fight/ProgramPanel.tsx'
+import { usePlayback } from './fight/usePlayback.ts'
+import { DevNote } from './tutorial/DevNote.tsx'
+import { mothNoteKey } from '../content/seniorDevNotes.ts'
+
+/** The fixed reshuffle note. */
+export const RESHUFFLED_NOTE = 'Your draw pile ran out, so your discards were shuffled back in.'
+/** How long after a skip other presses are ignored, so the press that skipped does not also act. */
+const SKIP_GUARD_MS = 400
+
+/** The numbers shown while a turn plays, stepping with each hit and heal. */
+interface Shown {
+  bugHp: number
+  playerHp: number
+  line: number | null
+}
+
+// Renders the card fight screen; arena mounts the Phaser arena into its box (tests pass a fake).
+export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<ArenaHandle> }) {
+  const { state, dispatch } = useGame()
+  const fight = state.fight!
+  const bug = BUGS[fight.bug.id as BugId]
+  const settings = state.save.settings
+  const reducedMotion = settings.reducedMotion || systemReducedMotion()
+  const palette = paletteFor(settings)
+  const [steps, setSteps] = useState<StageStep[]>([])
+  const [shown, setShown] = useState<Shown | null>(null)
+  const arenaBox = useRef<HTMLDivElement>(null)
+  const handle = useRef<ArenaHandle | null>(null)
+  const handRow = useRef<HTMLDivElement>(null)
+  const skippedAt = useRef(-Infinity)
+  const look = useRef({ palette, reducedMotion, bugId: bug.id })
+  look.current = { palette, reducedMotion, bugId: bug.id }
+
+  // Mounts the arena once; a mount that finishes after the screen has gone is destroyed at once.
+  useEffect(() => {
+    let gone = false
+    const box = arenaBox.current
+    if (!box) return
+    arena(box)
+      .then((h) => {
+        if (gone) return h.destroy()
+        handle.current = h
+        h.send({ kind: 'look', palette: look.current.palette, reducedMotion: look.current.reducedMotion })
+        h.send({ kind: 'show', bugId: look.current.bugId })
+      })
+      .catch(() => undefined)
+    return () => {
+      gone = true
+      handle.current?.destroy()
+      handle.current = null
+    }
+  }, [arena])
+
+  // Keeps the arena's colors and motion in step with the settings.
+  useEffect(() => {
+    handle.current?.send({ kind: 'look', palette, reducedMotion })
+  }, [palette, reducedMotion])
+
+  // Applies one playback step to the arena, the numbers and the live region.
+  const onStep = useCallback((step: StageStep) => {
+    handle.current?.send({ kind: 'step', step })
+    announce(step.say)
+    setShown((s) => {
+      if (!s) return s
+      switch (step.kind) {
+        case 'highlight':
+          return { ...s, line: step.line }
+        case 'hitBug':
+          return { ...s, bugHp: Math.max(0, s.bugHp - step.amount) }
+        case 'healBug':
+          return { ...s, bugHp: s.bugHp + step.amount }
+        case 'hitPlayer':
+          return { ...s, playerHp: Math.max(0, s.playerHp - step.amount) }
+        default:
+          return s
+      }
+    })
+  }, [])
+
+  // Ends the playback: the real turn is sent to the game flow and the screen shows its result.
+  const onDone = useCallback(() => {
+    setShown(null)
+    setSteps([])
+    dispatch({ type: 'endTurn' })
+  }, [dispatch])
+
+  const { playing, skip } = usePlayback(steps, onStep, onDone)
+
+  // Skips the playback and notes when, so the same press does nothing else.
+  const skipNow = useCallback(() => {
+    skippedAt.current = performance.now()
+    skip()
+  }, [skip])
+
+  // Says whether input should be ignored: a turn is playing, or this press just skipped one.
+  const locked = useCallback(() => playing || performance.now() - skippedAt.current < SKIP_GUARD_MS, [playing])
+
+  // Plays a card, or says why it cannot be played.
+  const play = useCallback(
+    (card: Card) => {
+      if (locked()) return
+      if (card.cost > fight.player.compute) return announce(`Needs ${card.cost} Compute.`)
+      dispatch({ type: 'playCard', uid: card.uid })
+      announce(`Played ${cardFace(card).code}.`)
+    },
+    [locked, fight.player.compute, dispatch],
+  )
+
+  const lastCard = fight.program[fight.program.length - 1] ?? null
+
+  // Takes back the last program card.
+  const takeBack = useCallback(() => {
+    if (locked() || !lastCard) return
+    dispatch({ type: 'takeBack', uid: lastCard.uid })
+    announce(`Took back ${cardFace(lastCard).code}.`)
+  }, [locked, lastCard, dispatch])
+
+  // Starts the End turn playback, or skips it if one is playing.
+  const endTurn = useCallback(() => {
+    if (playing) return skipNow()
+    if (locked()) return
+    const after = fightAfterTurn(state)
+    if (!after) return
+    const turnSteps = stageScript(after.log.slice(fight.log.length), programLines(fight.program), bug.name, { reducedMotion })
+    if (turnSteps.length === 0) return dispatch({ type: 'endTurn' })
+    setShown({ bugHp: fight.bug.hp, playerHp: fight.player.hp, line: null })
+    setSteps(turnSteps)
+  }, [playing, skipNow, locked, state, fight, bug.name, reducedMotion, dispatch])
+
+  // Listens for keys: any key or tap skips a playing turn; otherwise 1 to 9 play a card and Backspace takes one back.
+  useEffect(() => {
+    // Handles one key press on the fight screen.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (playing) return skipNow()
+      if (/^[1-9]$/.test(e.key)) {
+        const card = fight.hand[Number(e.key) - 1]
+        if (card) {
+          e.preventDefault()
+          play(card)
+        }
+      } else if (e.key === 'Backspace' && lastCard) {
+        e.preventDefault()
+        takeBack()
+      }
+    }
+    // Skips a playing turn on any tap.
+    const onPointer = () => {
+      if (playing) skipNow()
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPointer)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onPointer)
+    }
+  }, [playing, skipNow, fight.hand, play, lastCard, takeBack])
+
+  // After each new turn, puts focus on the first card that can be played, or on End turn.
+  useEffect(() => {
+    if (fight.turn === 1) return
+    const row = handRow.current
+    const target = row?.querySelector<HTMLElement>('.card[data-playable="true"]') ?? row?.querySelector<HTMLElement>('.end-turn')
+    target?.focus()
+  }, [fight.turn])
+
+  // Reads out an armed null pointer at the start of the turn it hits, since the warning is above the card that takes focus.
+  const nullPointed = fight.effects.nullPoint
+  useEffect(() => {
+    if (nullPointed) announce(NULL_POINT_WARNING)
+  }, [fight.turn, nullPointed])
+
+  const lines = useMemo(() => programLines(fight.program), [fight.program])
+  const anyPlayable = fight.hand.some((c) => c.cost <= fight.player.compute)
+  const intent = currentIntent(fight)
+
+  const noteKey = !state.tutorial || state.roomId === null ? null : state.roomId === 'tut-moth' ? mothNoteKey(fight.turn > 1 || fight.program.length > 0) : state.roomId
+
+  return (
+    <div className="fight">
+      <div className="fight-bug">
+        <BugHeader
+          name={bug.name}
+          hp={shown?.bugHp ?? fight.bug.hp}
+          maxHp={fight.bug.maxHp}
+          turn={fight.turn}
+          intent={intent}
+          intentText={bug.intentText[intent.kind] ?? ''}
+        />
+        {noteKey && <DevNote key={noteKey} roomId={noteKey} />}
+      </div>
+      <div className="arena" ref={arenaBox} aria-hidden="true" />
+      <section className="you" aria-label="You">
+        <h2 className="you-name">You</h2>
+        <p className="hp-line">
+          <span>
+            HP {shown?.playerHp ?? fight.player.hp} of {fight.player.maxHp}
+          </span>
+          <HpBar hp={shown?.playerHp ?? fight.player.hp} maxHp={fight.player.maxHp} />
+        </p>
+        <p className="compute">
+          Compute {fight.player.compute} of {COMPUTE_PER_TURN}
+        </p>
+        {fight.player.shield > 0 && <p>Shield {fight.player.shield}</p>}
+        <p className="meta">
+          Draw pile {fight.draw.length}, discards {fight.discard.length}
+        </p>
+      </section>
+      <ProgramPanel
+        lines={lines}
+        current={shown?.line ?? null}
+        takeBackCode={lastCard ? cardFace(lastCard).code : null}
+        playing={playing}
+        nullPointed={nullPointed}
+        onTakeBack={takeBack}
+      />
+      <div className="fight-hand" ref={handRow}>
+        {state.notes.includes('reshuffled') && <StickyNote tone="info">{RESHUFFLED_NOTE}</StickyNote>}
+        <Hand
+          cards={fight.hand}
+          compute={fight.player.compute}
+          jumbled={fight.effects.jumbled}
+          playing={playing}
+          endTurnAccent={!anyPlayable && !playing}
+          onPlay={play}
+          onEndTurn={endTurn}
+        />
+      </div>
+    </div>
+  )
+}

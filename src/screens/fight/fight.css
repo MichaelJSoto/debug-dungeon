@@ -1,0 +1,286 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.2
+ * Intent: Layout and look of the card fight screen: the Bug's header, the arena, the player's numbers, the program panel and the hand.
+ * Decision: One grid that changes shape by width. A laptop shows the arena and the program side by side; a phone stacks everything in one column, folds the program to its newest line and lets the hand scroll sideways so cards keep a readable width. The only accent on screen is End turn when nothing else can be played, so cards use ink borders and the current program line uses a tinted marker, never the accent. The arena is the one part that gives way on a short window: it is capped by what the rest of the screen needs, so the cards and End turn stay in view, and a phone pins End turn to the bottom edge. The caps use svh, so the arena does not change size as a phone's browser bars slide away.
+ */
+.fight {
+  width: min(100%, 72rem);
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'bug'
+    'arena'
+    'program'
+    'you'
+    'hand';
+}
+
+@media (min-width: 48rem) {
+  .fight {
+    grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+    grid-template-areas:
+      'bug bug'
+      'arena program'
+      'you program'
+      'hand hand';
+  }
+}
+
+.fight-bug {
+  grid-area: bug;
+}
+
+.arena {
+  grid-area: arena;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  max-height: max(6rem, 100svh - 30rem);
+  border: 2px solid var(--ink);
+  border-radius: 14px 4px 12px 6px;
+  overflow: hidden;
+}
+
+/* A wide window needs less room around the arena, except while a senior dev note is open above it. */
+@media (min-width: 48rem) {
+  .arena {
+    max-height: max(6rem, 100svh - 21.5rem);
+  }
+
+  .fight:has(.dev-note) .arena {
+    max-height: max(5.5rem, 100svh - 30.5rem);
+  }
+
+  /* The note runs wider here than elsewhere so each of its lines fits on one row and takes less height from the fight. */
+  .fight-bug .dev-note {
+    width: min(100%, 48rem);
+  }
+}
+
+.arena canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.you {
+  grid-area: you;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.25rem;
+}
+
+.you p {
+  margin: 0;
+}
+
+.you-name {
+  margin: 0;
+  font-size: 1.44rem;
+}
+
+.fight-hand {
+  grid-area: hand;
+  min-width: 0;
+}
+
+/* The Bug's header: name and turn on one line, then HP and the next move. */
+.bug-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1.5rem;
+}
+
+.bug-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex: 1 1 100%;
+}
+
+.bug-title h1 {
+  margin: 0;
+}
+
+.bug-header p {
+  margin: 0;
+}
+
+.hp-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hp-bar {
+  display: inline-block;
+  width: 8rem;
+  height: 0.7rem;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.hp-fill {
+  display: block;
+  height: 100%;
+  background: var(--damage);
+  transition: width var(--base) var(--ease);
+}
+
+.intent {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.intent-icon {
+  flex: none;
+  color: var(--ink);
+}
+
+/* The program panel: the code the player has built this turn. */
+.program {
+  grid-area: program;
+  align-self: start;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--ink);
+  border-radius: 6px 16px 8px 14px;
+}
+
+.program-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.program-head h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+/* The null pointer warning: tinted like a warn note, so it reads as a warning next to the plain program lines. */
+.program-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.6rem;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--damage) 10%, var(--paper));
+}
+
+.program-toggle {
+  min-height: var(--target);
+  min-width: var(--target);
+  padding: 0 0.6rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.program-lines {
+  margin: 0.5rem 0;
+  padding-left: 1.75rem;
+  font-family: var(--font-code);
+  font-size: 0.9rem;
+}
+
+.program-lines li {
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  transition: background-color var(--fast) var(--ease);
+}
+
+.program-lines li[aria-current='step'] {
+  background: color-mix(in srgb, var(--focus) 22%, var(--paper));
+  box-shadow: inset 0.25rem 0 0 var(--ink);
+}
+
+/* On a phone the program folds to the line that matters now, unless the player opens it. */
+@media (max-width: 47.99rem) {
+  .program[data-open='false'] .program-lines li:not(.newest):not([aria-current]) {
+    display: none;
+  }
+
+  .program[data-open='false'] .program-lines:has(li[aria-current]) li.newest:not([aria-current]) {
+    display: none;
+  }
+}
+
+@media (min-width: 48rem) {
+  .program-toggle {
+    display: none;
+  }
+}
+
+/* The hand: a row of cards and the End turn button. */
+.hand-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.75rem;
+}
+
+.hand {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 0.6rem;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.end-bar {
+  align-self: center;
+}
+
+/* Narrow screens: the hand scrolls sideways with snap, and key hints go since there is no keyboard. */
+@media (max-width: 47.99rem) {
+  .hand {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 0.4rem;
+    flex-basis: 100%;
+  }
+
+  .hand .card {
+    flex: none;
+    width: 7.5rem;
+    scroll-snap-align: start;
+  }
+
+  .end-turn {
+    width: 100%;
+  }
+
+  /* End turn stays at the bottom edge, like the code keys in a typed round. */
+  .end-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    padding: 0.5rem clamp(0.75rem, 4vw, 3rem);
+    background: var(--paper);
+    border-top: 2px solid var(--ink);
+  }
+
+  /* Room for the bar, so it never covers the end of the page or a card that takes focus. */
+  .fight {
+    padding-bottom: 3.5rem;
+  }
+
+  html:has(.fight) {
+    scroll-padding-bottom: 4.5rem;
+  }
+}

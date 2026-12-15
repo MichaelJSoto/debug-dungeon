@@ -1,0 +1,239 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Checks the typed round rules: moving through a room's challenges, the damage a wrong answer costs, the checks left, hints, clean-code bonuses and the code the editor starts with.
+ * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser.
+ */
+import { expect, test } from 'vitest'
+import type { Room } from '../../src/core/floor.ts'
+import type { RoundResult } from '../../src/runner/types.ts'
+import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
+import {
+  FULL_HINT_COST,
+  TYPED_DAMAGE_RULE,
+  applyRound,
+  behaviorText,
+  checksLeft,
+  startTypedFight,
+  typedBonuses,
+  useHint,
+} from '../../src/core/typedFight.ts'
+import type { TypedFightState } from '../../src/core/typedFight.ts'
+import { starterCode } from '../../src/core/starterCode.ts'
+
+const BOSS: Room = { id: 'boss', kind: 'boss', bugId: 'logicBomb', next: [], challengeIds: ['bomb-1', 'bomb-2', 'bomb-3'] }
+const TUTORIAL_ROOM: Room = { id: 'tut-t1', kind: 'typed', next: ['tut-beetle'], challengeIds: ['tutorial-t1'] }
+const PLAYER = { hp: 40, maxHp: 40 }
+
+// Builds a result with the given test outcomes and behavior outcomes; its status is passed only if all of them passed.
+function result(tests: boolean[], behavior: boolean[] = []): RoundResult {
+  const allPassed = tests.every(Boolean) && behavior.every(Boolean)
+  return {
+    status: allPassed ? 'passed' : 'failed',
+    tests: tests.map((passed, i) => ({ label: `test ${i + 1}`, passed, expected: '1', got: passed ? '1' : '2' })),
+    behavior: behavior.map((passed) => ({ kind: 'usesIf', passed })),
+    stdout: '',
+  }
+}
+
+// Builds a result for a round that never got as far as the tests.
+function stopped(status: 'error' | 'timeout' | 'blocked'): RoundResult {
+  return { status, tests: [], behavior: [], stdout: '' }
+}
+
+// Starts a boss fight at time 0 with the default player.
+function boss(): TypedFightState {
+  return startTypedFight(BOSS, PLAYER, 0)
+}
+
+// Checks a fresh fight starts on the first challenge, playing, with nothing used and the bug as the speaker.
+test('startTypedFight sets up the room', () => {
+  const state = boss()
+  expect(state).toMatchObject({
+    roomId: 'boss',
+    speaker: 'logicBomb',
+    challengeIds: ['bomb-1', 'bomb-2', 'bomb-3'],
+    index: 0,
+    playerHp: 40,
+    playerMaxHp: 40,
+    attempts: 0,
+    hints: { syntax: false, full: false },
+    cleanSoFar: { noHints: true, firstTry: true, fast: true },
+    challengeStartedAt: 0,
+    last: null,
+    status: 'playing',
+  })
+})
+
+// Checks a typed room with no bug is posed by the senior dev.
+test('a tutorial typed room is posed by the senior dev', () => {
+  expect(startTypedFight(TUTORIAL_ROOM, PLAYER, 0).speaker).toBe('seniorDev')
+})
+
+// Checks wrong answers cost one hit per attempt by default.
+test('the default damage rule is per attempt', () => {
+  expect(TYPED_DAMAGE_RULE).toBe('perAttempt')
+})
+
+// Checks a pass moves on to the next challenge with fresh attempts, hints and start time.
+test('a passed round clears the challenge and moves to the next', () => {
+  let state = useHint(boss(), 'syntax')
+  state = applyRound(state, result([false, true, true], [true]), 1000).state
+  const out = applyRound(state, result([true, true, true], [true]), 5000)
+  expect(out.cleared).toBe(true)
+  expect(out.damage).toBe(0)
+  expect(out.state.index).toBe(1)
+  expect(out.state.attempts).toBe(0)
+  expect(out.state.hints).toEqual({ syntax: false, full: false })
+  expect(out.state.challengeStartedAt).toBe(5000)
+  expect(out.state.status).toBe('playing')
+})
+
+// Checks passing the last challenge wins the fight.
+test('clearing the last challenge sets status won', () => {
+  let state = boss()
+  for (let i = 0; i < 3; i++) state = applyRound(state, result([true]), 1000 * (i + 1)).state
+  expect(state.status).toBe('won')
+  expect(state.index).toBe(2)
+})
+
+// Checks per attempt costs the challenge's damage once, however many tests failed.
+test('perAttempt: a failed bomb-1 round deals 6 whatever the number of failed tests', () => {
+  const one = applyRound(boss(), result([false, true, true], [true]), 1000, 'perAttempt')
+  const three = applyRound(boss(), result([false, false, false], [false]), 1000, 'perAttempt')
+  expect(one.damage).toBe(6)
+  expect(three.damage).toBe(6)
+  expect(one.state.playerHp).toBe(34)
+  expect(one.cleared).toBe(false)
+})
+
+// Checks per failed test costs the challenge's damage once for each failed test.
+test('perFailedTest: 2 failed tests on bomb-1 deal 12', () => {
+  const out = applyRound(boss(), result([false, false, true], [true]), 1000, 'perFailedTest')
+  expect(out.damage).toBe(12)
+  expect(out.state.playerHp).toBe(28)
+})
+
+// Checks a round that crashed, ran too long or was blocked costs exactly one hit under either rule.
+test('error, timeout and blocked rounds deal one hit under both rules', () => {
+  for (const status of ['error', 'timeout', 'blocked'] as const) {
+    expect(applyRound(boss(), stopped(status), 1000, 'perAttempt').damage).toBe(6)
+    expect(applyRound(boss(), stopped(status), 1000, 'perFailedTest').damage).toBe(6)
+  }
+})
+
+// Checks a hit bigger than the player's HP ends the fight at 0, never below.
+test('HP 5 and a 6 damage hit sets status lost and HP 0', () => {
+  const state = startTypedFight(BOSS, { hp: 5, maxHp: 40 }, 0)
+  const out = applyRound(state, result([false]), 1000)
+  expect(out.state.playerHp).toBe(0)
+  expect(out.state.status).toBe('lost')
+})
+
+// Checks a round sent after the fight ended changes nothing and costs nothing.
+test('a round after the fight is over changes nothing', () => {
+  const lost = applyRound(startTypedFight(BOSS, { hp: 5, maxHp: 40 }, 0), result([false]), 1000).state
+  const out = applyRound(lost, result([true]), 2000)
+  expect(out.state).toBe(lost)
+  expect(out.damage).toBe(0)
+  expect(out.cleared).toBe(false)
+})
+
+// Checks a fresh boss counts every value test and behavior check in all three rounds: 4 + 6 + 5.
+test('checksLeft on a fresh boss room counts every check in bomb-1, bomb-2 and bomb-3', () => {
+  expect(checksLeft(boss())).toBe(15)
+})
+
+// Checks the count follows only the latest attempt, so a test passed once and failed later counts again.
+test('checksLeft drops as tests pass and never counts a test that passed in an older attempt', () => {
+  let state = applyRound(boss(), result([false, false, true], [true]), 1000).state
+  expect(checksLeft(state)).toBe(2 + 11)
+  state = applyRound(state, result([true, false, false], [false]), 2000).state
+  expect(checksLeft(state)).toBe(3 + 11)
+  state = applyRound(state, result([true, true, true], [true]), 3000).state
+  expect(checksLeft(state)).toBe(11)
+})
+
+// Checks a round that never reached the tests leaves every check of that challenge counted.
+test('checksLeft counts every check after an error', () => {
+  const state = applyRound(boss(), stopped('error'), 1000).state
+  expect(checksLeft(state)).toBe(15)
+})
+
+// Checks a won fight has no checks left.
+test('checksLeft is 0 once the fight is won', () => {
+  let state = boss()
+  for (let i = 0; i < 3; i++) state = applyRound(state, result([true]), 1000).state
+  expect(checksLeft(state)).toBe(0)
+})
+
+// Checks needing a second try on any challenge loses the first-try bonus for the fight.
+test('a second attempt clears firstTry', () => {
+  let state = applyRound(boss(), result([true]), 1000).state
+  expect(state.cleanSoFar.firstTry).toBe(true)
+  state = applyRound(state, result([false]), 2000).state
+  expect(state.cleanSoFar.firstTry).toBe(true)
+  state = applyRound(state, result([true]), 3000).state
+  expect(state.cleanSoFar.firstTry).toBe(false)
+})
+
+// Checks the full hint loses the no-hints bonus and the syntax hint does not.
+test('a full hint clears noHints', () => {
+  const syntax = useHint(boss(), 'syntax')
+  expect(syntax.hints.syntax).toBe(true)
+  expect(syntax.cleanSoFar.noHints).toBe(true)
+  const full = useHint(syntax, 'full')
+  expect(full.hints.full).toBe(true)
+  expect(full.cleanSoFar.noHints).toBe(false)
+})
+
+// Checks the full hint's price in Bug Bounty.
+test('a full hint costs 10 Bug Bounty', () => {
+  expect(FULL_HINT_COST).toBe(10)
+})
+
+// Checks the speed bonus is lost when a challenge takes more than 60 seconds from its own start.
+test('passing at 61 s clears fast', () => {
+  const at60 = applyRound(boss(), result([true]), 60_000).state
+  expect(at60.cleanSoFar.fast).toBe(true)
+  const at61 = applyRound(at60, result([true]), 60_000 + 61_000).state
+  expect(at61.cleanSoFar.fast).toBe(false)
+})
+
+// Checks the fight's bonuses are the clean-code flags it kept.
+test('typedBonuses reports what every challenge earned', () => {
+  let state = boss()
+  for (let i = 0; i < 3; i++) state = applyRound(state, result([true]), 1000 * (i + 1)).state
+  expect(typedBonuses(state)).toEqual({ noHints: true, firstTry: true, fast: true })
+  const hinted = useHint(boss(), 'full')
+  expect(typedBonuses(hinted)).toEqual({ noHints: false, firstTry: true, fast: true })
+})
+
+// Checks a function challenge opens with its def line and an indented empty line.
+test('starterCode for tutorial-t1 is "def add_bonus(text):\\n    "', () => {
+  expect(starterCode(PYTHON_CHALLENGES['tutorial-t1'])).toBe('def add_bonus(text):\n    ')
+})
+
+// Checks a printed-output challenge opens with an empty editor.
+test('starterCode for spider-range is empty', () => {
+  expect(starterCode(PYTHON_CHALLENGES['spider-range'])).toBe('')
+})
+
+// Checks each behavior rule reads in plain words, naming the library call by its own name.
+test("behaviorText for bomb-2's noLibraryCall says sum()", () => {
+  const bomb2 = PYTHON_CHALLENGES['bomb-2']
+  expect(behaviorText({ kind: 'noLibraryCall' }, bomb2)).toBe("Doesn't call sum()")
+  expect(behaviorText({ kind: 'usesLoop' }, bomb2)).toBe('Uses a loop')
+  expect(behaviorText({ kind: 'usesIf' }, PYTHON_CHALLENGES['bomb-1'])).toBe('Uses an if')
+})
+
+// Checks the rules return new state and leave the old state as it was.
+test('applyRound does not mutate its input', () => {
+  const state = boss()
+  const before = structuredClone(state)
+  applyRound(state, result([false, true, true], [true]), 1000)
+  applyRound(state, result([true, true, true], [true]), 1000)
+  useHint(state, 'full')
+  expect(state).toEqual(before)
+})

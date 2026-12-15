@@ -1,0 +1,306 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.2
+ * Intent: The game flow: one reducer that takes the player from the title through a run's rooms, fights, typed rounds, reports, rewards, shop and rest to the end of the run, and keeps the save up to date.
+ * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes.
+ */
+import { BUGS } from '../core/bugs.ts'
+import type { AnyBugId, BugId } from '../core/bugs.ts'
+import type { Card } from '../core/cards.ts'
+import { endTurn, playCard, startFight, takeBack } from '../core/fight.ts'
+import type { FightState } from '../core/fight.ts'
+import { generateFloor, tutorialFloor } from '../core/floor.ts'
+import type { Floor, Room } from '../core/floor.ts'
+import { addCard, applyUpgrade, buyCard, removeCard, rewardOffers, tutorialOffers, upgradeCard, upgradeable } from '../core/rewards.ts'
+import type { ShopResult } from '../core/rewards.ts'
+import { createRng } from '../core/rng.ts'
+import type { Rng } from '../core/rng.ts'
+import { bankOnEnd, fightReward, newRun, proveTiers, rest } from '../core/run.ts'
+import type { FightBonuses, FightKind, RunState } from '../core/run.ts'
+import type { SaveData } from '../core/save.ts'
+import { FULL_HINT_COST, applyRound, startTypedFight, typedBonuses, useHint } from '../core/typedFight.ts'
+import type { TypedFightState } from '../core/typedFight.ts'
+import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
+import type { GameAction } from './actions.ts'
+
+/** Which screen is showing. */
+export type Screen = 'title' | 'map' | 'fight' | 'typed' | 'report' | 'reward' | 'shop' | 'rest' | 'runEnd'
+
+/** The tutorial's fixed seed, so it plays the same for everyone. */
+export const TUTORIAL_SEED = 'first-day'
+
+/** Tiers the tutorial proves when it is finished: 1 basics, 2 decisions, 3 loops. */
+const TUTORIAL_TIERS = [1, 2, 3]
+
+/** Cards drawn each turn; a turn that starts with fewer in the draw pile reshuffles the discard. */
+const HAND_SIZE = 5
+
+/** The order the bug report lists bonuses in. */
+const BONUS_ORDER: readonly (keyof FightBonuses)[] = ['noHints', 'firstTry', 'fast']
+
+/** No bonuses, for card fights, which never pay them. */
+const NO_BONUSES: FightBonuses = { noHints: false, firstTry: false, fast: false }
+
+/** Everything the screens need, in one plain object. */
+export interface GameState {
+  save: SaveData
+  saveFailed: boolean
+  screen: Screen
+  run: RunState | null
+  tutorial: boolean
+  floor: Floor | null
+  roomId: string | null
+  visited: string[]
+  fight: FightState | null
+  typed: TypedFightState | null
+  report: { bugId: AnyBugId; bounty: number; provedTiers: number[]; bonuses: (keyof FightBonuses)[] } | null
+  offers: Card[]
+  outcome: 'won' | 'lost' | null
+  banked: number
+  notes: ('reshuffled' | 'notEnoughBounty')[]
+}
+
+// Builds the title screen state around a loaded save.
+export function initialGame(save: SaveData, saveFailed: boolean): GameState {
+  return {
+    save,
+    saveFailed,
+    screen: 'title',
+    run: null,
+    tutorial: false,
+    floor: null,
+    roomId: null,
+    visited: [],
+    fight: null,
+    typed: null,
+    report: null,
+    offers: [],
+    outcome: null,
+    banked: 0,
+    notes: [],
+  }
+}
+
+// Lists the rooms the map may enter now: the floor's first room before any room, then the rooms ahead of the current one.
+export function reachable(state: GameState): string[] {
+  if (state.screen !== 'map' || state.floor === null) return []
+  if (state.roomId === null) return [state.floor.startId]
+  return [...(currentRoom(state)?.next ?? [])]
+}
+
+// Finds the room the player is in, if any.
+function currentRoom(state: GameState): Room | undefined {
+  return state.floor?.rooms.find((r) => r.id === state.roomId)
+}
+
+// Gives a room's own random stream, forked from the run's seed by a label.
+function roomRng(run: RunState, label: string): Rng {
+  return createRng(run.seed).fork(label)
+}
+
+// Tells whether a bug id is one of the card fight bugs.
+function isCardBug(id: AnyBugId | undefined): id is BugId {
+  return id !== undefined && id in BUGS
+}
+
+// Says what kind of fight a room is for Bug Bounty: elite and boss pay more, everything else is normal.
+function fightKind(room: Room): FightKind {
+  if (room.kind === 'elite') return 'elite'
+  if (room.kind === 'boss') return 'boss'
+  return 'normal'
+}
+
+// Lists the concept tiers a room's typed challenges prove, sorted, with no repeats.
+function tiersFor(room: Room): number[] {
+  const tiers = (room.challengeIds ?? []).map((id) => PYTHON_CHALLENGES[id].tier)
+  return [...new Set(tiers)].sort((a, b) => a - b)
+}
+
+// Starts a new run on its floor's map with nothing entered yet.
+function beginRun(state: GameState, run: RunState, floor: Floor, tutorial: boolean): GameState {
+  return { ...initialGame(state.save, state.saveFailed), screen: 'map', run, floor, tutorial }
+}
+
+// Enters a reachable room and opens its screen: a typed round, a card fight, the shop or rest.
+function enterRoom(state: GameState, roomId: string): GameState {
+  const run = state.run
+  if (run === null || !reachable(state).includes(roomId)) return state
+  const room = state.floor!.rooms.find((r) => r.id === roomId)!
+  const entered: GameState = { ...state, roomId, visited: [...state.visited, roomId], notes: [], report: null, offers: [] }
+  const player = { hp: run.hp, maxHp: run.maxHp }
+  if ((room.challengeIds ?? []).length > 0) {
+    return { ...entered, screen: 'typed', typed: startTypedFight(room, player, 0), fight: null }
+  }
+  if (isCardBug(room.bugId)) {
+    const fight = startFight(BUGS[room.bugId], run.deck, player, roomRng(run, `room:${roomId}`))
+    return { ...entered, screen: 'fight', fight, typed: null }
+  }
+  if (room.kind === 'shop') {
+    return { ...entered, screen: 'shop', offers: rewardOffers(roomRng(run, `room:${roomId}`), roomId) }
+  }
+  if (room.kind === 'rest') return { ...entered, screen: 'rest' }
+  return { ...entered, screen: 'map' }
+}
+
+// Ends the run: counts the floor if it was won, proves the tutorial's tiers, banks Bug Bounty and adds it and the proved tiers to the save.
+function endRun(state: GameState, outcome: 'won' | 'lost'): GameState {
+  let run = state.run!
+  if (outcome === 'won') {
+    run = { ...run, floorsCleared: run.floorsCleared + 1 }
+    if (state.tutorial) run = proveTiers(run, TUTORIAL_TIERS)
+  }
+  const banked = bankOnEnd(run)
+  const provedTiers = [...new Set([...state.save.provedTiers, ...run.provedTiers])].sort((a, b) => a - b)
+  const save: SaveData = { ...state.save, provedTiers, bankedBounty: state.save.bankedBounty + banked, settings: { ...state.save.settings } }
+  return { ...state, screen: 'runEnd', run, save, outcome, banked, fight: null, typed: null, offers: [] }
+}
+
+// Handles a won room: pays Bug Bounty, proves the room's typed tiers and shows the bug report with the bonuses that paid, or for a tutorial note goes straight back to the map.
+function winRoom(state: GameState, bonuses: FightBonuses): GameState {
+  const room = currentRoom(state)!
+  if (room.bugId === undefined) return { ...state, screen: 'map', typed: null }
+  const kind = fightKind(room)
+  const bounty = fightReward(kind, bonuses)
+  const provedTiers = tiersFor(room)
+  const paid = kind === 'normal' ? [] : BONUS_ORDER.filter((name) => bonuses[name])
+  const run = proveTiers({ ...state.run!, bounty: state.run!.bounty + bounty }, provedTiers)
+  return { ...state, screen: 'report', run, report: { bugId: room.bugId, bounty, provedTiers, bonuses: paid } }
+}
+
+// Returns the fight as End turn would leave it, without changing the game; the fight screen plays this turn's log before it sends endTurn.
+export function fightAfterTurn(state: GameState): FightState | null {
+  if (state.screen !== 'fight' || state.fight?.status !== 'playing' || state.run === null) return null
+  return endTurn(state.fight, roomRng(state.run, `room:${state.roomId}:turn:${state.fight.turn}`))
+}
+
+// Runs End turn in a card fight, notes a reshuffle, keeps the run's HP in step, and moves on if the fight ended.
+function fightEndTurn(state: GameState): GameState {
+  const before = state.fight!
+  const run = state.run!
+  const fight = fightAfterTurn(state)!
+  const reshuffled = fight.status === 'playing' && before.draw.length < HAND_SIZE
+  const next: GameState = { ...state, fight, run: { ...run, hp: fight.player.hp }, notes: reshuffled ? ['reshuffled'] : [] }
+  if (fight.status === 'won') return winRoom(next, NO_BONUSES)
+  if (fight.status === 'lost') return endRun(next, 'lost')
+  return next
+}
+
+// Applies a typed round's result, keeps the run's HP in step, and moves on if the room was won or the player fell.
+function typedResult(state: GameState, action: Extract<GameAction, { type: 'typedResult' }>): GameState {
+  const { state: typed } = applyRound(state.typed!, action.result, action.nowMs)
+  if (typed === state.typed) return state
+  const next: GameState = { ...state, typed, run: { ...state.run!, hp: typed.playerHp }, notes: [] }
+  if (typed.status === 'won') return winRoom(next, typedBonuses(typed))
+  if (typed.status === 'lost') return endRun(next, 'lost')
+  return next
+}
+
+// Opens a hint; the full hint costs Bug Bounty once and is refused with a note when the player is short.
+function hint(state: GameState, kind: 'syntax' | 'full'): GameState {
+  const typed = state.typed!
+  const run = state.run!
+  if (typed.hints[kind]) return { ...state, notes: [] }
+  if (kind === 'syntax') return { ...state, typed: useHint(typed, 'syntax'), notes: [] }
+  if (run.bounty < FULL_HINT_COST) return { ...state, notes: ['notEnoughBounty'] }
+  return { ...state, typed: useHint(typed, 'full'), run: { ...run, bounty: run.bounty - FULL_HINT_COST }, notes: [] }
+}
+
+// Moves on from the report: the boss ends the run won; other rooms show their card rewards, or the map if there are none.
+function continueFromReport(state: GameState): GameState {
+  const room = currentRoom(state)!
+  if (room.kind === 'boss') return endRun(state, 'won')
+  const offers = state.tutorial ? tutorialOffers(room.id) : rewardOffers(roomRng(state.run!, `room:${room.id}`), room.id)
+  const cleared: GameState = { ...state, fight: null, typed: null, report: null, notes: [] }
+  if (offers.length === 0) return { ...cleared, screen: 'map' }
+  return { ...cleared, screen: 'reward', offers }
+}
+
+// Takes a reward card, a free upgrade of a deck card, or nothing, then returns to the map.
+function chooseReward(state: GameState, pick: Extract<GameAction, { type: 'chooseReward' }>['pick']): GameState {
+  let run = state.run!
+  if (pick !== 'skip' && 'card' in pick) {
+    const card = state.offers.find((c) => c.uid === pick.card)
+    if (card === undefined) return state
+    run = addCard(run, card)
+  } else if (pick !== 'skip') {
+    if (!upgradeable(run.deck).some((c) => c.uid === pick.upgrade)) return state
+    run = applyUpgrade(run, pick.upgrade)
+  }
+  return { ...state, run, screen: 'map', offers: [], notes: [] }
+}
+
+// Buys a card from the shop's stock, upgrades or removes a deck card; a refusal for Bug Bounty adds a note, any other refusal changes nothing.
+function shop(state: GameState, buy: Extract<GameAction, { type: 'shop' }>['buy']): GameState {
+  const run = state.run!
+  let result: ShopResult
+  let offers = state.offers
+  if ('card' in buy) {
+    const card = state.offers.find((c) => c.uid === buy.card)
+    if (card === undefined) return state
+    result = buyCard(run, card)
+    offers = state.offers.filter((c) => c.uid !== buy.card)
+  } else if ('upgrade' in buy) {
+    result = upgradeCard(run, buy.upgrade)
+  } else {
+    result = removeCard(run, buy.remove)
+  }
+  if (!result.ok) return result.reason === 'not_enough_bounty' ? { ...state, notes: ['notEnoughBounty'] } : state
+  return { ...state, run: result.run, offers, notes: [] }
+}
+
+// Answers Continue on each screen that has one; anywhere else it does nothing.
+function continueOn(state: GameState): GameState {
+  if (state.screen === 'report') return continueFromReport(state)
+  if (state.screen === 'runEnd') return initialGame(state.save, state.saveFailed)
+  if (state.screen === 'shop' || state.screen === 'rest') return { ...state, screen: 'map', offers: [], notes: [] }
+  return state
+}
+
+// The game flow: returns the state after an action, or the same state when the action does not fit the current screen.
+export function gameReducer(state: GameState, action: GameAction): GameState {
+  switch (action.type) {
+    case 'startTutorial':
+      return state.screen === 'title' ? beginRun(state, newRun(TUTORIAL_SEED, 'beginner'), tutorialFloor(), true) : state
+    case 'startRun': {
+      if (state.screen !== 'title') return state
+      const run = newRun(action.seed, action.difficulty)
+      return beginRun(state, run, generateFloor(createRng(action.seed).fork('floor'), { rooms: 8 }), false)
+    }
+    case 'enterRoom':
+      return enterRoom(state, action.roomId)
+    case 'playCard': {
+      if (state.screen !== 'fight' || state.fight === null) return state
+      const result = playCard(state.fight, action.uid)
+      return result.ok ? { ...state, fight: result.state, notes: [] } : state
+    }
+    case 'takeBack': {
+      if (state.screen !== 'fight' || state.fight === null) return state
+      const fight = takeBack(state.fight, action.uid)
+      return fight === state.fight ? state : { ...state, fight, notes: [] }
+    }
+    case 'endTurn':
+      return state.screen === 'fight' && state.fight?.status === 'playing' ? fightEndTurn(state) : state
+    case 'typedStart':
+      if (state.screen !== 'typed' || state.typed === null) return state
+      return { ...state, typed: { ...state.typed, challengeStartedAt: action.nowMs } }
+    case 'typedResult':
+      return state.screen === 'typed' && state.typed !== null ? typedResult(state, action) : state
+    case 'useHint':
+      return state.screen === 'typed' && state.typed?.status === 'playing' ? hint(state, action.kind) : state
+    case 'continue':
+      return continueOn(state)
+    case 'chooseReward':
+      return state.screen === 'reward' ? chooseReward(state, action.pick) : state
+    case 'shop':
+      return state.screen === 'shop' ? shop(state, action.buy) : state
+    case 'rest':
+      return state.screen === 'rest' ? { ...state, run: rest(state.run!), screen: 'map', notes: [] } : state
+    case 'toTitle':
+      return initialGame(state.save, state.saveFailed)
+    case 'settings':
+      return { ...state, save: { ...state.save, settings: { ...state.save.settings, ...action.patch } } }
+    case 'saveResult':
+      return { ...state, saveFailed: !action.ok }
+  }
+}

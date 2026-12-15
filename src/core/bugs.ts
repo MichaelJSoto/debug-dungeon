@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.0
- * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent, and the floor 1 bug data.
+ * Date: 2026-12-15
+ * Version: 1.2
+ * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent, the floor 1 bug data, and the two typed-round bugs.
  * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle.
  */
 import type { FightState } from './fight.ts'
@@ -17,6 +17,33 @@ export type Intent =
 
 /** Every bug in the game. */
 export type BugId = 'nullPointerBeetle' | 'syntaxSlug' | 'typoTermite' | 'infiniteLoopMoth'
+
+/** The bugs fought by typing real Python instead of playing cards. */
+export type TypedBugId = 'offByOneSpider' | 'logicBomb'
+
+/** Any bug in the game, card or typed. */
+export type AnyBugId = BugId | TypedBugId
+
+/** A typed-round bug's name and the line it opens with. */
+export interface TypedBugDef {
+  id: TypedBugId
+  name: string
+  intro: string
+}
+
+/** The floor 1 elite and boss, fought in typed rounds; their challenges live in src/challenges. */
+export const TYPED_BUGS: Record<TypedBugId, TypedBugDef> = {
+  offByOneSpider: {
+    id: 'offByOneSpider',
+    name: 'Off-by-One Spider',
+    intro: 'The Off-by-One Spider numbers its web from 0 and always stops one short. Number it right to get past.',
+  },
+  logicBomb: {
+    id: 'logicBomb',
+    name: 'Logic Bomb',
+    intro: 'The Logic Bomb has three wires. Fix them one at a time.',
+  },
+}
 
 /** A bug's fixed data: its HP, the intents it cycles through in order, and the words shown for each intent it uses. */
 export interface BugDef {

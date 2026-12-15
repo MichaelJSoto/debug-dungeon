@@ -1,0 +1,300 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.2
+ * Intent: The typed round screen: the challenge in the speaker's voice, the Python editor, Run code, the test list with what went in, what was expected and what came out, hints, and every state the design asks for (booting, running, loop stopped, Python error, failed to load, long output).
+ * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. The cost of a miss sits beside Run code, taken from the challenge itself, so the player knows it before pressing and the number can't drift from the rules. Checks left counts a pass as soon as it shows, even though the game flow only hears of it on Continue. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code.
+ */
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
+import { TYPED_BUGS } from '../core/bugs.ts'
+import { starterCode } from '../core/starterCode.ts'
+import { FULL_HINT_COST, applyRound, checksLeft } from '../core/typedFight.ts'
+import { useGame } from '../app/GameProvider.tsx'
+import { useRunner } from '../app/RunnerProvider.tsx'
+import type { RoundResult } from '../runner/types.ts'
+import { Button } from '../ui/Button.tsx'
+import { announce } from '../ui/LiveRegion.tsx'
+import { StickyNote } from '../ui/StickyNote.tsx'
+import { DevNote } from './tutorial/DevNote.tsx'
+import { CodeEditor } from './typed/CodeEditor.tsx'
+import { CodeKeys, useCoarsePointer } from './typed/CodeKeys.tsx'
+import { TestList, rowCount } from './typed/TestList.tsx'
+import type { EditorHandle } from './typed/editorTypes.ts'
+
+/** How long each test takes to tick in, in milliseconds. */
+export const TICK_MS = 150
+
+/** The most printed lines shown before the rest is cut. */
+export const OUTPUT_LINES = 20
+
+/** The note shown while Pyodide loads. */
+export const BOOTING_NOTE = 'Booting up the interpreter...'
+
+/** The note shown when the interpreter failed to load or a run never came back. */
+export const FAILED_NOTE = "The Python interpreter didn't load, so your code didn't run. You lost no HP."
+
+/** The tip under the editor. */
+export const EDITOR_TIP = 'In the editor, Tab indents. Press Escape, then Tab, to move on.'
+
+/** Where the screen is in a round. */
+type Phase =
+  | { kind: 'editing' }
+  | { kind: 'running' }
+  | { kind: 'revealing'; result: RoundResult; at: number; shown: number }
+  | { kind: 'passed'; result: RoundResult; at: number }
+  | { kind: 'failedToLoad' }
+
+// Says whether the page asks for reduced motion.
+function reducedMotion(): boolean {
+  return document.documentElement.dataset.motion === 'reduced'
+}
+
+// Writes the error's headline: its real name, and its line when Python gave one.
+function errorHeadline(error: NonNullable<RoundResult['error']>): string {
+  return error.line === null ? error.name : `${error.name} on line ${error.line}`
+}
+
+// Sums up a finished round in one sentence for the live region.
+function summary(result: RoundResult): string {
+  if (result.status === 'passed') return 'Every check passed.'
+  if (result.error && result.status !== 'failed') return result.status === 'error' ? `${errorHeadline(result.error)}. ${result.error.plain}` : result.error.plain
+  const total = rowCount(result)
+  const passed = result.tests.filter((t) => t.passed).length + result.behavior.filter((b) => b.passed).length
+  return `${passed} of ${total} checks passed.`
+}
+
+// Shows what the code printed, cut to the first 20 lines with a note when longer.
+function Output({ stdout }: { stdout: string }) {
+  const lines = stdout.replace(/\n$/, '').split('\n')
+  const cut = lines.length > OUTPUT_LINES
+  return (
+    <section className="output" aria-label="What your code printed">
+      <h3>What your code printed</h3>
+      <pre>{(cut ? lines.slice(0, OUTPUT_LINES) : lines).join('\n')}</pre>
+      {cut && <p className="meta">Showing the first {OUTPUT_LINES} lines</p>}
+    </section>
+  )
+}
+
+// Shows the round's error, timeout or blocked line, if it has one.
+function RoundProblem({ result }: { result: RoundResult }) {
+  if (!result.error || result.status === 'failed' || result.status === 'passed') return null
+  if (result.status === 'error') {
+    return (
+      <StickyNote tone="info">
+        <strong className="error-name">{errorHeadline(result.error)}</strong>
+        <span className="error-plain">{result.error.plain}</span>
+      </StickyNote>
+    )
+  }
+  return <StickyNote tone="info">{result.error.plain}</StickyNote>
+}
+
+// Renders the typed round.
+export function TypedScreen() {
+  const { state, dispatch } = useGame()
+  const runner = useRunner()
+  const typed = state.typed!
+  const run = state.run!
+  const challengeId = typed.challengeIds[typed.index]
+  const challenge = PYTHON_CHALLENGES[challengeId]
+  const total = typed.challengeIds.length
+  const [code, setCode] = useState(() => starterCode(challenge))
+  const [phase, setPhase] = useState<Phase>({ kind: 'editing' })
+  const busy = useRef(false)
+  const editorRef = useRef<EditorHandle | null>(null)
+  const challengeHeading = useRef<HTMLHeadingElement>(null)
+  const shownChallenge = useRef(challengeId)
+  const tipId = useId()
+  const missId = `${tipId}-miss`
+  const coarse = useCoarsePointer()
+  const speakerName = typed.speaker === 'seniorDev' ? 'Note from the senior dev' : TYPED_BUGS[typed.speaker as keyof typeof TYPED_BUGS].name
+  const intro = typed.speaker === 'seniorDev' ? null : TYPED_BUGS[typed.speaker as keyof typeof TYPED_BUGS].intro
+
+  // Starts the speed clock when the room opens.
+  useEffect(() => {
+    dispatch({ type: 'typedStart', nowMs: Date.now() })
+  }, [dispatch])
+
+  // On a new challenge: fresh starter code and focus on its heading.
+  useEffect(() => {
+    if (shownChallenge.current === challengeId) return
+    shownChallenge.current = challengeId
+    setCode(starterCode(PYTHON_CHALLENGES[challengeId]))
+    challengeHeading.current?.focus()
+  }, [challengeId])
+
+  // Tells the game flow about a round once its tests have ticked in, and goes back to editing.
+  const settle = useCallback(
+    (result: RoundResult, at: number) => {
+      busy.current = false
+      setPhase({ kind: 'editing' })
+      dispatch({ type: 'typedResult', result, nowMs: at })
+    },
+    [dispatch],
+  )
+
+  // Ticks the tests in one by one, then settles a failed round or waits on the player for a pass.
+  useEffect(() => {
+    if (phase.kind !== 'revealing') return
+    const rows = rowCount(phase.result)
+    if (phase.shown >= rows) {
+      announce(summary(phase.result))
+      if (phase.result.status === 'passed') setPhase({ kind: 'passed', result: phase.result, at: phase.at })
+      else settle(phase.result, phase.at)
+      return
+    }
+    const step = reducedMotion() ? rows : phase.shown + 1
+    const timer = window.setTimeout(() => setPhase({ ...phase, shown: step }), reducedMotion() ? 0 : TICK_MS)
+    return () => window.clearTimeout(timer)
+  }, [phase, settle])
+
+  // Sends the code to the runner; a second press while it runs does nothing.
+  const runCode = useCallback(() => {
+    if (busy.current) return
+    busy.current = true
+    setPhase({ kind: 'running' })
+    announce('Running your code.')
+    runner.run(challengeId, code).then(
+      (result) => setPhase({ kind: 'revealing', result, at: Date.now(), shown: 0 }),
+      () => {
+        busy.current = false
+        setPhase({ kind: 'failedToLoad' })
+        announce(FAILED_NOTE)
+      },
+    )
+  }, [runner, challengeId, code])
+
+  // Restarts the runner after a failed load.
+  const tryAgain = useCallback(() => {
+    setPhase({ kind: 'editing' })
+    runner.retry()
+  }, [runner])
+
+  // Opens the full hint, or says why it cannot be opened.
+  const fullHint = useCallback(() => {
+    if (run.bounty < FULL_HINT_COST) return announce(`Needs ${FULL_HINT_COST} Bug Bounty.`)
+    dispatch({ type: 'useHint', kind: 'full' })
+  }, [run.bounty, dispatch])
+
+  const locked = phase.kind === 'running' || phase.kind === 'revealing' || phase.kind === 'passed'
+  const showing =
+    phase.kind === 'revealing' || phase.kind === 'passed'
+      ? { result: phase.result, shown: phase.kind === 'passed' ? rowCount(phase.result) : phase.shown, final: phase.kind === 'passed' }
+      : typed.attempts > 0 && typed.last !== null
+        ? { result: typed.last, shown: rowCount(typed.last), final: true }
+        : null
+  const failedToLoad = phase.kind === 'failedToLoad' || runner.status === 'failed'
+  const syntaxOpen = run.difficulty === 'beginner' || typed.hints.syntax
+  const short = run.bounty < FULL_HINT_COST
+  const left = checksLeft(phase.kind === 'passed' ? applyRound(typed, phase.result, phase.at).state : typed)
+
+  return (
+    <div className={coarse ? 'typed has-keys' : 'typed'}>
+      <header className="typed-header">
+        <h1 tabIndex={-1}>{speakerName}</h1>
+        {intro && <p className="lede">{intro}</p>}
+        <div className="typed-numbers">
+          <p className="hp-line">
+            HP {run.hp} of {run.maxHp}
+          </p>
+          <p>Bug Bounty {run.bounty}</p>
+          <p className="checks-left">
+            Checks left: {left}
+            <span className="check-marks" aria-hidden="true">
+              {Array.from({ length: Math.min(left, 12) }, (_, i) => (
+                <span key={i} className="check-mark" />
+              ))}
+            </span>
+          </p>
+        </div>
+      </header>
+
+      {state.tutorial && state.roomId !== null && <DevNote key={state.roomId} roomId={state.roomId} />}
+
+      <section className="challenge" aria-labelledby={`${tipId}-challenge`}>
+        <h2 id={`${tipId}-challenge`} ref={challengeHeading} tabIndex={-1}>
+          Challenge {typed.index + 1} of {total}
+        </h2>
+        <p className="prompt">{challenge.prompt}</p>
+
+        <div className="hints">
+          {syntaxOpen ? (
+            <section className="hint" aria-label="Syntax hint">
+              <p>
+                <strong>Syntax hint:</strong> {challenge.hints.syntax}
+              </p>
+            </section>
+          ) : (
+            <Button variant="plain" onClick={() => dispatch({ type: 'useHint', kind: 'syntax' })}>
+              Syntax hint
+            </Button>
+          )}
+          {typed.hints.full ? (
+            <section className="hint" aria-label="Full hint">
+              <p>
+                <strong>Full hint:</strong> {challenge.hints.full}
+              </p>
+            </section>
+          ) : (
+            <Button variant="quiet" aria-disabled={short || undefined} onClick={fullHint}>
+              Full hint ({FULL_HINT_COST} Bug Bounty)
+              {short && (
+                <>
+                  {' '}
+                  <span className="hint-needs">Needs {FULL_HINT_COST} Bug Bounty</span>
+                </>
+              )}
+            </Button>
+          )}
+        </div>
+      </section>
+
+      {runner.status === 'loading' && !failedToLoad && <StickyNote tone="info">{BOOTING_NOTE}</StickyNote>}
+      {failedToLoad && (
+        <StickyNote tone="warn">
+          {FAILED_NOTE}{' '}
+          <Button variant="plain" onClick={tryAgain}>
+            Try again
+          </Button>
+        </StickyNote>
+      )}
+
+      <div className="editor-box" data-locked={locked || undefined}>
+        <CodeEditor value={code} onChange={setCode} disabled={locked} label="Your Python" describedBy={tipId} editorRef={editorRef} />
+        <p id={tipId} className="meta editor-tip">
+          {EDITOR_TIP}
+        </p>
+      </div>
+
+      <div className="run-row">
+        {phase.kind === 'passed' ? (
+          <Button variant="accent" onClick={() => settle(phase.result, phase.at)}>
+            {typed.index + 1 < total ? 'Next challenge' : 'Continue'}
+          </Button>
+        ) : (
+          <Button variant="accent" aria-disabled={locked || undefined} aria-describedby={missId} onClick={runCode}>
+            Run code
+          </Button>
+        )}
+        {phase.kind === 'running' && <span className="meta">Running your code...</span>}
+        {phase.kind !== 'running' && phase.kind !== 'passed' && (
+          <span id={missId} className="meta">
+            A miss costs {challenge.damageOnFail} HP.
+          </span>
+        )}
+      </div>
+
+      {showing && (
+        <div className="results">
+          {showing.final && <RoundProblem result={showing.result} />}
+          <TestList result={showing.result} challenge={challenge} shown={showing.shown} />
+          {showing.final && showing.result.stdout.trim() !== '' && <Output stdout={showing.result.stdout} />}
+        </div>
+      )}
+
+      {coarse && <CodeKeys onInsert={(text) => editorRef.current?.insert(text)} />}
+    </div>
+  )
+}

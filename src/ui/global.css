@@ -1,0 +1,112 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.1
+ * Intent: Page-wide styles: the sketchbook paper, type sizes that follow the text size setting, focus outlines and motion rules.
+ * Decision: Colors come only from the variables applySettings writes, so a theme change needs no new styles. Sizes are in rem off an 18 px base times the player's text scale. Focus is always visible for keyboard users; reduced motion keeps fades and color changes but stops anything that moves. Joined letters are off everywhere, because the code font would draw <= and == as one symbol and a beginner has to see the characters they need to type.
+ */
+:root {
+  --font-hand: 'Patrick Hand', 'Comic Neue', cursive;
+  --font-body: 'Atkinson Hyperlegible', 'Verdana', sans-serif;
+  --font-code: 'JetBrains Mono', 'Consolas', monospace;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --fast: 150ms;
+  --base: 200ms;
+  --slow: 250ms;
+  --target: 44px;
+  font-size: calc(18px * var(--text-scale, 1));
+  color-scheme: light;
+}
+
+:root[data-theme='afterHours'] {
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-variant-ligatures: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-hand);
+  font-weight: 400;
+  line-height: 1.2;
+  margin: 0 0 0.5em;
+}
+
+h1 {
+  font-size: 1.944rem;
+}
+
+h2 {
+  font-size: 1.556rem;
+}
+
+h3 {
+  font-size: 1.222rem;
+}
+
+code,
+pre,
+kbd {
+  font-family: var(--font-code);
+  font-size: 1rem;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:root[data-motion='reduced'] *,
+:root[data-motion='reduced'] *::before,
+:root[data-motion='reduced'] *::after {
+  transition-property: opacity, color, background-color, border-color !important;
+  animation-name: none !important;
+  scroll-behavior: auto !important;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

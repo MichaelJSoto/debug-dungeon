@@ -1,0 +1,161 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: The rules of a typed round: which challenge the player is on, what a wrong answer costs, how many checks are left, hints, and the clean-code bonuses the fight earns.
+ * Decision: Every function is pure and returns a new state, so the screens and the game flow can replay a fight in tests. A wrong answer costs one hit per attempt by default (TYPED_DAMAGE_RULE); the per-failed-test rule stays available as one setting if playtests call for it.
+ */
+import type { Challenge } from '../challenges/types.ts'
+import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
+import type { RoundResult } from '../runner/types.ts'
+import type { AnyBugId } from './bugs.ts'
+import type { Room } from './floor.ts'
+import type { FightBonuses } from './run.ts'
+
+/** How a wrong answer is charged: one hit per attempt, or one hit per failed test. */
+export type TypedDamageRule = 'perAttempt' | 'perFailedTest'
+
+/** The rule the game uses. */
+export const TYPED_DAMAGE_RULE: TypedDamageRule = 'perAttempt'
+
+/** Bug Bounty the full hint costs; the screen takes it from the run. */
+export const FULL_HINT_COST = 10
+
+/** How long a challenge can take, in milliseconds, and still earn the speed bonus. */
+const FAST_LIMIT_MS = 60_000
+
+/** Everything about a typed fight in progress. */
+export interface TypedFightState {
+  roomId: string
+  speaker: AnyBugId | 'seniorDev'
+  challengeIds: string[]
+  index: number
+  playerHp: number
+  playerMaxHp: number
+  /** Attempts on the current challenge. */
+  attempts: number
+  /** Hints opened on the current challenge. */
+  hints: { syntax: boolean; full: boolean }
+  /** Bonuses still earned across every challenge so far. */
+  cleanSoFar: { noHints: boolean; firstTry: boolean; fast: boolean }
+  challengeStartedAt: number
+  last: RoundResult | null
+  status: 'playing' | 'won' | 'lost'
+}
+
+// Looks up a challenge by id and fails loudly if a room names one that does not exist.
+function challengeFor(id: string): Challenge {
+  const challenge = PYTHON_CHALLENGES[id]
+  if (challenge === undefined) throw new Error(`Unknown challenge id: ${id}`)
+  return challenge
+}
+
+// Counts every value test and behavior check a challenge has.
+function totalChecks(challenge: Challenge): number {
+  return challenge.valueTests.length + challenge.behaviorChecks.length
+}
+
+// Starts a typed fight on a room's first challenge; a room with no bug is posed by the senior dev.
+export function startTypedFight(room: Room, player: { hp: number; maxHp: number }, nowMs: number): TypedFightState {
+  const challengeIds = [...(room.challengeIds ?? [])]
+  if (challengeIds.length === 0) throw new Error(`Room ${room.id} has no typed challenges`)
+  challengeIds.forEach(challengeFor)
+  return {
+    roomId: room.id,
+    speaker: room.bugId ?? 'seniorDev',
+    challengeIds,
+    index: 0,
+    playerHp: player.hp,
+    playerMaxHp: player.maxHp,
+    attempts: 0,
+    hints: { syntax: false, full: false },
+    cleanSoFar: { noHints: true, firstTry: true, fast: true },
+    challengeStartedAt: nowMs,
+    last: null,
+    status: 'playing',
+  }
+}
+
+// Returns the damage a result costs: none for a pass, one hit for a round that never reached the tests, otherwise by the rule.
+function damageFor(result: RoundResult, challenge: Challenge, rule: TypedDamageRule): number {
+  if (result.status === 'passed') return 0
+  if (result.status !== 'failed' || rule === 'perAttempt') return challenge.damageOnFail
+  const failed = result.tests.filter((t) => !t.passed).length + result.behavior.filter((b) => !b.passed).length
+  return challenge.damageOnFail * Math.max(1, failed)
+}
+
+// Applies one round's result: charges damage, or clears the challenge and moves on, and updates the clean-code bonuses.
+export function applyRound(
+  state: TypedFightState,
+  result: RoundResult,
+  nowMs: number,
+  rule: TypedDamageRule = TYPED_DAMAGE_RULE,
+): { state: TypedFightState; damage: number; cleared: boolean } {
+  if (state.status !== 'playing') return { state, damage: 0, cleared: false }
+
+  const challenge = challengeFor(state.challengeIds[state.index])
+  const attempts = state.attempts + 1
+  const cleanSoFar = { ...state.cleanSoFar, firstTry: state.cleanSoFar.firstTry && attempts === 1 }
+
+  if (result.status !== 'passed') {
+    const damage = damageFor(result, challenge, rule)
+    const playerHp = Math.max(0, state.playerHp - damage)
+    const status = playerHp === 0 ? 'lost' : 'playing'
+    return { state: { ...state, attempts, cleanSoFar, last: result, playerHp, status }, damage, cleared: false }
+  }
+
+  cleanSoFar.fast = cleanSoFar.fast && nowMs - state.challengeStartedAt <= FAST_LIMIT_MS
+  const isLast = state.index === state.challengeIds.length - 1
+  if (isLast) {
+    return { state: { ...state, attempts, cleanSoFar, last: result, status: 'won' }, damage: 0, cleared: true }
+  }
+  return {
+    state: {
+      ...state,
+      index: state.index + 1,
+      attempts: 0,
+      hints: { syntax: false, full: false },
+      cleanSoFar,
+      challengeStartedAt: nowMs,
+      last: result,
+    },
+    damage: 0,
+    cleared: true,
+  }
+}
+
+// Counts the checks still to pass: the current challenge's failing checks in its latest attempt (all of them before any attempt or after a round that never reached the tests), plus every check in later challenges.
+export function checksLeft(state: TypedFightState): number {
+  if (state.status === 'won') return 0
+  const later = state.challengeIds.slice(state.index + 1).reduce((sum, id) => sum + totalChecks(challengeFor(id)), 0)
+  const current = challengeFor(state.challengeIds[state.index])
+  const last = state.attempts > 0 ? state.last : null
+  if (last === null || last.status !== 'failed') return totalChecks(current) + later
+  const failedTests = last.tests.length === 0 ? current.valueTests.length : last.tests.filter((t) => !t.passed).length
+  const failedBehavior =
+    last.behavior.length === 0 ? current.behaviorChecks.length : last.behavior.filter((b) => !b.passed).length
+  return failedTests + failedBehavior + later
+}
+
+// Opens a hint on the current challenge; only the full hint costs the no-hints bonus, since Beginner shows the syntax hint by itself.
+export function useHint(state: TypedFightState, kind: 'syntax' | 'full'): TypedFightState {
+  const hints = { ...state.hints, [kind]: true }
+  const cleanSoFar = { ...state.cleanSoFar, noHints: state.cleanSoFar.noHints && kind !== 'full' }
+  return { ...state, hints, cleanSoFar }
+}
+
+// Returns the clean-code bonuses the fight kept; each is true only if every challenge earned it.
+export function typedBonuses(state: TypedFightState): FightBonuses {
+  return { ...state.cleanSoFar }
+}
+
+// Says what a behavior rule asks for in plain words; a library rule names the call from the challenge's own checks.
+export function behaviorText(check: { kind: string }, challenge: Challenge): string {
+  if (check.kind === 'usesLoop') return 'Uses a loop'
+  if (check.kind === 'usesIf') return 'Uses an if'
+  if (check.kind === 'noLibraryCall') {
+    const rule = challenge.behaviorChecks.find((c) => c.kind === 'noLibraryCall')
+    return rule !== undefined && 'name' in rule ? `Doesn't call ${rule.name}()` : "Doesn't call the library shortcut"
+  }
+  return 'Follows the round\'s rule'
+}

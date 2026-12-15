@@ -1,0 +1,346 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.4
+ * Intent: Styles for the shared pieces every screen uses: the page frame, the paper sheet, buttons, sticky notes, form choices and card faces, plus the title screen.
+ * Decision: Every color is a palette variable, so themes and high contrast need nothing here. The hand-drawn edges come from uneven border radii, not images. Only the accent button is filled with the marker color; radios and checkboxes use ink, so the accent always means the one thing to press next; a picked card is marked with a thick ink outline for the same reason. Motion is color only (no moves, nothing bounces).
+ */
+
+.app-main {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: clamp(1rem, 4vw, 3rem) clamp(0.75rem, 4vw, 3rem);
+}
+
+/* A sheet of sketchbook paper with a pencil edge and a faint second line, like a page traced twice. */
+.sheet {
+  width: min(100%, 34rem);
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px;
+  box-shadow: 4px 5px 0 -2px var(--line);
+}
+
+:root[data-contrast='high'] .sheet {
+  border-width: 3px;
+  box-shadow: none;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.title h1 {
+  font-size: 2.6rem;
+  margin-bottom: 0.25em;
+}
+
+.title h1:focus,
+.app-main h1:focus,
+.stack h2:focus {
+  outline: none;
+}
+
+.title h1:focus-visible,
+.app-main h1:focus-visible,
+.stack h2:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.lede {
+  margin: 0;
+  max-width: 34ch;
+}
+
+.meta {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+@media (min-width: 34rem) {
+  .actions {
+    align-items: flex-start;
+  }
+}
+
+/* Buttons: at least 44 by 44 px, hand-drawn corners, color-only feedback. */
+.btn {
+  min-height: var(--target);
+  min-width: var(--target);
+  padding: 0.45rem 1.2rem;
+  border: 2px solid var(--ink);
+  border-radius: 14px 4px 12px 5px / 5px 12px 4px 14px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+.btn-accent {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn-accent:hover {
+  box-shadow: inset 0 -4px 0 var(--ink);
+}
+
+.btn-plain:hover {
+  background: color-mix(in srgb, var(--ink) 8%, var(--paper));
+}
+
+.btn-quiet {
+  border-color: transparent;
+  padding-inline: 0.25rem;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 2px;
+}
+
+.btn-quiet:hover {
+  text-decoration-thickness: 3px;
+}
+
+@media (min-width: 34rem) {
+  .btn-quiet {
+    align-self: flex-start;
+  }
+}
+
+/* A sticky note: a tinted slip with a marker strip down its left edge. */
+.note {
+  width: min(100%, 34rem);
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background: color-mix(in srgb, var(--accent) 10%, var(--paper));
+  border-left: 0.4rem solid var(--accent);
+  border-radius: 3px 14px 4px 12px;
+}
+
+.note-warn {
+  background: color-mix(in srgb, var(--damage) 10%, var(--paper));
+  border-left-color: var(--damage);
+}
+
+.note-lead {
+  font-weight: 700;
+}
+
+/* The senior dev's tutorial note: the lesson, its lines, then the signature and Got it on one row. */
+.dev-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.dev-note p {
+  margin: 0;
+}
+
+.dev-note-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: 0.25rem;
+}
+
+.dev-note-sign {
+  font-style: italic;
+  color: var(--ink-soft);
+}
+
+.fight-bug .dev-note {
+  margin-top: 0.75rem;
+}
+
+/* Form choices: whole rows are the target, and the dot or box uses ink, never the accent. */
+.field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.field legend {
+  padding: 0;
+  margin-bottom: 0.35rem;
+  font-weight: 700;
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  min-height: var(--target);
+  padding: 0.35rem 0.25rem;
+  cursor: pointer;
+}
+
+.choice input {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
+.choice-hint {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+/* Card faces, shared by the hand, rewards, the shop and the deck list. */
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  width: 9.5rem;
+  padding: 0.6rem 0.7rem;
+  border: 2px solid var(--ink);
+  border-radius: 10px 4px 12px 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+.card[data-playable='true']:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 4px 0 -1px var(--line);
+}
+
+.card[aria-disabled='true'] {
+  cursor: default;
+  border-style: dashed;
+  color: var(--ink-soft);
+}
+
+.card[data-jumbled] .card-code {
+  text-decoration: line-through wavy var(--damage);
+}
+
+.card-top {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.card-cost {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.key-hint {
+  font-family: var(--font-code);
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 0.3rem;
+}
+
+.card-code {
+  font-family: var(--font-code);
+  font-size: 0.95rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.card-effect,
+.card-upgrade,
+.card-needs {
+  font-size: 0.85rem;
+}
+
+.card-needs {
+  font-weight: 700;
+}
+
+.card-note {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+.card-upgraded {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.card[data-static] {
+  cursor: default;
+}
+
+.card[aria-pressed='true'] {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.card:not([aria-disabled='true']):not([data-static]):hover {
+  transform: translateY(-3px);
+  box-shadow: 0 4px 0 -1px var(--line);
+}
+
+/* A wrapping row of cards that stays inside the screen on a phone. */
+.card-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 47.99rem) {
+  .card-grid .card {
+    width: calc(50% - 0.3rem);
+  }
+
+  .key-hint {
+    display: none;
+  }
+}
+
+:root[data-motion='reduced'] .card:hover {
+  transform: none;
+}

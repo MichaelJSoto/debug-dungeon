@@ -1,0 +1,93 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.1
+ * Intent: The senior dev's sticky notes for the tutorial run: one lesson for each tutorial room, a second note for the moth once the first card is played, one for the first look at the map and one for the end of the tutorial.
+ * Decision: Every note teaches one thing in at most three short lines, in a friendly, dry voice that is on the player's side; the bugs get the jokes and the player never does. Notes are plain data keyed by room id, so the screens only choose which key to show and a test can read every note at once.
+ */
+
+/** One sticky note: the lesson in a few words, then up to three short lines. */
+export interface SeniorDevNote {
+  lesson: string
+  lines: string[]
+}
+
+/** Every senior dev note, keyed by the tutorial room it belongs to, plus map-first and run-end-first. */
+export const SENIOR_DEV_NOTES: Record<string, SeniorDevNote> = {
+  'map-first': {
+    lesson: 'The floor map',
+    lines: [
+      'Welcome to the team. This is the office floor, and each room is a ticket.',
+      "Today is one straight hallway. Later floors let you pick your own path.",
+    ],
+  },
+  'tut-moth': {
+    lesson: 'Play a card',
+    lines: [
+      'Your first ticket is a moth in the build.',
+      'Tap a card to add its line to your program, then press End turn to run it.',
+    ],
+  },
+  'tut-moth-intent': {
+    lesson: "Read the bug's next move",
+    lines: [
+      "The line under the moth's name is its next move.",
+      "Right now it's stuck in a loop, healing every turn. Moths never could resist a loop.",
+      'Your break card gives that loop a way out.',
+    ],
+  },
+  'tut-t1': {
+    lesson: 'Type one line',
+    lines: [
+      'This room takes typed Python instead of cards. Write it, then press Run code.',
+      'Bonus points arrive as text, and text will not add to a number. Wrap it in int() first.',
+    ],
+  },
+  'tut-beetle': {
+    lesson: 'Order matters',
+    lines: [
+      'This beetle aims null pointers. When it does, the first card of your next program does nothing.',
+      'Play if x is not None first and the null pointer misses. The moth offered you that card.',
+    ],
+  },
+  'tut-t2': {
+    lesson: 'if, elif and else',
+    lines: [
+      'Python checks the if first, then each elif in order, then else when nothing matched.',
+      'Only the first true branch runs, so put the smallest limit first.',
+    ],
+  },
+  'tut-t3': {
+    lesson: 'for and range',
+    lines: [
+      'for i in range(1, 4) gives 1, 2 and 3.',
+      'The end number is one past the last number you get, so to reach 3, stop at 4.',
+    ],
+  },
+  'tut-rest': {
+    lesson: 'Rest heals 30%',
+    lines: [
+      'Resting heals 30% of your max HP, rounded down.',
+      'The Logic Bomb is in the next room, and it does not wait politely.',
+    ],
+  },
+  boss: {
+    lesson: 'One wire at a time',
+    lines: [
+      'Each of the three wires is its own challenge.',
+      'A miss costs HP, but you can try again while you have any left.',
+    ],
+  },
+  'run-end-first': {
+    lesson: 'First day done',
+    lines: [
+      'That was your first day. Every run teaches the next one.',
+      'New run starts a real floor, with rooms you pick yourself.',
+    ],
+  },
+}
+
+/** Which note the moth fight shows: the play-a-card note until a card is played, then the intent note. */
+export function mothNoteKey(cardsPlayed: boolean): 'tut-moth' | 'tut-moth-intent' {
+  return cardsPlayed ? 'tut-moth-intent' : 'tut-moth'
+}

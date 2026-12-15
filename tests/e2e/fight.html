@@ -1,0 +1,20 @@
+<!doctype html>
+<!--
+  Programmer: Michael Soto
+  Date: 2026-12-15
+  Version: 1.0
+  Intent: Test page that opens the real app straight on the tutorial's moth fight, so Playwright can check the fight screen before the map screen exists.
+  Decision: Only built in test mode, so it never ships; it loads the same styles and fonts as the game page and the real arena, so what it shows is what a player will see.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Fight test page</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./fight-entry.tsx"></script>
+  </body>
+</html>

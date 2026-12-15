@@ -1,0 +1,94 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.1
+ * Intent: The one card face shared by the hand, rewards, the shop and the deck list: cost, the card's code, its effect, and an optional line under it such as a price or what the card needs.
+ * Decision: A card that can be pressed is a real button whose name is built from its own words (code, a hidden "costs N Compute", then the effect and any extra line), so what a screen reader says always matches what is printed. A card that can't be used now stays focusable with aria-disabled and says why in words, so the reason is never color or a greyed look alone. A card with nothing to press is a plain block for lists. An upgraded card says so in a word on its top line, so the upgrade is seen, not only heard. In an upgrade list the card also says what it will do after the upgrade, right under what it does now, so nobody has to buy one to find out.
+ */
+import type { ReactNode } from 'react'
+import type { Card } from '../core/cards.ts'
+import { cardFace } from '../core/cardText.ts'
+import { MIN_TARGET } from './tokens.ts'
+
+/** What a card face shows and does. */
+export interface CardFaceProps {
+  card: Card
+  /** Makes the card a button that calls this when pressed. */
+  onPress?: () => void
+  /** Keeps the card in view and focusable but refuses the press. */
+  disabled?: boolean
+  /** Why the card can't be used, in words, shown in bold under the effect. */
+  reason?: string
+  /** For an upgrade list: what the card will do once upgraded. */
+  upgradeTo?: string
+  /** A line under the effect when the card can be used, such as its price. */
+  note?: string
+  /** For a pick among cards: whether this one is picked. */
+  pressed?: boolean
+  /** Words that replace the effect, such as a jumbled card's. */
+  effectText?: string
+  /** A key hint shown in the corner, such as the hand's number keys. */
+  keyHint?: string
+  /** Extra data attributes and classes the hand uses. */
+  className?: string
+  dataAttrs?: Record<`data-${string}`, string | boolean | undefined>
+}
+
+// Renders the words of a card: its cost and key hint on top, then code, spoken cost, effect, what an upgrade changes, and any note or reason.
+function Face({ card, effectText, keyHint, upgradeTo, reason, note }: Pick<CardFaceProps, 'card' | 'effectText' | 'keyHint' | 'upgradeTo' | 'reason' | 'note'>) {
+  const face = cardFace(card)
+  const extra: ReactNode = reason ?? note
+  return (
+    <>
+      <span className="card-top" aria-hidden="true">
+        <span className="card-cost">{card.cost}</span>
+        {card.upgraded && <span className="card-upgraded">Upgraded</span>}
+        {keyHint && <kbd className="key-hint">{keyHint}</kbd>}
+      </span>
+      <code className="card-code">{face.code}</code>
+      <span className="visually-hidden">{face.spoken}</span>{' '}
+      <span className="card-effect">{effectText ?? face.effect}</span>
+      {upgradeTo !== undefined && (
+        <>
+          {' '}
+          <span className="card-upgrade">
+            <strong>After upgrade:</strong> {upgradeTo}
+          </span>
+        </>
+      )}
+      {extra !== undefined && (
+        <>
+          {' '}
+          <span className={reason !== undefined ? 'card-needs' : 'card-note'}>{extra}</span>
+        </>
+      )}
+    </>
+  )
+}
+
+// Renders a card as a button when it can be pressed, or as a plain block for a list.
+export function CardFace(props: CardFaceProps) {
+  const { onPress, disabled, pressed, className, dataAttrs } = props
+  const classes = ['card', className].filter(Boolean).join(' ')
+  if (onPress === undefined) {
+    return (
+      <div className={classes} data-static="true" {...dataAttrs}>
+        <Face {...props} />
+      </div>
+    )
+  }
+  return (
+    <button
+      type="button"
+      className={classes}
+      aria-disabled={disabled || undefined}
+      aria-pressed={pressed}
+      aria-keyshortcuts={props.keyHint}
+      style={{ minWidth: MIN_TARGET, minHeight: MIN_TARGET }}
+      onClick={onPress}
+      {...dataAttrs}
+    >
+      <Face {...props} />
+    </button>
+  )
+}

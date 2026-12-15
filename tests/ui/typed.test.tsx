@@ -1,0 +1,356 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.2
+ * Intent: Checks the typed round screen: the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output and the code keys.
+ * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test.
+ */
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { afterEach, expect, test, vi } from 'vitest'
+import App from '../../src/App.tsx'
+import type { ArenaHandle } from '../../src/arena/types.ts'
+import { startTypedFight } from '../../src/core/typedFight.ts'
+import { DEFAULT_SAVE } from '../../src/core/save.ts'
+import { gameReducer, initialGame } from '../../src/game/flow.ts'
+import type { GameState } from '../../src/game/flow.ts'
+import { TIMEOUT_MESSAGE } from '../../src/runner/messages.ts'
+import type { PythonRunner } from '../../src/runner/pythonRunner.ts'
+import type { RoundResult } from '../../src/runner/types.ts'
+import { memoryStorage } from './support/memoryStorage.ts'
+
+/** Text matchers skip the live region, which repeats notes for screen readers. */
+const NOT_SHOWN = '.visually-hidden, script, style'
+
+/** How long a run plus the tests ticking in may take here. */
+const RUN_WAIT = { timeout: 4000 }
+
+/** A fake runner and what it was asked to run. */
+interface FakeRunner {
+  runner: PythonRunner
+  calls: { id: string; code: string }[]
+  finishBoot(): void
+}
+
+// Makes a fake runner whose run answers with the next result in the list, or rejects when the entry is an Error.
+function fakeRunner(results: (RoundResult | Error)[], opts: { booted?: boolean } = {}): FakeRunner {
+  const calls: { id: string; code: string }[] = []
+  let finishBoot = () => {}
+  const ready = opts.booted === false ? new Promise<void>((resolve) => (finishBoot = resolve)) : Promise.resolve()
+  const runner: PythonRunner = {
+    ready,
+    // Records the call and answers with the next result once booted.
+    run: async (id, code) => {
+      calls.push({ id, code })
+      await ready
+      const next = results.shift()
+      if (next === undefined || next instanceof Error) throw next ?? new Error('no result')
+      return next
+    },
+    dispose: () => undefined,
+  }
+  return { runner, calls, finishBoot: () => finishBoot() }
+}
+
+// Builds a game standing in a typed room: the tutorial's first note, or a shuffled run's elite or boss.
+function typedRoom(where: 'tut-t1' | 'boss' | 'elite', opts: { difficulty?: 'beginner' | 'student'; bounty?: number; hp?: number } = {}): GameState {
+  let state = initialGame(structuredClone(DEFAULT_SAVE), false)
+  state =
+    where === 'tut-t1'
+      ? gameReducer(state, { type: 'startTutorial' })
+      : gameReducer(state, { type: 'startRun', seed: 'typed-ui', difficulty: opts.difficulty ?? 'student' })
+  const room = where === 'tut-t1' ? state.floor!.rooms.find((r) => r.id === 'tut-t1')! : state.floor!.rooms.find((r) => r.kind === where)!
+  const run = { ...state.run!, bounty: opts.bounty ?? state.run!.bounty, hp: opts.hp ?? state.run!.hp }
+  if (opts.difficulty !== undefined) run.difficulty = opts.difficulty
+  const typed = startTypedFight(room, { hp: run.hp, maxHp: run.maxHp }, 0)
+  return { ...state, run, screen: 'typed', roomId: room.id, visited: [...state.visited, room.id], typed }
+}
+
+// Renders the app on a typed room with the plain editor, the fake runner and a fake arena.
+function renderTyped(state: GameState, fake: FakeRunner): void {
+  // Stands in for the Phaser arena, which a typed round never mounts.
+  const arena = async (): Promise<ArenaHandle> => ({ send: () => undefined, destroy: () => undefined })
+  render(<App storage={memoryStorage()} initial={state} arena={arena} runner={() => fake.runner} editor="plain" />)
+}
+
+// Returns the code box.
+function editor(): HTMLTextAreaElement {
+  return screen.getByRole('textbox', { name: 'Your Python' }) as HTMLTextAreaElement
+}
+
+// Makes a result for tutorial-t1 where the given tests pass.
+function t1Result(passed: [boolean, boolean, boolean], status: RoundResult['status'] = passed.every(Boolean) ? 'passed' : 'failed'): RoundResult {
+  const rows: [string, string][] = [
+    ["add_bonus('5')", '8'],
+    ["add_bonus('0')", '3'],
+    ["add_bonus('12')", '15'],
+  ]
+  return {
+    status,
+    tests: rows.map(([label, expected], i) => ({ label, passed: passed[i], expected, got: passed[i] ? expected : `'${label.slice(11, -2)}3'` })),
+    behavior: [],
+    stdout: '',
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+// Checks the first tutorial note opens with its def line ready in the editor.
+test('tutorial-t1 opens with def add_bonus(text): in the editor', () => {
+  renderTyped(typedRoom('tut-t1'), fakeRunner([]))
+  expect(screen.getByRole('heading', { level: 1, name: 'Note from the senior dev' })).toBeInTheDocument()
+  expect(screen.getByText("The senior dev's note says bonus points arrive as text. Return the number plus 3.")).toBeInTheDocument()
+  expect(editor().value).toBe('def add_bonus(text):\n    ')
+  expect(screen.getByRole('button', { name: 'Run code' })).toHaveAttribute('data-variant', 'accent')
+})
+
+// Checks Run code sends the editor's code and locks the editor until the answer comes back.
+test('Run code sends the code to the runner and locks the editor until the result', async () => {
+  const user = userEvent.setup()
+  const fake = fakeRunner([t1Result([false, false, false])], { booted: false })
+  renderTyped(typedRoom('tut-t1'), fake)
+  await user.type(editor(), 'return text + 3')
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  expect(fake.calls).toEqual([{ id: 'tutorial-t1', code: 'def add_bonus(text):\n    return text + 3' }])
+  expect(editor()).toHaveAttribute('readonly')
+  await act(async () => fake.finishBoot())
+  await waitFor(() => expect(editor()).not.toHaveAttribute('readonly'), RUN_WAIT)
+})
+
+// Checks a failed round lists every test with what went in, what was expected and what came out.
+test('a failed result lists each test with input, expected and got', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('tut-t1'), fakeRunner([t1Result([true, false, false])]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  const list = await screen.findByRole('list', { name: 'Tests' })
+  await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3), RUN_WAIT)
+  const rows = within(list).getAllByRole('listitem')
+  expect(rows[0]).toHaveTextContent("Passed add_bonus('5') Expected 8 Got 8")
+  expect(rows[1]).toHaveTextContent("Didn't pass add_bonus('0') Expected 3 Got '03'")
+  await waitFor(() => expect(screen.getByText('HP 37 of 40')).toBeInTheDocument(), RUN_WAIT)
+})
+
+// Checks passing the tutorial note's only challenge, then Continue, leaves the round.
+test('a passed result shows the next screen after the last challenge', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('tut-t1'), fakeRunner([t1Result([true, true, true])]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  const next = await screen.findByRole('button', { name: 'Continue' }, RUN_WAIT)
+  expect(within(screen.getByRole('list', { name: 'Tests' })).getAllByText('Passed')).toHaveLength(3)
+  await user.click(next)
+  expect(screen.getByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+})
+
+// Checks a bug room's win goes to the bug report.
+test('a passed elite round shows the bug report after Continue', async () => {
+  const user = userEvent.setup()
+  const passed: RoundResult = { status: 'passed', tests: [{ label: 'output', passed: true, expected: "'1\\n2'", got: "'1\\n2'" }], behavior: [], stdout: '1\n2\n' }
+  renderTyped(typedRoom('elite'), fakeRunner([passed]))
+  expect(screen.getByRole('heading', { level: 1, name: 'Off-by-One Spider' })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await user.click(await screen.findByRole('button', { name: 'Continue' }, RUN_WAIT))
+  expect(screen.getByRole('heading', { level: 2, name: 'What it did' })).toBeInTheDocument()
+})
+
+// Checks the boss poses its three challenges one after another.
+test('the boss shows 3 challenges in order', async () => {
+  const user = userEvent.setup()
+  const pass: RoundResult = { status: 'passed', tests: [], behavior: [], stdout: '' }
+  renderTyped(typedRoom('boss'), fakeRunner([{ ...pass }, { ...pass }]))
+  expect(screen.getByRole('heading', { level: 1, name: 'Logic Bomb' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: 'Challenge 1 of 3' })).toBeInTheDocument()
+  expect(editor().value).toBe('def wire_color(n):\n    ')
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await user.click(await screen.findByRole('button', { name: 'Next challenge' }, RUN_WAIT))
+  expect(screen.getByRole('heading', { level: 2, name: 'Challenge 2 of 3' })).toHaveFocus()
+  expect(editor().value).toMatch(/^def count_live\(/)
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await user.click(await screen.findByRole('button', { name: 'Next challenge' }, RUN_WAIT))
+  expect(screen.getByRole('heading', { level: 2, name: 'Challenge 3 of 3' })).toBeInTheDocument()
+  expect(editor().value).toMatch(/^def cut_until_red\(/)
+})
+
+// Checks the count reaches 0 as soon as the only challenge passes, before Continue is pressed.
+test('Checks left is 0 once the last challenge has passed', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('tut-t1'), fakeRunner([t1Result([true, true, true])]))
+  expect(screen.getByText('Checks left: 3')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await screen.findByRole('button', { name: 'Continue' }, RUN_WAIT)
+  expect(screen.getByText('Checks left: 0')).toBeInTheDocument()
+})
+
+// Checks a passed boss challenge leaves only the later challenges' checks, before Next challenge is pressed.
+test('Checks left drops to the later challenges once the first wire has passed', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('boss'), fakeRunner([{ status: 'passed', tests: [], behavior: [], stdout: '' }]))
+  expect(screen.getByText('Checks left: 15')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await screen.findByRole('button', { name: 'Next challenge' }, RUN_WAIT)
+  expect(screen.getByText('Checks left: 11')).toBeInTheDocument()
+})
+
+// Checks the cost of a miss sits by Run code, matches the challenge, and goes once there is nothing left to run.
+test('the screen says what a miss costs before the code runs', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('tut-t1'), fakeRunner([t1Result([true, true, true])]))
+  expect(screen.getByText('A miss costs 3 HP.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Run code' })).toHaveAccessibleDescription('A miss costs 3 HP.')
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await screen.findByRole('button', { name: 'Continue' }, RUN_WAIT)
+  expect(screen.queryByText('A miss costs 3 HP.')).toBeNull()
+})
+
+// Checks the boss names its own, higher cost.
+test('the boss says a miss costs 6 HP', () => {
+  renderTyped(typedRoom('boss'), fakeRunner([]))
+  expect(screen.getByText('A miss costs 6 HP.')).toBeInTheDocument()
+})
+
+// Checks a loop that never ended shows the friendly note and costs one hit.
+test('a timeout shows the loop message and costs one hit', async () => {
+  const user = userEvent.setup()
+  const timeout: RoundResult = { status: 'timeout', tests: [], behavior: [], stdout: '', error: { name: 'Timeout', line: null, message: TIMEOUT_MESSAGE, plain: TIMEOUT_MESSAGE } }
+  renderTyped(typedRoom('tut-t1'), fakeRunner([timeout]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  expect(await screen.findByText(TIMEOUT_MESSAGE, { ignore: NOT_SHOWN }, RUN_WAIT)).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByText('HP 37 of 40')).toBeInTheDocument(), RUN_WAIT)
+})
+
+// Checks a Python error shows its real name and line, with the plain-words line under it.
+test('a SyntaxError shows the name, the line and the plain line', async () => {
+  const user = userEvent.setup()
+  const error: RoundResult = {
+    status: 'error',
+    tests: [],
+    behavior: [],
+    stdout: '',
+    error: { name: 'SyntaxError', line: 2, message: 'invalid syntax', plain: 'Python could not read line 2. Check for a missing colon or bracket.' },
+  }
+  renderTyped(typedRoom('tut-t1'), fakeRunner([error]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  expect(await screen.findByText('SyntaxError on line 2', { ignore: NOT_SHOWN }, RUN_WAIT)).toBeInTheDocument()
+  expect(screen.getByText('Python could not read line 2. Check for a missing colon or bracket.', { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Checks a run that never answers shows the failed-to-load note, Try again restarts the runner, and no HP is lost.
+test('a rejected run shows the failed-to-load note, Try again calls retry, and HP is unchanged', async () => {
+  const user = userEvent.setup()
+  const made: FakeRunner[] = []
+  const state = typedRoom('tut-t1')
+  // Makes a runner whose run rejects, and counts how many were made.
+  const create = () => {
+    const fake = fakeRunner([new Error('worker crashed')])
+    made.push(fake)
+    return fake.runner
+  }
+  const arena = async (): Promise<ArenaHandle> => ({ send: () => undefined, destroy: () => undefined })
+  render(<App storage={memoryStorage()} initial={state} arena={arena} runner={create} editor="plain" />)
+  const before = made.length
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  expect(await screen.findByText(/The Python interpreter didn't load/, { ignore: NOT_SHOWN }, RUN_WAIT)).toBeInTheDocument()
+  expect(screen.getByText('HP 40 of 40')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Try again' }))
+  await waitFor(() => expect(made.length).toBe(before + 1))
+  expect(screen.queryByText(/The Python interpreter didn't load/, { ignore: NOT_SHOWN })).toBeNull()
+})
+
+// Checks the booting note shows while the runner loads, and goes once it is ready.
+test('runner still loading shows Booting up the interpreter...', async () => {
+  const fake = fakeRunner([], { booted: false })
+  renderTyped(typedRoom('tut-t1'), fake)
+  expect(screen.getByText('Booting up the interpreter...')).toBeInTheDocument()
+  await act(async () => fake.finishBoot())
+  await waitFor(() => expect(screen.queryByText('Booting up the interpreter...')).toBeNull())
+})
+
+// Checks a double press of Run code sends one run.
+test('pressing Run code twice runs once', async () => {
+  const user = userEvent.setup()
+  const fake = fakeRunner([t1Result([false, false, false])], { booted: false })
+  renderTyped(typedRoom('tut-t1'), fake)
+  const run = screen.getByRole('button', { name: 'Run code' })
+  await user.click(run)
+  await user.click(run)
+  expect(fake.calls).toHaveLength(1)
+})
+
+// Checks the full hint says why it cannot be opened with 9 Bug Bounty.
+test('Full hint with 9 Bug Bounty is disabled and says Needs 10 Bug Bounty', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('elite', { bounty: 9 }), fakeRunner([]))
+  const full = screen.getByRole('button', { name: /^Full hint/ })
+  expect(full).toHaveAttribute('aria-disabled', 'true')
+  expect(full).toHaveTextContent('Needs 10 Bug Bounty')
+  await user.click(full)
+  expect(screen.getByText('Bug Bounty 9')).toBeInTheDocument()
+})
+
+// Checks the full hint opens and costs 10 Bug Bounty when there is enough.
+test('Full hint with 25 Bug Bounty opens the hint and leaves 15', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('elite', { bounty: 25 }), fakeRunner([]))
+  await user.click(screen.getByRole('button', { name: /^Full hint/ }))
+  expect(screen.getByText('Bug Bounty 15')).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Full hint' })).toBeInTheDocument()
+})
+
+// Checks Beginner shows the syntax hint with no click, and Student shows a button for it.
+test('Beginner shows the syntax hint without a click', () => {
+  renderTyped(typedRoom('tut-t1', { difficulty: 'beginner' }), fakeRunner([]))
+  expect(screen.getByText('int() turns text like "7" into the number 7, so you can do math with it.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Syntax hint' })).toBeNull()
+})
+
+// Checks Student opens the syntax hint on a press.
+test('Student shows a Syntax hint button that opens the hint', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('elite', { difficulty: 'student' }), fakeRunner([]))
+  await user.click(screen.getByRole('button', { name: 'Syntax hint' }))
+  expect(screen.getByRole('region', { name: 'Syntax hint' })).toBeInTheDocument()
+})
+
+// Checks printed output longer than 20 lines shows the first 20 and says so.
+test('21 lines of output show 20 and the note', async () => {
+  const user = userEvent.setup()
+  const lines = Array.from({ length: 21 }, (_, i) => `line ${i + 1}`)
+  const result: RoundResult = { ...t1Result([false, false, false]), stdout: `${lines.join('\n')}\n` }
+  renderTyped(typedRoom('tut-t1'), fakeRunner([result]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  const output = await screen.findByRole('region', { name: 'What your code printed' }, RUN_WAIT)
+  expect(output).toHaveTextContent('line 20')
+  expect(output).not.toHaveTextContent('line 21')
+  expect(output).toHaveTextContent('Showing the first 20 lines')
+})
+
+// Checks the code keys show on a touch screen, a colon lands at the cursor and Tab adds four spaces.
+test('code keys insert a colon at the cursor and Tab inserts four spaces', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener: () => {}, removeEventListener: () => {} }))
+  const user = userEvent.setup()
+  renderTyped(typedRoom('tut-t1'), fakeRunner([]))
+  const box = editor()
+  box.setSelectionRange(3, 3)
+  const keys = screen.getByRole('group', { name: 'Code keys' })
+  await user.click(within(keys).getByRole('button', { name: 'Colon' }))
+  expect(box.value).toBe('def: add_bonus(text):\n    ')
+  box.setSelectionRange(box.value.length, box.value.length)
+  await user.click(within(keys).getByRole('button', { name: 'Tab' }))
+  expect(box.value).toBe('def: add_bonus(text):\n        ')
+})
+
+// Checks Tab in the plain editor indents, and Escape then Tab moves on to the next control.
+test('Tab indents in the editor, and Escape then Tab leaves it', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('tut-t1'), fakeRunner([]))
+  const box = editor()
+  box.focus()
+  box.setSelectionRange(box.value.length, box.value.length)
+  await user.keyboard('{Tab}')
+  expect(box.value).toBe('def add_bonus(text):\n        ')
+  expect(box).toHaveFocus()
+  await user.keyboard('{Escape}{Tab}')
+  expect(box).not.toHaveFocus()
+  expect(screen.getByText('In the editor, Tab indents. Press Escape, then Tab, to move on.')).toBeInTheDocument()
+})

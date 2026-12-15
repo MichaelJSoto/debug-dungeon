@@ -1,0 +1,61 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: The bug report card after a won fight: what the bug did, the one-line fix in real Python, the concept, the Bug Bounty earned with any bonuses, and the concepts proved.
+ * Decision: The design doc calls this "where the learning sticks", so the fix is a real code block the player can read and copy, not game words, and the card looks like a bug report pinned to a sticky note. Bonuses are listed in words, never only as a bigger number. Continue is the one accent.
+ */
+import { useGame } from '../app/GameProvider.tsx'
+import { BUG_REPORTS } from '../content/bugReports.ts'
+import { Button } from '../ui/Button.tsx'
+import { BONUS_WORDS, bugName, tiersInWords } from './between/words.ts'
+
+// Renders the bug report for the room just won.
+export function ReportScreen() {
+  const { state, dispatch } = useGame()
+  const report = state.report!
+  const content = BUG_REPORTS[report.bugId]
+  const proved = report.provedTiers
+  return (
+    <article className="between bug-report" aria-labelledby="screen-heading">
+      <p className="kicker">Bug report</p>
+      <h1 id="screen-heading" tabIndex={-1}>
+        {bugName(report.bugId)}
+      </h1>
+      <section className="report-part">
+        <h2>What it did</h2>
+        <p>{content.whatItDid}</p>
+      </section>
+      <section className="report-part">
+        <h2>The fix</h2>
+        <pre className="report-fix">
+          <code>{content.fix}</code>
+        </pre>
+      </section>
+      <section className="report-part">
+        <h2>Concept</h2>
+        <p>{content.concept}</p>
+      </section>
+      <section className="report-part report-pay">
+        <p className="report-bounty">Bug Bounty earned: {report.bounty}</p>
+        {report.bonuses.length > 0 && (
+          <ul className="report-bonuses" aria-label="Bonuses">
+            {report.bonuses.map((b) => (
+              <li key={b}>{BONUS_WORDS[b]}</li>
+            ))}
+          </ul>
+        )}
+        {proved.length > 0 && (
+          <p className="report-proved">
+            {proved.length === 1 ? 'Concept proved' : 'Concepts proved'}: {tiersInWords(proved)}
+          </p>
+        )}
+      </section>
+      <div className="actions">
+        <Button variant="accent" onClick={() => dispatch({ type: 'continue' })}>
+          Continue
+        </Button>
+      </div>
+    </article>
+  )
+}

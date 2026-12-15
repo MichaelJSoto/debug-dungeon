@@ -1,0 +1,59 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.1
+ * Intent: Checks the senior dev's tutorial notes: every tutorial room has one, each is short, and none uses words that blame the player.
+ * Decision: The room list comes from the real tutorial floor, so a room added later without a note fails here instead of showing an empty screen.
+ */
+import { describe, expect, test } from 'vitest'
+import { SENIOR_DEV_NOTES, mothNoteKey } from '../../src/content/seniorDevNotes.ts'
+import { TYPED_BUGS } from '../../src/core/bugs.ts'
+import { tutorialFloor } from '../../src/core/floor.ts'
+
+describe('senior dev notes', () => {
+  // Checks each tutorial room, the moth's second note, the first map and the tutorial's end each have 1 to 3 lines.
+  test('every tutorial room has a note with 1 to 3 lines', () => {
+    const keys = [...tutorialFloor().rooms.map((r) => r.id), 'tut-moth-intent', 'map-first', 'run-end-first']
+    for (const key of keys) {
+      const note = SENIOR_DEV_NOTES[key]
+      expect(note, key).toBeDefined()
+      expect(note.lesson.length, key).toBeGreaterThan(0)
+      expect(note.lines.length, key).toBeGreaterThanOrEqual(1)
+      expect(note.lines.length, key).toBeLessThanOrEqual(3)
+    }
+  })
+
+  // Checks no note has a long dash or the words Wrong or Invalid, so the voice stays on the player's side.
+  test('no note has an em dash or the words Wrong or Invalid', () => {
+    for (const [key, note] of Object.entries(SENIOR_DEV_NOTES)) {
+      const text = [note.lesson, ...note.lines].join(' ')
+      expect(text, key).not.toMatch(/[\u2013\u2014]/)
+      expect(text, key).not.toMatch(/\b(wrong|invalid)\b/i)
+    }
+  })
+
+  // Checks each lesson from the plan is taught in its own room.
+  test('each room teaches its lesson', () => {
+    const text = (key: string) => SENIOR_DEV_NOTES[key].lines.join(' ')
+    expect(text('tut-moth-intent')).toMatch(/break/)
+    expect(text('tut-t1')).toMatch(/int\(\)/)
+    expect(text('tut-beetle')).toMatch(/if x is not None/)
+    expect(text('tut-t2')).toMatch(/elif/)
+    expect(text('tut-t3')).toMatch(/range/)
+    expect(text('tut-rest')).toMatch(/30%/)
+    expect(text('boss')).toMatch(/three wires/)
+  })
+
+  // Checks the boss's words are honest about retries: each miss costs HP, so they do run out.
+  test('the boss note says a miss costs HP and nothing promises endless retries', () => {
+    const note = SENIOR_DEV_NOTES.boss.lines.join(' ')
+    expect(note).toMatch(/miss costs HP/)
+    expect(`${note} ${TYPED_BUGS.logicBomb.intro}`).not.toMatch(/never run out|as often as you like/)
+  })
+
+  // Checks the moth shows the play-a-card note first and the intent note once a card is played.
+  test('the moth note changes once a card is played', () => {
+    expect(mothNoteKey(false)).toBe('tut-moth')
+    expect(mothNoteKey(true)).toBe('tut-moth-intent')
+  })
+})

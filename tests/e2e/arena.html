@@ -1,0 +1,23 @@
+<!doctype html>
+<!--
+  Programmer: Michael Soto
+  Date: 2026-12-15
+  Version: 1.0
+  Intent: Bare test page that mounts the fight arena so Playwright can draw every bug and play turn steps on it.
+  Decision: Only built in test mode, so it never ships; the stage is the same 16 by 9 box the fight screen will use, on the paper background.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="data:," />
+    <title>Arena test page</title>
+    <style>
+      body { margin: 0; background: #f6f1e7; }
+      #stage { width: 640px; height: 360px; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <script type="module" src="./arena-entry.ts"></script>
+  </body>
+</html>
