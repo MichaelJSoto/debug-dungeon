@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The card fight rules: start a fight, play and take back cards, and end a turn by running the program and then the bug's intent and its effects.
- * Decision: Every function clones its input state and returns the copy, so the screens can keep old states for undo and replays, and all randomness comes from the passed-in seeded Rng. The log also marks each card as it starts to run (ran) and the start of the bug's turn (bugTurn), so the fight screen can replay a turn step by step and light up the line that is running; these are new event kinds, so nothing that reads the older events changes.
+ * Decision: Every function clones its input state and returns the copy, so the screens can keep old states for undo and replays, and all randomness comes from the passed-in seeded Rng. The log also marks each card as it starts to run (ran) and the start of the bug's turn (bugTurn), so the fight screen can replay a turn step by step and light up the line that is running; these are new event kinds, so nothing that reads the older events changes. Compute per turn is exported so the fight screen can show "Compute 2 of 3" from the same number.
  */
 import { currentIntent } from './bugs.ts'
 import type { BugDef, Intent } from './bugs.ts'
@@ -14,7 +14,7 @@ import type { Rng } from './rng.ts'
 /** Cards drawn at the start of every turn. */
 const HAND_SIZE = 5
 /** Compute the player gets back at the start of every turn. */
-const COMPUTE_PER_TURN = 3
+export const COMPUTE_PER_TURN = 3
 /** Why a header that ends the program does nothing. */
 const FIZZLE_REASON = 'Nothing came after this card, so it had nothing to run.'
 /** Why the first card fizzles after the Null Pointer Beetle's nullPoint. */

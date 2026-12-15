@@ -1,0 +1,236 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule.
+ * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules.
+ */
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { expect, test } from 'vitest'
+import App from '../../src/App.tsx'
+import type { ArenaCommand, ArenaHandle } from '../../src/arena/types.ts'
+import { BUGS } from '../../src/core/bugs.ts'
+import type { BugId } from '../../src/core/bugs.ts'
+import { makeCard } from '../../src/core/cards.ts'
+import type { CardId } from '../../src/core/cards.ts'
+import { cardFace } from '../../src/core/cardText.ts'
+import { startFight } from '../../src/core/fight.ts'
+import { createRng } from '../../src/core/rng.ts'
+import { DEFAULT_SAVE } from '../../src/core/save.ts'
+import { gameReducer, initialGame } from '../../src/game/flow.ts'
+import type { GameState } from '../../src/game/flow.ts'
+import { memoryStorage } from './support/memoryStorage.ts'
+
+/** How long a whole turn's playback may take in these tests. */
+const PLAYBACK_WAIT = { timeout: 4000 }
+
+// Builds a game on the tutorial's moth room, with a fight whose deck is exactly these cards (uids c0, c1, ...).
+function fightWith(ids: CardId[], opts: { bug?: BugId; bugHp?: number } = {}): GameState {
+  let state = initialGame(structuredClone(DEFAULT_SAVE), false)
+  state = gameReducer(state, { type: 'startTutorial' })
+  state = gameReducer(state, { type: 'enterRoom', roomId: 'tut-moth' })
+  const deck = ids.map((id, i) => makeCard(id, `c${i}`))
+  const fight = startFight(BUGS[opts.bug ?? 'infiniteLoopMoth'], deck, { hp: state.run!.hp, maxHp: state.run!.maxHp }, createRng('ui'))
+  if (opts.bugHp !== undefined) fight.bug.hp = opts.bugHp
+  return { ...state, fight }
+}
+
+// Renders the app on the given fight with a fake arena that records every command.
+function renderFight(state: GameState): { sent: ArenaCommand[] } {
+  const sent: ArenaCommand[] = []
+  // Stands in for the Phaser arena and keeps what the screen sends it.
+  const arena = async (): Promise<ArenaHandle> => ({ send: (cmd) => sent.push(cmd), destroy: () => undefined })
+  render(<App storage={memoryStorage()} initial={state} arena={arena} />)
+  return { sent }
+}
+
+// Finds a hand card's button by its card id, using the card's own label.
+function handCard(id: CardId, extra = {}): HTMLElement {
+  const label = cardFace(makeCard(id, 'x', extra)).label
+  return within(screen.getByRole('group', { name: 'Your hand' })).getByRole('button', { name: label })
+}
+
+// Returns the program panel.
+function programPanel(): HTMLElement {
+  return screen.getByRole('region', { name: "This turn's program" })
+}
+
+// Checks the bug's next move is written out in full beside an icon.
+test("the moth's intent text shows in words next to an icon", () => {
+  renderFight(fightWith(['print', 'print', 'print', 'print', 'print']))
+  expect(screen.getByRole('heading', { level: 1, name: 'Infinite Loop Moth' })).toBeInTheDocument()
+  const intent = screen.getByText(BUGS.infiniteLoopMoth.intentText.loopHeal!)
+  expect(intent.closest('.intent')!.querySelector('svg[data-icon="loopHeal"]')).not.toBeNull()
+  expect(screen.getByText('HP 24 of 24')).toBeInTheDocument()
+  expect(screen.getByText('HP 40 of 40')).toBeInTheDocument()
+})
+
+// Checks playing print moves it into the program and spends 1 Compute.
+test('playing print moves it to the program panel and Compute drops to 2', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['print', 'assign', 'break', 'tryExcept', 'squash']))
+  expect(screen.getByText('Compute 3 of 3')).toBeInTheDocument()
+  await user.click(handCard('print'))
+  expect(within(programPanel()).getByText('print("hit")')).toBeInTheDocument()
+  expect(screen.getByText('Compute 2 of 3')).toBeInTheDocument()
+  expect(within(screen.getByRole('group', { name: 'Your hand' })).queryByRole('button', { name: cardFace(makeCard('print', 'x')).label })).toBeNull()
+})
+
+// Checks a for loop with a print shows as real, indented Python.
+test('the program panel shows for i in range(3): then an indented print("hit")', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['for', 'print', 'assign', 'break', 'tryExcept']))
+  await user.click(handCard('for'))
+  await user.click(handCard('print'))
+  const lines = within(programPanel()).getAllByRole('listitem').map((li) => li.querySelector('code')!.textContent)
+  expect(lines).toEqual(['for i in range(3):', '    print("hit")'])
+})
+
+// Checks a card that costs more than the Compute left says why and leaves everything as it was.
+test('a 2 Compute card with 1 Compute left announces Needs 2 Compute and nothing changes', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['print', 'print', 'squash', 'break', 'assign']))
+  await user.click(within(screen.getByRole('group', { name: 'Your hand' })).getAllByRole('button', { name: cardFace(makeCard('print', 'x')).label })[0])
+  await user.click(within(screen.getByRole('group', { name: 'Your hand' })).getAllByRole('button', { name: cardFace(makeCard('print', 'x')).label })[0])
+  expect(screen.getByText('Compute 1 of 3')).toBeInTheDocument()
+  const squash = handCard('squash')
+  expect(squash).toHaveAttribute('aria-disabled', 'true')
+  expect(squash).toHaveAccessibleDescription('Needs 2 Compute')
+  await user.click(squash)
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent('Needs 2 Compute.'))
+  expect(screen.getByText('Compute 1 of 3')).toBeInTheDocument()
+  expect(handCard('squash')).toBeInTheDocument()
+})
+
+// Checks Take back puts the last card back in the hand and gives its Compute back.
+test('Take back returns the last card and refunds Compute', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['for', 'print', 'assign', 'break', 'tryExcept']))
+  await user.click(handCard('for'))
+  await user.click(handCard('print'))
+  expect(screen.getByText('Compute 0 of 3')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Take back for i in range(3):' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Take back print("hit")' }))
+  expect(screen.getByText('Compute 1 of 3')).toBeInTheDocument()
+  expect(handCard('print')).toBeInTheDocument()
+  await user.keyboard('{Backspace}')
+  expect(screen.getByText('Compute 3 of 3')).toBeInTheDocument()
+  expect(within(programPanel()).queryAllByRole('listitem')).toHaveLength(0)
+})
+
+// Checks number keys play hand cards and carry the shortcut for assistive tech.
+test('number keys play the hand card in that place', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['print', 'print', 'print', 'print', 'print']))
+  const cards = within(screen.getByRole('group', { name: 'Your hand' })).getAllByRole('button', { name: /Compute/ })
+  expect(cards.map((c) => c.getAttribute('aria-keyshortcuts'))).toEqual(['1', '2', '3', '4', '5'])
+  await user.keyboard('2')
+  expect(screen.getByText('Compute 2 of 3')).toBeInTheDocument()
+})
+
+// Checks End turn plays each step, sends it to the arena, reads it aloud, and lands on the next turn.
+test('End turn plays the steps in order and the live region reads each say line', async () => {
+  const user = userEvent.setup()
+  const { sent } = renderFight(fightWith(['print', 'assign', 'break', 'tryExcept', 'squash']))
+  const heard: string[] = []
+  const region = screen.getByTestId('live-region')
+  const watcher = new MutationObserver(() => {
+    if (region.textContent) heard.push(region.textContent)
+  })
+  watcher.observe(region, { childList: true, characterData: true, subtree: true })
+  await user.click(handCard('print'))
+  await user.click(screen.getByRole('button', { name: 'End turn' }))
+  await waitFor(() => expect(screen.getByText('Turn 2')).toBeInTheDocument(), PLAYBACK_WAIT)
+  watcher.disconnect()
+  const steps = sent.flatMap((c) => (c.kind === 'step' ? [c.step] : []))
+  expect(steps.map((s) => s.kind)).toEqual(['highlight', 'hitBug', 'bugTurn', 'healBug'])
+  expect(heard).toEqual(expect.arrayContaining(steps.map((s) => s.say)))
+  expect(heard.indexOf(steps[1].say)).toBeLessThan(heard.indexOf(steps[3].say))
+  expect(screen.getByText('HP 23 of 24')).toBeInTheDocument()
+})
+
+// Checks a second End turn press during playback does not end a second turn.
+test('pressing End turn twice during playback ends only one turn', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['print', 'assign', 'break', 'tryExcept', 'squash']))
+  await user.click(handCard('print'))
+  const endTurn = screen.getByRole('button', { name: 'End turn' })
+  await user.click(endTurn)
+  expect(endTurn).toHaveAttribute('aria-disabled', 'true')
+  await user.click(endTurn)
+  await waitFor(() => expect(screen.getByText('Turn 2')).toBeInTheDocument(), PLAYBACK_WAIT)
+  await act(() => new Promise((r) => setTimeout(r, 1000)))
+  expect(screen.getByText('Turn 2')).toBeInTheDocument()
+})
+
+// Checks any key during playback jumps straight to the end of the turn.
+test('a key press during playback skips to the end', async () => {
+  const user = userEvent.setup()
+  const { sent } = renderFight(fightWith(['for', 'print', 'assign', 'break', 'tryExcept']))
+  await user.click(handCard('for'))
+  await user.click(handCard('print'))
+  await user.click(screen.getByRole('button', { name: 'End turn' }))
+  await user.keyboard('x')
+  await waitFor(() => expect(screen.getByText('Turn 2')).toBeInTheDocument(), { timeout: 300 })
+  expect(sent.filter((c) => c.kind === 'step').length).toBeLessThan(9)
+  expect(screen.getByText('HP 17 of 24')).toBeInTheDocument()
+})
+
+// Checks focus lands on the first card that can be played once the turn has played out.
+test('after playback focus is on the first playable card', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['print', 'assign', 'break', 'tryExcept', 'squash']))
+  await user.click(handCard('print'))
+  await user.click(screen.getByRole('button', { name: 'End turn' }))
+  await waitFor(() => expect(screen.getByText('Turn 2')).toBeInTheDocument(), PLAYBACK_WAIT)
+  const first = within(screen.getByRole('group', { name: 'Your hand' })).getAllByRole('button', { name: /Compute/ })[0]
+  await waitFor(() => expect(first).toHaveFocus())
+})
+
+// Checks End turn only becomes the accent button once nothing in the hand can be played.
+test('End turn is the accent button only when no card is playable', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['squash', 'print', 'for', 'break', 'if']))
+  const endTurn = screen.getByRole('button', { name: 'End turn' })
+  expect(document.querySelectorAll('[data-variant="accent"]')).toHaveLength(0)
+  await user.click(handCard('squash'))
+  await user.click(handCard('print'))
+  expect(screen.getByText('Compute 0 of 3')).toBeInTheDocument()
+  expect(endTurn).toHaveAttribute('data-variant', 'accent')
+  expect(document.querySelectorAll('[data-variant="accent"]')).toHaveLength(1)
+})
+
+// Checks a winning turn plays out and then shows the bug report.
+test('winning shows the report screen', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['print', 'assign', 'break', 'tryExcept', 'squash'], { bugHp: 3 }))
+  await user.click(handCard('print'))
+  await user.click(screen.getByRole('button', { name: 'End turn' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Bug report' }, PLAYBACK_WAIT)).toBeInTheDocument()
+})
+
+// Checks every hand card is at least the 44 px touch target.
+test('hand cards are at least 44 px', () => {
+  renderFight(fightWith(['print', 'assign', 'break', 'tryExcept', 'squash']))
+  for (const card of within(screen.getByRole('group', { name: 'Your hand' })).getAllByRole('button', { name: /Compute/ })) {
+    expect(parseFloat(getComputedStyle(card).minWidth)).toBeGreaterThanOrEqual(44)
+    expect(parseFloat(getComputedStyle(card).minHeight)).toBeGreaterThanOrEqual(44)
+  }
+})
+
+// Checks a slimed card says so in its name.
+test('a jumbled card says it does nothing this turn', () => {
+  const state = fightWith(['print', 'assign', 'break', 'tryExcept', 'squash'], { bug: 'syntaxSlug' })
+  state.fight!.effects.jumbled = ['c0']
+  renderFight(state)
+  const card = within(screen.getByRole('group', { name: 'Your hand' })).getByRole('button', { name: /^Jumbled by slime: does nothing this turn\./ })
+  expect(card).toHaveAccessibleName(`Jumbled by slime: does nothing this turn. ${cardFace(makeCard('print', 'x')).label}`)
+})
+
+// Checks the reshuffle note shows after a turn that ran the draw pile out.
+test('a reshuffle shows the sticky note', () => {
+  const state = fightWith(['print', 'assign', 'break', 'tryExcept', 'squash'])
+  renderFight({ ...state, notes: ['reshuffled'] })
+  expect(screen.getByText('Your draw pile ran out, so your discards were shuffled back in.')).toBeInTheDocument()
+})

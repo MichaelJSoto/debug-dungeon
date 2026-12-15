@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Shows the screen the game flow is on, the save-failed note when the browser would not keep progress, and the live region; moves focus to each new screen's heading.
  * Decision: Moving focus to the heading on every screen change tells keyboard and screen reader users where they are, the way a page load would. Screens that later steps build show a plain placeholder until then, with a way back to the title.
  */
@@ -12,14 +12,15 @@ import { LiveRegion } from '../ui/LiveRegion.tsx'
 import { Sheet } from '../ui/Sheet.tsx'
 import { StickyNote } from '../ui/StickyNote.tsx'
 import { TitleScreen } from '../screens/TitleScreen.tsx'
+import { FightScreen } from '../screens/FightScreen.tsx'
+import type { ArenaHandle } from '../arena/types.ts'
 import { useGame } from './GameProvider.tsx'
 
 /** The fixed save-failed line from the design doc. */
 export const SAVE_FAILED_NOTE = 'Your progress may not be kept on this browser.'
 
-const PLACEHOLDER_TITLES: Record<Exclude<Screen, 'title'>, string> = {
+const PLACEHOLDER_TITLES: Record<Exclude<Screen, 'title' | 'fight'>, string> = {
   map: 'The floor map',
-  fight: 'Fight',
   typed: 'Typed round',
   report: 'Bug report',
   reward: 'Pick a card',
@@ -29,7 +30,7 @@ const PLACEHOLDER_TITLES: Record<Exclude<Screen, 'title'>, string> = {
 }
 
 // Shows a heading for a screen that is not built yet, with a way back to the title.
-function Placeholder({ screen }: { screen: Exclude<Screen, 'title'> }) {
+function Placeholder({ screen }: { screen: Exclude<Screen, 'title' | 'fight'> }) {
   const { dispatch } = useGame()
   return (
     <Sheet aria-labelledby="screen-heading">
@@ -46,8 +47,8 @@ function Placeholder({ screen }: { screen: Exclude<Screen, 'title'> }) {
   )
 }
 
-// Renders the current screen inside the page's main area.
-export function Screens() {
+// Renders the current screen inside the page's main area; the fight screen gets the arena to mount.
+export function Screens({ arena }: { arena: (el: HTMLElement) => Promise<ArenaHandle> }) {
   const { state } = useGame()
   const main = useRef<HTMLElement>(null)
   const shown = useRef<Screen>(state.screen)
@@ -62,7 +63,13 @@ export function Screens() {
     <>
       <main ref={main} className="app-main">
         {state.saveFailed && <StickyNote tone="warn">{SAVE_FAILED_NOTE}</StickyNote>}
-        {state.screen === 'title' ? <TitleScreen /> : <Placeholder screen={state.screen} />}
+        {state.screen === 'title' ? (
+          <TitleScreen />
+        ) : state.screen === 'fight' ? (
+          <FightScreen arena={arena} />
+        ) : (
+          <Placeholder screen={state.screen} />
+        )}
       </main>
       <LiveRegion />
     </>

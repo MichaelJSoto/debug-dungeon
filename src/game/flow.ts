@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The game flow: one reducer that takes the player from the title through a run's rooms, fights, typed rounds, reports, rewards, shop and rest to the end of the run, and keeps the save up to date.
- * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end.
+ * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes.
  */
 import { BUGS } from '../core/bugs.ts'
 import type { AnyBugId, BugId } from '../core/bugs.ts'
@@ -163,11 +163,17 @@ function winRoom(state: GameState, bonuses: FightBonuses): GameState {
   return { ...state, screen: 'report', run, report: { bugId: room.bugId, bounty, provedTiers } }
 }
 
+// Returns the fight as End turn would leave it, without changing the game; the fight screen plays this turn's log before it sends endTurn.
+export function fightAfterTurn(state: GameState): FightState | null {
+  if (state.screen !== 'fight' || state.fight?.status !== 'playing' || state.run === null) return null
+  return endTurn(state.fight, roomRng(state.run, `room:${state.roomId}:turn:${state.fight.turn}`))
+}
+
 // Runs End turn in a card fight, notes a reshuffle, keeps the run's HP in step, and moves on if the fight ended.
 function fightEndTurn(state: GameState): GameState {
   const before = state.fight!
   const run = state.run!
-  const fight = endTurn(before, roomRng(run, `room:${state.roomId}:turn:${before.turn}`))
+  const fight = fightAfterTurn(state)!
   const reshuffled = fight.status === 'playing' && before.draw.length < HAND_SIZE
   const next: GameState = { ...state, fight, run: { ...run, hp: fight.player.hp }, notes: reshuffled ? ['reshuffled'] : [] }
   if (fight.status === 'won') return winRoom(next, NO_BONUSES)

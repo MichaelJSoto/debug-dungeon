@@ -12,7 +12,7 @@ import type { Challenge } from '../../src/challenges/types.ts'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 import type { RoundResult } from '../../src/runner/types.ts'
 import { SHOP_PRICES } from '../../src/core/rewards.ts'
-import { TUTORIAL_SEED, gameReducer, initialGame, reachable } from '../../src/game/flow.ts'
+import { TUTORIAL_SEED, fightAfterTurn, gameReducer, initialGame, reachable } from '../../src/game/flow.ts'
 import type { GameState } from '../../src/game/flow.ts'
 import type { GameAction } from '../../src/game/actions.ts'
 import { greedyPlays } from '../support/greedyPlayer.ts'
@@ -334,4 +334,15 @@ test('gameReducer never mutates the state it is given', () => {
   const bossBefore = structuredClone(boss)
   send(boss, { type: 'useHint', kind: 'full' }, { type: 'typedResult', result: passFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1 })
   expect(boss).toEqual(bossBefore)
+})
+
+// Checks the End turn preview matches what the reducer then does, and changes nothing by itself.
+test('fightAfterTurn previews exactly the fight that endTurn makes', () => {
+  let state = send(initialGame(freshSave(), false), { type: 'startTutorial' }, { type: 'enterRoom', roomId: 'tut-moth' })
+  const before = state
+  const preview = fightAfterTurn(state)!
+  expect(state).toBe(before)
+  state = send(state, { type: 'endTurn' })
+  expect(state.fight).toEqual(preview)
+  expect(fightAfterTurn(initialGame(freshSave(), false))).toBeNull()
 })

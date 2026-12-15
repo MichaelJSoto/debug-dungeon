@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Holds the game for every screen: loads the save, runs the game flow, writes the save when it changes and puts the player's settings on the page.
- * Decision: The game flow stays pure, so everything that touches the browser lives here. The save is written only when the save object itself changes (a setting, or the end of a run), and the result goes back into the flow as saveResult, so a failed write shows its note and the run carries on.
+ * Decision: The game flow stays pure, so everything that touches the browser lives here. The save is written only when the save object itself changes (a setting, or the end of a run), and the result goes back into the flow as saveResult, so a failed write shows its note and the run carries on. Tests may hand in a starting state, so a screen can be tested from the middle of a run.
  */
 import { createContext, useContext, useEffect, useReducer, useRef } from 'react'
 import type { ReactNode } from 'react'
@@ -36,8 +36,8 @@ function loadGame(storage: Storage | null): GameState {
 }
 
 // Runs the game for its children and keeps the save and the page's look in step with it.
-export function GameProvider({ storage, children }: { storage: Storage | null; children: ReactNode }) {
-  const [state, dispatch] = useReducer(gameReducer, storage, loadGame)
+export function GameProvider({ storage, initial, children }: { storage: Storage | null; initial?: GameState; children: ReactNode }) {
+  const [state, dispatch] = useReducer(gameReducer, storage, (s) => initial ?? loadGame(s))
   const written = useRef(state.save)
 
   useEffect(() => {
