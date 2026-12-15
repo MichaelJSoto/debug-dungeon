@@ -1,0 +1,188 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Styles for the shared pieces every screen uses: the page frame, the paper sheet, buttons, sticky notes and form choices, plus the title screen.
+ * Decision: Every color is a palette variable, so themes and high contrast need nothing here. The hand-drawn edges come from uneven border radii, not images. Only the accent button is filled with the marker color; radios and checkboxes use ink, so the accent always means the one thing to press next. Motion is color only (no moves, nothing bounces).
+ */
+
+.app-main {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: clamp(1rem, 4vw, 3rem) clamp(0.75rem, 4vw, 3rem);
+}
+
+/* A sheet of sketchbook paper with a pencil edge and a faint second line, like a page traced twice. */
+.sheet {
+  width: min(100%, 34rem);
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px;
+  box-shadow: 4px 5px 0 -2px var(--line);
+}
+
+:root[data-contrast='high'] .sheet {
+  border-width: 3px;
+  box-shadow: none;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.title h1 {
+  font-size: 2.6rem;
+  margin-bottom: 0.25em;
+}
+
+.title h1:focus,
+.app-main h1:focus,
+.stack h2:focus {
+  outline: none;
+}
+
+.title h1:focus-visible,
+.app-main h1:focus-visible,
+.stack h2:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.lede {
+  margin: 0;
+  max-width: 34ch;
+}
+
+.meta {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+@media (min-width: 34rem) {
+  .actions {
+    align-items: flex-start;
+  }
+}
+
+/* Buttons: at least 44 by 44 px, hand-drawn corners, color-only feedback. */
+.btn {
+  min-height: var(--target);
+  min-width: var(--target);
+  padding: 0.45rem 1.2rem;
+  border: 2px solid var(--ink);
+  border-radius: 14px 4px 12px 5px / 5px 12px 4px 14px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+.btn-accent {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn-accent:hover {
+  box-shadow: inset 0 -4px 0 var(--ink);
+}
+
+.btn-plain:hover {
+  background: color-mix(in srgb, var(--ink) 8%, var(--paper));
+}
+
+.btn-quiet {
+  border-color: transparent;
+  padding-inline: 0.25rem;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 2px;
+}
+
+.btn-quiet:hover {
+  text-decoration-thickness: 3px;
+}
+
+@media (min-width: 34rem) {
+  .btn-quiet {
+    align-self: flex-start;
+  }
+}
+
+/* A sticky note: a tinted slip with a marker strip down its left edge. */
+.note {
+  width: min(100%, 34rem);
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background: color-mix(in srgb, var(--accent) 10%, var(--paper));
+  border-left: 0.4rem solid var(--accent);
+  border-radius: 3px 14px 4px 12px;
+}
+
+.note-warn {
+  background: color-mix(in srgb, var(--damage) 10%, var(--paper));
+  border-left-color: var(--damage);
+}
+
+.note-lead {
+  font-weight: 700;
+}
+
+/* Form choices: whole rows are the target, and the dot or box uses ink, never the accent. */
+.field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.field legend {
+  padding: 0;
+  margin-bottom: 0.35rem;
+  font-weight: 700;
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  min-height: var(--target);
+  padding: 0.35rem 0.25rem;
+  cursor: pointer;
+}
+
+.choice input {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
+.choice-hint {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
