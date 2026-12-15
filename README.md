@@ -10,7 +10,7 @@ This is Stage 2: the first playable. You can start a run, play the tutorial floo
 
 Stage 1 built the rules: the seeded random number generator, the card fight rules, run state and Bug Bounty, floor generation with the fixed tutorial floor, the typed challenges, the sandboxed Python runner and the browser save.
 
-Stage 2 adds every screen of the first playable: the title and settings, the floor map, card fights in a sketched arena, typed rounds with a code editor and test list, the bug report, rewards, the shop, rest, the end of a run and the tutorial notes. It has paper and after hours themes, a high contrast option, text sizes up to 1.5 times and reduced motion. Nothing in the game is timed.
+Stage 2 adds every screen of the first playable: the title and settings, the floor map, card fights in a sketched arena, typed rounds with a code editor and test list, the bug report, rewards, the shop, rest, the end of a run and the tutorial notes. It has paper and after hours themes, a high contrast option, text sizes up to 1.5 times and reduced motion. Nothing in the game has a countdown: solving typed challenges within a minute each earns a small speed bonus, and taking longer costs nothing.
 
 Next is Stage 3: The Repo, more floors, sound, deploying the site and a performance budget.
 
@@ -87,7 +87,7 @@ All randomness in the rules comes from a seeded RNG, and rule functions return n
 
 - **One flow.** `src/game/flow.ts` is a single pure reducer that takes the player from the title through every room to the end of a run. Screens send it a small set of actions with plain data. Anything random or timed, such as a seed, a time or a runner result, is chosen outside and passed in, so a whole run replays from its actions. An action that doesn't fit the current screen changes nothing, so a double tap is harmless. The save is written whenever the game changes.
 - **React owns every control and word.** Buttons, cards, the code editor, the test list and every line of text are React, so the keyboard, screen readers and text size all work the same on every screen. A live region reads out each step of a turn as it plays.
-- **Phaser only draws.** During a fight, Phaser draws the bug and the player in a hand-sketched style with Rough.js, inside a canvas that screen readers skip. The fight screen plays the turn's steps on its own clock and the arena follows, and any key or tap skips to the end.
+- **Phaser only draws.** During a fight, Phaser draws the bug in a hand-sketched style with Rough.js, along with the hits on both sides, inside a canvas that screen readers skip. The fight screen plays the turn's steps on its own clock and the arena follows, and any key or tap skips to the end.
 - **One palette.** `src/ui/tokens.ts` holds the colors, spacing, type and motion. The page reads them as CSS variables and the arena reads the same values, so the two always match in every theme and in high contrast.
 - **Light first screen.** Phaser and the CodeMirror editor load only when a fight or a typed round opens. A plain text box stands in until the editor arrives, and a failed load offers Try again at no cost to the player. `npm run check:entry` fails the build if either one slips into the first screen.
 
