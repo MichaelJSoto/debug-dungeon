@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: The typed round screen: the challenge in the speaker's voice, the Python editor, Run code, the test list with what went in, what was expected and what came out, hints, and every state the design asks for (booting, running, loop stopped, Python error, failed to load, long output).
  * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. The cost of a miss sits beside Run code, taken from the challenge itself, so the player knows it before pressing and the number can't drift from the rules. Checks left counts a pass as soon as it shows, even though the game flow only hears of it on Continue. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code.
  */
@@ -203,7 +203,7 @@ export function TypedScreen() {
           <p className="checks-left">
             Checks left: {left}
             <span className="check-marks" aria-hidden="true">
-              {Array.from({ length: Math.min(left, 12) }, (_, i) => (
+              {Array.from({ length: left }, (_, i) => (
                 <span key={i} className="check-mark" />
               ))}
             </span>

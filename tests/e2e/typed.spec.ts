@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks the typed round screen in a real browser: real Pyodide boots under the site's Content Security Policy, a wrong answer shows its error and costs HP, the right answer passes every test, and Continue leaves the room.
  * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types. Text checks match whole elements exactly, since the screen reader's live region repeats the same words inside a longer sentence.
  */
@@ -75,6 +75,43 @@ test('a wrong answer costs HP and the right answer passes every test', async ({ 
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByRole('heading', { name: 'The floor map' })).toBeVisible()
   expect(csp).toEqual([])
+})
+
+// Checks printed output is listed on real lines with Expected beside Got, on a laptop and a small phone.
+test('printed output shows on real lines, side by side', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.goto('/?tutorial&room=tut-t3')
+  await typeCode(page, 'for i in range(3):\n    print(i)')
+  await page.getByRole('button', { name: 'Run code' }).click()
+  const row = page.locator('.test-row[data-printed]')
+  await expect(row).toBeVisible(BOOT_WAIT)
+  for (const size of [{ width: 1280, height: 720 }, { width: 375, height: 635 }]) {
+    await page.setViewportSize(size)
+    expect(await row.locator('.test-want code').innerText()).toBe('1\n2\n3')
+    expect(await row.locator('.test-got code').innerText()).toBe('0\n1\n2')
+    const want = (await row.locator('.test-want').boundingBox())!
+    const got = (await row.locator('.test-got').boundingBox())!
+    expect(Math.abs(want.y - got.y)).toBeLessThanOrEqual(1)
+    expect(got.x).toBeGreaterThan(want.x + want.width)
+    const line = await row.locator('.test-want code').evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))
+    expect((await row.locator('.test-want code').boundingBox())!.height).toBeGreaterThanOrEqual(line * 2.9)
+  }
+  await saveShot(page, 'typed-printed-phone')
+})
+
+// Checks the boss's 15 dots all fit on a small phone beside an unbroken count, with no sideways scroll.
+test('every check dot fits on a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 635 })
+  await page.goto('/?tutorial&room=boss')
+  await expect(page.getByText('Checks left: 15')).toBeVisible()
+  const dots = page.locator('.check-mark')
+  await expect(dots).toHaveCount(15)
+  for (const dot of await dots.all()) {
+    const box = (await dot.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(375)
+    expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(0.5)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 })
 
 // Checks the after hours theme keeps the note screen free of axe problems, contrast included.

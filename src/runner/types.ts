@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.0
+ * Date: 2026-12-15
+ * Version: 1.1
  * Intent: The result shape of one typed round, shared by the Node tests, the Web Worker and the screens that show it.
- * Decision: expected and got are display strings (Python repr) made by the harness, so the screens never format Python values themselves.
+ * Decision: expected and got are display strings made by the harness (Python repr for a value, the lines themselves for printed text), so the screens never format Python values themselves.
  */
 
 /** What happened when the player's code ran against a challenge. */

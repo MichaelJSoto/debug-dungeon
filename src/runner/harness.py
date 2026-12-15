@@ -1,8 +1,8 @@
 # Programmer: Michael Soto
-# Date: 2026-12-14
-# Version: 1.0
+# Date: 2026-12-15
+# Version: 1.1
 # Intent: Runs a player's Python answer against one typed challenge and reports the tests, behavior checks, output and any error as JSON.
-# Decision: Everything crosses the JS boundary as JSON text, and the player's code is compiled as "<your code>" so error lines come only from the player's own frames (or the def line when calling the entry fails), never from this file.
+# Decision: Everything crosses the JS boundary as JSON text, and the player's code is compiled as "<your code>" so error lines come only from the player's own frames (or the def line when calling the entry fails), never from this file. Values are shown with repr, but printed text is shown as the lines the player would see, unless it holds something the eye would miss.
 
 import ast
 import json
@@ -12,6 +12,7 @@ from contextlib import redirect_stdout
 PLAYER_FILE = "<your code>"
 OUTPUT_CAP = 10_000
 REPR_CAP = 300
+PRINTED_LINE_CAP = 10
 
 
 class TooMuchOutput(BaseException):
@@ -56,6 +57,20 @@ def show(value):
     except Exception:
         return "<a value that can't be shown>"
     return text if len(text) <= REPR_CAP else text[: REPR_CAP - 3] + "..."
+
+
+# Says whether printed text has nothing the eye would miss, such as a space at the end of a line or a tab.
+def easy_to_see(text):
+    return all(line.isprintable() and line == line.rstrip() for line in text.split("\n"))
+
+
+# Returns printed text on its own lines, cut to PRINTED_LINE_CAP lines and REPR_CAP characters.
+def show_printed(text):
+    lines = text.split("\n")
+    kept = "\n".join(lines[:PRINTED_LINE_CAP])
+    if len(kept) > REPR_CAP:
+        return kept[: REPR_CAP - 3] + "..."
+    return kept + "\n..." if len(lines) > PRINTED_LINE_CAP else kept
 
 
 # Says whether the parsed code passes one behavior check.
@@ -180,7 +195,8 @@ def run(payload_json):
         printed = out.text().strip()
         for vt in value_tests:
             want = vt["stdout"].strip()
-            tests.append({"label": "output", "passed": printed == want, "expected": show(want), "got": show(printed)})
+            write = show_printed if easy_to_see(want) and easy_to_see(printed) else show
+            tests.append({"label": "output", "passed": printed == want, "expected": write(want), "got": write(printed)})
 
     all_passed = all(t["passed"] for t in tests) and all(b["passed"] for b in result["behavior"])
     result["status"] = "passed" if tests and all_passed else "failed"
