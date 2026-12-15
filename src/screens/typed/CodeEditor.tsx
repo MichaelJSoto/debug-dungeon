@@ -1,11 +1,13 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The editor the typed screen shows: CodeMirror in the game, with the plain text box standing in while it loads.
- * Decision: CodeMirror is loaded with React.lazy so it never slows the first screen, and the plain box with the same label is the fallback, so a slow load never blocks typing. The editor that leaves writes down its focus and cursor, and the one that arrives takes them up, so typing carries on through the swap. The app can ask for the plain box outright (the screen tests do), through EditorKindContext.
+ * Decision: CodeMirror is loaded with React.lazy so it never slows the first screen, and the plain box with the same label is the fallback, so a slow load never blocks typing. The editor that leaves writes down its focus and cursor, and the one that arrives takes them up, so typing carries on through the swap. The app can ask for the plain box outright (the screen tests do), through EditorKindContext. If CodeMirror fails to load, the plain box stays for good and the app asks whether a newer version is online.
  */
 import { Suspense, createContext, lazy, useContext, useRef } from 'react'
+import { useUpdateCheck } from '../../app/useUpdateCheck.ts'
+import { LoadBoundary } from '../../ui/LoadBoundary.tsx'
 import { PlainEditor } from './PlainEditor.tsx'
 import type { CursorNote, EditorProps } from './editorTypes.ts'
 
@@ -17,15 +19,18 @@ export const EditorKindContext = createContext<EditorKind>('codemirror')
 
 const CodeMirrorEditor = lazy(() => import('./CodeMirrorEditor.tsx'))
 
-// Renders the chosen editor, with the plain box while CodeMirror loads.
+// Renders the chosen editor, with the plain box while CodeMirror loads and in its place if it fails.
 export function CodeEditor(props: EditorProps) {
   const kind = useContext(EditorKindContext)
   const cursorNote = useRef<CursorNote | null>(null)
+  const { check } = useUpdateCheck()
   const plain = <PlainEditor {...props} cursorNote={cursorNote} />
   if (kind === 'plain') return plain
   return (
-    <Suspense fallback={plain}>
-      <CodeMirrorEditor {...props} cursorNote={cursorNote} />
-    </Suspense>
+    <LoadBoundary fallback={plain} onError={check}>
+      <Suspense fallback={plain}>
+        <CodeMirrorEditor {...props} cursorNote={cursorNote} />
+      </Suspense>
+    </LoadBoundary>
   )
 }
