@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks the site loads on laptop, tablet and phone sizes, in each theme, and keeps a screenshot of each.
- * Decision: The first screen check every later step builds on: the page has its main heading, nothing scrolls sideways, no console error appears (a CSP block or a missing file would show up here), the fonts come from the site itself, and a saved theme and text size show on first paint. It also checks the files around the game (favicon, 404 page, no-JavaScript note, sharing tags) and makes the sharing card: the paper title screen at 1200 by 630, kept with the other screenshots.
+ * Decision: The first screen check every later step builds on: the page has its main heading, nothing scrolls sideways, no console error appears (a CSP block or a missing file would show up here), the fonts come from the site itself, and a saved theme and text size show on first paint. It also checks the files around the game (favicon, 404 page, no-JavaScript note, sharing tags) and the sharing card image.
  */
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -89,13 +89,10 @@ test('the 404 page renders with a link home', async ({ page }) => {
   expect(seen.errors).toEqual([])
 })
 
-// Checks the page says what it needs when JavaScript is off.
-test('with JavaScript off the page says it needs JavaScript', async ({ browser }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false })
-  const page = await context.newPage()
-  await page.goto('/')
-  await expect(page.getByText('Debug Dungeon needs JavaScript to run.')).toBeVisible()
-  await context.close()
+// Checks the served page carries the no-JavaScript note. Chromium's switch for turning scripts off doesn't change how the page is parsed, so the note is checked in the HTML the site sends.
+test('the served page has the no-JavaScript note', async ({ request }) => {
+  const html = await (await request.get('/')).text()
+  expect(html).toMatch(/<noscript>[\s\S]*Debug Dungeon needs JavaScript to run\.[\s\S]*<\/noscript>/)
 })
 
 // Checks the sharing tags reach the built page.
@@ -105,14 +102,9 @@ test('the built page carries the sharing tags', async ({ page }) => {
   await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image')
 })
 
-// Makes the sharing card: the paper title screen at 1200 by 630, saved with the other screenshots.
-test('sharing card', async ({ browser }, info) => {
-  test.skip(info.project.name !== 'desktop', 'The card is made once, at the desktop project')
-  const context = await browser.newContext({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1, colorScheme: 'light' })
-  const page = await context.newPage()
-  await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Debug Dungeon' })).toBeVisible()
-  await page.evaluate(() => document.fonts.ready)
-  await page.screenshot({ path: 'test-results/screens/social-card.png' })
-  await context.close()
+// Checks the built site serves the sharing card as a PNG.
+test('the sharing card is served as a PNG', async ({ request }) => {
+  const response = await request.get('/social.png')
+  expect(response.status()).toBe(200)
+  expect(response.headers()['content-type']).toContain('image/png')
 })

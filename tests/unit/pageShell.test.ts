@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: Checks the files a visitor or a link preview sees before the game runs: the page's sharing tags, theme colors and no-JavaScript note, the favicon, the 404 page and robots.txt.
+ * Version: 1.1
+ * Intent: Checks the files a visitor or a link preview sees before the game runs: the page's sharing tags, theme colors and no-JavaScript note, the favicon, the sharing card image, the 404 page and robots.txt.
  * Decision: These are plain files, so they are read straight from the repo; the browser test checks that the built site serves them with the right types.
  */
 import { readFileSync } from 'node:fs'
@@ -78,4 +78,20 @@ test('404.html is a plain page with a link home', () => {
 // Checks robots.txt lets every crawler in.
 test('robots.txt allows all', () => {
   expect(read('public/robots.txt')).toBe('User-agent: *\nAllow: /\n')
+})
+
+// Lists the chunk types in a PNG file, in order.
+function pngChunks(png: Buffer): string[] {
+  const types: string[] = []
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) types.push(png.toString('latin1', at + 4, at + 8))
+  return types
+}
+
+// Checks the sharing card is a 1200 by 630 PNG with no text or camera chunks that could name a tool.
+test('social.png is a clean 1200 by 630 PNG', () => {
+  const png = readFileSync(new URL('../../public/social.png', import.meta.url))
+  expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630])
+  expect(pngChunks(png).filter((type) => ['tEXt', 'iTXt', 'zTXt', 'eXIf', 'tIME'].includes(type))).toEqual([])
+  expect(png.length).toBeLessThan(300 * 1024)
 })
