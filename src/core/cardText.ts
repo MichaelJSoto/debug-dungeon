@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The words on a card: its line of Python, one short line on what it does, and the full label a screen reader reads.
- * Decision: Built from the card's own values, so an upgrade or a different if condition changes the text with no second table to keep in step. The code line is what the card writes when played on its own; print shows print("hit") even though after x = 5 it becomes print(x), and its effect line says so.
+ * Decision: Built from the card's own values, so an upgrade or a different if condition changes the text with no second table to keep in step. The code line is what the card writes when played on its own; print shows print("hit") even though after x = 5 it becomes print(x), and its effect line says so. The spoken part (upgrade and cost) is kept apart so a hand card can read it out between its code and effect, making the card's name the same as its label.
  */
 import { DEFAULT_CONDITION } from './cards.ts'
 import type { Card, Condition } from './cards.ts'
@@ -14,6 +14,8 @@ export interface CardFace {
   code: string
   /** One short sentence on what the card does. */
   effect: string
+  /** What only a screen reader hears between code and effect: the upgrade and the cost. */
+  spoken: string
   /** The whole card in words: code, upgrade, cost and effect. */
   label: string
 }
@@ -58,6 +60,6 @@ function codeAndEffect(card: Card): { code: string; effect: string } {
 /** The words for a card face and its screen reader label. */
 export function cardFace(card: Card): CardFace {
   const { code, effect } = codeAndEffect(card)
-  const upgraded = card.upgraded ? ', upgraded' : ''
-  return { code, effect, label: `${code}${upgraded}, costs ${card.cost} Compute. ${effect}` }
+  const spoken = `${card.upgraded ? ', upgraded' : ''}, costs ${card.cost} Compute.`
+  return { code, effect, spoken, label: `${code}${spoken} ${effect}` }
 }

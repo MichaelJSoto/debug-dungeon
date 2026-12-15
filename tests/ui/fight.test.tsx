@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule.
  * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules.
  */
@@ -45,10 +45,11 @@ function renderFight(state: GameState): { sent: ArenaCommand[] } {
   return { sent }
 }
 
-// Finds a hand card's button by its card id, using the card's own label.
+// Finds a hand card's button by its card id: its name starts with the card's own label.
 function handCard(id: CardId, extra = {}): HTMLElement {
   const label = cardFace(makeCard(id, 'x', extra)).label
-  return within(screen.getByRole('group', { name: 'Your hand' })).getByRole('button', { name: label })
+  const startsWith = (name: string) => name === label || name.startsWith(`${label} `)
+  return within(screen.getByRole('group', { name: 'Your hand' })).getByRole('button', { name: startsWith })
 }
 
 // Returns the program panel.
@@ -96,7 +97,7 @@ test('a 2 Compute card with 1 Compute left announces Needs 2 Compute and nothing
   expect(screen.getByText('Compute 1 of 3')).toBeInTheDocument()
   const squash = handCard('squash')
   expect(squash).toHaveAttribute('aria-disabled', 'true')
-  expect(squash).toHaveAccessibleDescription('Needs 2 Compute')
+  expect(squash).toHaveAccessibleName(`${cardFace(makeCard('squash', 'x')).label} Needs 2 Compute`)
   await user.click(squash)
   await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent('Needs 2 Compute.'))
   expect(screen.getByText('Compute 1 of 3')).toBeInTheDocument()
@@ -219,13 +220,14 @@ test('hand cards are at least 44 px', () => {
   }
 })
 
-// Checks a slimed card says so in its name.
+// Checks a slimed card says so on its face and in its name.
 test('a jumbled card says it does nothing this turn', () => {
   const state = fightWith(['print', 'assign', 'break', 'tryExcept', 'squash'], { bug: 'syntaxSlug' })
   state.fight!.effects.jumbled = ['c0']
   renderFight(state)
-  const card = within(screen.getByRole('group', { name: 'Your hand' })).getByRole('button', { name: /^Jumbled by slime: does nothing this turn\./ })
-  expect(card).toHaveAccessibleName(`Jumbled by slime: does nothing this turn. ${cardFace(makeCard('print', 'x')).label}`)
+  const card = within(screen.getByRole('group', { name: 'Your hand' })).getByRole('button', { name: /Jumbled by slime: does nothing this turn\.$/ })
+  const face = cardFace(makeCard('print', 'x'))
+  expect(card).toHaveAccessibleName(`${face.code}${face.spoken} Jumbled by slime: does nothing this turn.`)
 })
 
 // Checks the reshuffle note shows after a turn that ran the draw pile out.
