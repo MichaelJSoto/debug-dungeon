@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: Vite build and server settings for the Debug Dungeon web app.
- * Decision: Both dev and preview servers send COOP and COEP so the page is cross-origin isolated; preview also sends the site's Content Security Policy so end-to-end tests run under what ships, and only a test-mode build adds the runner, arena, fight, typed, map and between rooms test pages.
+ * Decision: Both dev and preview servers send COOP and COEP so the page is cross-origin isolated; preview also sends the site's Content Security Policy so end-to-end tests run under what ships, only a test-mode build adds the runner, arena, fight, typed, map and between rooms test pages, and the build writes a manifest so scripts/check-entry.ts can prove the first screen stays light.
  */
 import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
@@ -42,6 +42,7 @@ export default defineConfig(({ mode }) => ({
   preview: { headers: { ...isolationHeaders, 'Content-Security-Policy': CONTENT_SECURITY_POLICY } },
   worker: { format: 'es' },
   build: {
+    manifest: true,
     rolldownOptions: { input: pages(mode) },
   },
 }))

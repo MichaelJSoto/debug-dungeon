@@ -1,7 +1,7 @@
 {
   "name": "debug-dungeon",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A browser roguelike that teaches Python.",
   "author": "Michael Soto",
   "type": "module",
@@ -12,6 +12,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:e2e": "tsc -b && vite build --mode test",
+    "check:entry": "node scripts/check-entry.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
