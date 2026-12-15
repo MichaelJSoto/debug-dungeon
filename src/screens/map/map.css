@@ -1,0 +1,127 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Layout and look of the floor map: the heading and numbers, the deck list, the pencil lines and the room buttons placed over them.
+ * Decision: The board's height grows with its number of rows, and rooms sit at percentages of it, so the same floor fits a phone and a laptop without sideways scroll. A room is never wider than 40% of the board, so the two rooms of a row can't touch even at text size 1.5. Lines are drawn in the text colors: the path taken is solid ink, the ways ahead are ink, and links out of reach are dashed and lighter, so state never rests on color alone. Rooms out of reach keep their words in full ink with a dashed edge.
+ */
+.map-screen {
+  width: min(100%, 36rem);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.map-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.map-header h1,
+.map-header .lede,
+.map-numbers p {
+  margin: 0;
+}
+
+.map-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.deck {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.deck-list {
+  margin: 0;
+  padding: 0.75rem 1rem 0.75rem 2rem;
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.deck-list code {
+  font-family: var(--font-code);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.map-board {
+  position: relative;
+  width: 100%;
+  height: calc(var(--rows) * 5.5rem);
+}
+
+.map-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.map-lines path {
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 6;
+  stroke-linecap: round;
+}
+
+.map-lines path[data-state='ahead'] {
+  stroke: var(--ink);
+  stroke-width: 2.2;
+  stroke-dasharray: none;
+}
+
+.map-lines path[data-state='taken'] {
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-dasharray: none;
+}
+
+.room {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: max-content;
+  max-width: 40%;
+  padding-inline: 0.8rem;
+  background: var(--paper);
+}
+
+.room.btn-accent {
+  background: var(--accent);
+}
+
+.room:disabled {
+  cursor: default;
+}
+
+.room[data-state='later'] {
+  border-style: dashed;
+}
+
+.room[data-state='done'] {
+  background: color-mix(in srgb, var(--ink) 6%, var(--paper));
+}
+
+.room-word {
+  overflow-wrap: anywhere;
+}
+
+.room-icon,
+.room-done {
+  flex: none;
+}

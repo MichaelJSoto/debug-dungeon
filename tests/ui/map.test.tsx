@@ -1,0 +1,126 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Checks the floor map screen: which rooms can be entered, how each room is named, moving between rooms with the arrow keys, entering a room, and the deck list.
+ * Decision: Runs start through the real game flow with a fixed seed, so the map is a real floor; the arena is faked because entering a fight here only needs the fight screen's heading.
+ */
+import { render, screen, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { expect, test } from 'vitest'
+import App from '../../src/App.tsx'
+import type { ArenaHandle } from '../../src/arena/types.ts'
+import { BUGS } from '../../src/core/bugs.ts'
+import type { BugId } from '../../src/core/bugs.ts'
+import { DEFAULT_SAVE } from '../../src/core/save.ts'
+import { gameReducer, initialGame } from '../../src/game/flow.ts'
+import type { GameState } from '../../src/game/flow.ts'
+import { memoryStorage } from './support/memoryStorage.ts'
+
+// Starts a shuffled run with a fixed seed, standing on the map before the first room.
+function newRun(seed = 'map-ui'): GameState {
+  const state = initialGame(structuredClone(DEFAULT_SAVE), false)
+  return gameReducer(state, { type: 'startRun', seed, difficulty: 'student' })
+}
+
+// Stands the player on the map just after winning the start fight, so both rooms of the first row can be entered.
+function afterStart(): GameState {
+  const state = newRun()
+  return { ...state, roomId: 'start', visited: ['start'] }
+}
+
+// Renders the app with a fake arena.
+function renderMap(state: GameState): void {
+  // Stands in for the Phaser arena.
+  const arena = async (): Promise<ArenaHandle> => ({ send: () => undefined, destroy: () => undefined })
+  render(<App storage={memoryStorage()} initial={state} arena={arena} />)
+}
+
+// Returns the room buttons on the map.
+function rooms(): HTMLElement[] {
+  return within(screen.getByRole('group', { name: 'Rooms' })).getAllByRole('button')
+}
+
+// Checks only the start room can be entered at the start of a run.
+test('only reachable rooms are enabled', () => {
+  renderMap(newRun())
+  const enabled = rooms().filter((b) => !(b as HTMLButtonElement).disabled)
+  expect(enabled).toHaveLength(1)
+  expect(enabled[0]).toHaveAccessibleName('Fight room, next')
+  expect(rooms()).toHaveLength(8)
+  expect(enabled[0]).toHaveAttribute('data-variant', 'accent')
+})
+
+// Checks every room button says its kind in words, the mystery room is unknown until visited, and a visited room says done.
+test('each room button names its kind in words', () => {
+  const state = afterStart()
+  renderMap(state)
+  expect(rooms().filter((b) => b.hasAttribute('aria-label'))).toEqual([])
+  expect(screen.getByRole('button', { name: 'Fight room, done' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Boss room' })).toBeDisabled()
+  for (const kind of state.floor!.rooms.filter((r) => r.id !== 'start' && r.id !== 'boss').map((r) => r.kind)) {
+    const word = { fight: 'Fight', elite: 'Elite', shop: 'Shop', rest: 'Rest', mystery: 'Mystery', boss: 'Boss', typed: 'Note' }[kind]
+    expect(screen.getAllByRole('button', { name: new RegExp(`^${word} room`) }).length).toBeGreaterThan(0)
+  }
+  expect(screen.getByRole('button', { name: /^Mystery room/ })).toHaveTextContent('?')
+})
+
+// Checks the arrow keys move focus between the two rooms ahead, and the focused room is the accent.
+test('arrow right moves focus to the other reachable room', async () => {
+  const state = afterStart()
+  renderMap(state)
+  const user = userEvent.setup()
+  const ahead = state.floor!.rooms.find((r) => r.id === 'start')!.next
+  const [first, second] = ahead.map((id) => document.querySelector<HTMLButtonElement>(`[data-room="${id}"]`)!)
+  expect(first).not.toBeDisabled()
+  expect(second).not.toBeDisabled()
+  first.focus()
+  await user.keyboard('{ArrowRight}')
+  expect(second).toHaveFocus()
+  expect(second).toHaveAttribute('data-variant', 'accent')
+  expect(first).not.toHaveAttribute('data-variant', 'accent')
+  await user.keyboard('{ArrowLeft}')
+  expect(first).toHaveFocus()
+  expect(document.querySelectorAll('[data-variant="accent"]')).toHaveLength(1)
+})
+
+// Checks pressing the start room opens the fight screen on that room's bug.
+test('entering a fight room shows the fight screen', async () => {
+  const state = newRun()
+  renderMap(state)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Fight room, next' }))
+  const bug = state.floor!.rooms.find((r) => r.id === 'start')!.bugId as BugId
+  expect(await screen.findByRole('heading', { level: 1, name: BUGS[bug].name })).toBeInTheDocument()
+})
+
+// Checks the deck button opens a list of all 10 starter cards and closes again.
+test('the deck button lists 10 cards for a new run', async () => {
+  renderMap(newRun())
+  const user = userEvent.setup()
+  const deckButton = screen.getByRole('button', { name: 'Deck, 10 cards' })
+  expect(deckButton).toHaveAttribute('aria-expanded', 'false')
+  await user.click(deckButton)
+  expect(deckButton).toHaveAttribute('aria-expanded', 'true')
+  const list = screen.getByRole('list', { name: 'Your deck' })
+  expect(within(list).getAllByRole('listitem')).toHaveLength(10)
+  await user.click(deckButton)
+  expect(screen.queryByRole('list', { name: 'Your deck' })).toBeNull()
+})
+
+// Checks the top bar shows HP and Bug Bounty in words.
+test('the top bar shows HP and Bug Bounty', () => {
+  renderMap(newRun())
+  expect(screen.getByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+  expect(screen.getByText('HP 40 of 40', { exact: true })).toBeInTheDocument()
+  expect(screen.getByText('Bug Bounty 0', { exact: true })).toBeInTheDocument()
+})
+
+// Checks the tutorial map shows its seven rooms as a single path with the first fight open.
+test('the tutorial map is one path with the first fight open', () => {
+  const state = gameReducer(initialGame(structuredClone(DEFAULT_SAVE), false), { type: 'startTutorial' })
+  renderMap(state)
+  expect(rooms()).toHaveLength(7)
+  expect(screen.getByRole('button', { name: 'Fight room, next' })).toBeEnabled()
+  expect(screen.getAllByRole('button', { name: /^Note room/ })).toHaveLength(3)
+})
