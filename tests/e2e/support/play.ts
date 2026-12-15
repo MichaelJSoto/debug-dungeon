@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Moves a browser test makes the way a player does: pressing a control by keyboard or tap, collecting console problems, and beating the first-day moth fight.
- * Decision: Shared by the first-day play test and the Continue run test so both play the fight the same way. After each skipped turn the test waits out the game's short pause, because the new turn shows before the game takes input again and a fast test would lose every press.
+ * Decision: Shared by the first-day play test and the Continue run test so both play the fight the same way. Laptop projects (Chrome and Firefox) press with the keyboard and touch projects tap, read from the device's touch setting so a new browser project needs no change here. After each skipped turn the test waits out the game's short pause, because the new turn shows before the game takes input again and a fast test would lose every press.
  */
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -15,9 +15,14 @@ const MAX_TURNS = 12
 /** How long to wait after a skipped turn, in milliseconds: a little longer than SKIP_GUARD_MS in FightScreen.tsx, the time the game ignores presses so that the one that skipped does nothing else. */
 const AFTER_SKIP = 500
 
-// Presses a control the way this device would: Enter on the keyboard for the laptop, a tap for touch devices.
+/** Whether this project's device is a touch device (phones and tablets) rather than a laptop with a keyboard. */
+function touch(): boolean {
+  return test.info().project.use.hasTouch === true
+}
+
+// Presses a control the way this device would: Enter on the keyboard for a laptop, a tap for touch devices.
 export async function press(page: Page, target: Locator): Promise<void> {
-  if (test.info().project.name === 'desktop') {
+  if (!touch()) {
     await target.focus()
     await page.keyboard.press('Enter')
   } else {
@@ -53,7 +58,7 @@ export async function beatTheMoth(page: Page): Promise<void> {
       if (card) await press(page, card)
     }
     await press(page, page.getByRole('button', { name: 'End turn' }))
-    if (test.info().project.name === 'desktop') await page.keyboard.press('Escape')
+    if (!touch()) await page.keyboard.press('Escape')
     else await page.locator('.fight').tap({ position: { x: 5, y: 5 } }).catch(() => undefined)
     const next = page.locator('.fight-bug').getByText(`Turn ${turn + 1}`, { exact: true }).or(report)
     await expect(next.first()).toBeVisible({ timeout: 15_000 })

@@ -1,8 +1,8 @@
 # Programmer: Michael Soto
 # Date: 2026-12-15
-# Version: 1.5
+# Version: 1.6
 # Intent: Continuous integration that installs, tests and builds on every push and pull request, then runs the browser tests.
-# Decision: Actions are on their Node 24 majors (checkout and setup-node v5, upload-artifact v6), since the older ones ran on Node 20, which GitHub has deprecated. Two Ubuntu jobs on Node 22 with npm ci and read-only repository access: one runs the Node and screen tests, the build the check that keeps Phaser and CodeMirror off the first screen and the check that the upload fits Cloudflare's free plan, the other installs Chromium and runs the Playwright tests at laptop, tablet and phone sizes against the test-mode build. The screenshots are kept after every run, pass or fail, so each build step can be looked at; the report is kept when the tests fail.
+# Decision: Actions are on their Node 24 majors (checkout and setup-node v5, upload-artifact v6), since the older ones ran on Node 20, which GitHub has deprecated. Two Ubuntu jobs on Node 22 with npm ci and read-only repository access: one runs the Node and screen tests, the build the check that keeps Phaser and CodeMirror off the first screen and the check that the upload fits Cloudflare's free plan, the other installs Chromium, WebKit and Firefox and runs the Playwright tests at laptop, tablet and phone sizes, plus Safari on an iPhone and Firefox on a laptop, against the test-mode build. The screenshots are kept after every run, pass or fail, so each build step can be looked at; the report is kept when the tests fail.
 name: CI
 
 on:
@@ -36,7 +36,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit firefox
       - run: npm run test:e2e
       - if: always()
         uses: actions/upload-artifact@v6
