@@ -1,0 +1,30 @@
+# Dependencies and build output
+node_modules
+dist
+dist-ssr
+*.local
+
+# Pyodide runtime files, copied in by a postinstall script
+public/pyodide/
+
+# Playwright output
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

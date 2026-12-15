@@ -1,0 +1,114 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-14
+ * Version: 1.0
+ * Intent: Browser checks for the sandboxed Python runner: isolation, a passing round, the loop timeout, capped output, blocked modules, no network, the CSP stopping JavaScript built from a string, and no state carried between rounds.
+ * Decision: Every check drives the real worker through the bare runner test page under vite preview, with the site's real headers, and any console error (a CSP block or a 404) fails the test.
+ */
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { BLOCKED_MESSAGE, TIMEOUT_MESSAGE } from '../../src/runner/messages.ts'
+
+const REFERENCE = ['for i in range(1, 6):', '    print(i)'].join('\n')
+
+const consoleErrors = new WeakMap<Page, string[]>()
+
+test.describe.configure({ timeout: 90_000 })
+
+// Collects console errors for each page and opens the runner test page, waiting until Python is ready.
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = []
+  consoleErrors.set(page, errors)
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto('/tests/e2e/runner.html')
+  await page.waitForFunction(() => window.dungeon !== undefined)
+  await page.evaluate(() => window.dungeon.ready)
+})
+
+// Fails any test whose page logged an error, such as a Content Security Policy block or a missing file.
+test.afterEach(async ({ page }) => {
+  expect(consoleErrors.get(page)).toEqual([])
+})
+
+// Checks that the page can use SharedArrayBuffer, which the interrupt needs.
+test('page is cross-origin isolated', async ({ page }) => {
+  expect(await page.evaluate(() => self.crossOriginIsolated)).toBe(true)
+})
+
+// Checks that the Off-by-One Spider's reference answer passes in the browser worker.
+test('reference answer for spider-range passes', async ({ page }) => {
+  const result = await page.evaluate((code) => window.dungeon.run('spider-range', code), REFERENCE)
+  expect(result.status).toBe('passed')
+  expect(result.stdout).toBe('1\n2\n3\n4\n5\n')
+})
+
+// Checks that an endless loop is stopped with the friendly message inside 4.5 seconds and the runner still works after.
+test('while True: pass resolves as timeout in under 4.5 s and the next run still works', async ({ page }) => {
+  const timed = await page.evaluate(async () => {
+    const start = performance.now()
+    const result = await window.dungeon.run('spider-range', 'while True:\n    pass')
+    return { result, ms: performance.now() - start }
+  })
+  expect(timed.result.status).toBe('timeout')
+  expect(timed.result.error?.plain).toBe(TIMEOUT_MESSAGE)
+  expect(timed.ms).toBeLessThan(4500)
+  const next = await page.evaluate((code) => window.dungeon.run('spider-range', code), REFERENCE)
+  expect(next.status).toBe('passed')
+})
+
+// Checks that a loop that prints forever ends with capped output and that clicks still land while rounds run.
+test('while True: print("hi") resolves as timeout or failed with output capped, page stays responsive (a click handler fires during the run)', async ({ page }) => {
+  await page.evaluate(() => {
+    void window.dungeon.run('spider-range', 'while True:\n    pass')
+  })
+  const flood = page.evaluate(() => window.dungeon.run('spider-range', 'while True:\n    print("hi")'))
+  await page.click('#poke')
+  const result = await flood
+  expect(['timeout', 'failed']).toContain(result.status)
+  expect(result.stdout.length).toBeLessThanOrEqual(10_000)
+  expect(await page.evaluate(() => window.dungeon.clicksWhileBusy)).toBe(1)
+})
+
+// Checks that importing the js module is refused with the dungeon's message.
+test('import js is blocked', async ({ page }) => {
+  const result = await page.evaluate(() => window.dungeon.run('spider-range', 'import js'))
+  expect(result.status).toBe('blocked')
+  expect(result.error?.plain).toBe(BLOCKED_MESSAGE)
+})
+
+// Checks that reaching pyodide through __import__ is refused too.
+test('__import__("pyodide") is blocked', async ({ page }) => {
+  const result = await page.evaluate(() => window.dungeon.run('spider-range', '__import__("pyodide")'))
+  expect(result.status).toBe('blocked')
+  expect(result.error?.plain).toBe(BLOCKED_MESSAGE)
+})
+
+// Checks, through the test-build-only probe, that the worker has no network functions left.
+test('fetch is undefined in the worker', async ({ page }) => {
+  const globals = await page.evaluate(() => window.dungeon.workerGlobals())
+  expect(globals).toEqual({ fetch: 'undefined', XMLHttpRequest: 'undefined', WebSocket: 'undefined', importScripts: 'undefined' })
+})
+
+// Checks that the CSP, which has no unsafe-eval, stops a round from turning a string into JavaScript through Pyodide's internal _pyodide_core module (the Node suite shows the same round succeeds with no CSP).
+test('the CSP stops a round from running JavaScript through _pyodide_core', async ({ page }) => {
+  const code = ['import _pyodide_core', 'make = _pyodide_core.to_js({}).constructor.constructor', 'print(make("return 1")())'].join('\n')
+  const result = await page.evaluate((c) => window.dungeon.run('spider-range', c), code)
+  expect(result.status).toBe('error')
+  expect(result.stdout).toBe('')
+  expect(result.error?.message).toContain('EvalError')
+  // Chromium logs the blocked eval as a console error; that message is the expected outcome here, so only it is dropped, in place so later errors still reach the check after the test.
+  const errors = consoleErrors.get(page) ?? []
+  const others = errors.filter((text) => !text.includes('unsafe-eval'))
+  errors.splice(0, errors.length, ...others)
+})
+
+// Checks that a name defined in one round is gone in the next.
+test('state does not leak between runs', async ({ page }) => {
+  await page.evaluate(() => window.dungeon.run('spider-range', 'secret = 1'))
+  const result = await page.evaluate(() => window.dungeon.run('spider-range', 'print(secret)'))
+  expect(result.status).toBe('error')
+  expect(result.error?.name).toBe('NameError')
+})

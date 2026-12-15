@@ -1,0 +1,44 @@
+# Programmer: Michael Soto
+# Date: 2026-12-14
+# Version: 1.0
+# Intent: Continuous integration that installs, tests and builds on every push and pull request, then runs the browser tests.
+# Decision: Two Ubuntu jobs on Node 22 with npm ci and read-only repository access: one runs the Node tests and the build, the other installs Chromium and runs the Playwright tests against the test-mode build, keeping the report when they fail.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
