@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Page-wide styles: the sketchbook paper, type sizes that follow the text size setting, focus outlines and motion rules.
- * Decision: Colors come only from the variables applySettings writes, so a theme change needs no new styles. Sizes are in rem off an 18 px base times the player's text scale. Focus is always visible for keyboard users; reduced motion keeps fades and color changes but stops anything that moves.
+ * Decision: Colors come only from the variables applySettings writes, so a theme change needs no new styles. Sizes are in rem off an 18 px base times the player's text scale. Focus is always visible for keyboard users; reduced motion keeps fades and color changes but stops anything that moves. Joined letters are off everywhere, because the code font would draw <= and == as one symbol and a beginner has to see the characters they need to type.
  */
 :root {
   --font-hand: 'Patrick Hand', 'Comic Neue', cursive;
@@ -41,6 +41,7 @@ body {
   font-size: 1rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
+  font-variant-ligatures: none;
   -webkit-text-size-adjust: 100%;
 }
 

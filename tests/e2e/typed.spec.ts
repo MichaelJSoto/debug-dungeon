@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Checks the typed round screen in a real browser: real Pyodide boots under the site's Content Security Policy, a wrong answer shows its error and costs HP, the right answer passes every test, and Continue leaves the room.
  * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types. Text checks match whole elements exactly, since the screen reader's live region repeats the same words inside a longer sentence.
  */
@@ -40,6 +40,14 @@ test('the senior dev note fits the screen and passes an axe check', async ({ pag
   const results = await new AxeBuilder({ page }).analyze()
   expect(results.violations.map((v) => v.id)).toEqual([])
   await saveShot(page, 'typed')
+})
+
+// Checks the editor draws <= and == as the two characters the player typed, not one joined symbol.
+test('the editor does not join symbols', async ({ page }) => {
+  await page.goto('/tests/e2e/typed.html')
+  const line = page.locator('.cm-line').first()
+  await expect(line).toBeVisible()
+  expect(await line.evaluate((el) => getComputedStyle(el).fontVariantLigatures)).toBe('none')
 })
 
 // Runs a wrong answer, then the right one, through real Pyodide, and leaves the room.
