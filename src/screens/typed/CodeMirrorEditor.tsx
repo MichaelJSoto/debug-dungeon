@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The real Python editor for typed rounds: CodeMirror 6 with Python highlighting, line numbers and four-space indents.
- * Decision: Loaded on its own (React.lazy) so the first screen never waits on it. Tab indents, and CodeMirror's own Escape then Tab moves focus on, so keyboard users are never trapped. Highlight colors come from the page's theme variables, so the after hours and high contrast looks need no second style. The editor owns its text while it is open; a new value from outside (a new challenge or a code key) replaces the text only when it differs.
+ * Decision: Loaded on its own (React.lazy) so the first screen never waits on it. Tab indents, and CodeMirror's own Escape then Tab moves focus on, so keyboard users are never trapped. Highlight colors come from the page's theme variables, so the after hours and high contrast looks need no second style. The editor owns its text while it is open; a new value from outside (a new challenge or a code key) replaces the text only when it differs. The editor is made in a layout effect, in the same step that takes the plain box away, so no key can land between the two; it takes focus only when the plain box had it.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { python } from '@codemirror/lang-python'
 import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language'
@@ -13,7 +13,7 @@ import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, keymap, lineNumbers } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { INDENT } from './editorTypes.ts'
-import type { EditorProps } from './editorTypes.ts'
+import type { SwapProps } from './editorTypes.ts'
 
 /** Ink-only highlighting: weight and style carry the meaning, so it never depends on color alone. */
 const sketchHighlight = HighlightStyle.define([
@@ -29,7 +29,7 @@ function editableFor(disabled: boolean) {
 }
 
 // Renders CodeMirror into a box and keeps it in step with the screen's props.
-export default function CodeMirrorEditor({ value, onChange, disabled, label, describedBy, editorRef }: EditorProps) {
+export default function CodeMirrorEditor({ value, onChange, disabled, label, describedBy, editorRef, cursorNote }: SwapProps) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const lock = useRef(new Compartment())
@@ -41,13 +41,15 @@ export default function CodeMirrorEditor({ value, onChange, disabled, label, des
     changed.current = onChange
   }, [onChange])
 
-  // Makes the editor once and removes it when the screen goes.
-  useEffect(() => {
+  // Makes the editor once, with the cursor where the last editor left it, and removes it when the screen goes.
+  useLayoutEffect(() => {
     const start = first.current
+    const note = cursorNote.current ?? { focused: false, anchor: 0, head: 0 }
     const made = new EditorView({
       parent: host.current!,
       state: EditorState.create({
         doc: start.value,
+        selection: { anchor: Math.min(note.anchor, start.value.length), head: Math.min(note.head, start.value.length) },
         extensions: [
           lineNumbers(),
           history(),
@@ -66,6 +68,7 @@ export default function CodeMirrorEditor({ value, onChange, disabled, label, des
       }),
     })
     view.current = made
+    if (note.focused) made.focus()
     editorRef.current = {
       insert(text) {
         if (made.state.readOnly) return
@@ -74,13 +77,16 @@ export default function CodeMirrorEditor({ value, onChange, disabled, label, des
       },
     }
     return () => {
+      // React's development checks make every editor twice, so the first one leaves a note for the second.
+      const { anchor, head } = made.state.selection.main
+      cursorNote.current = { focused: document.activeElement === made.contentDOM, anchor, head }
       made.destroy()
       view.current = null
     }
-  }, [editorRef])
+  }, [editorRef, cursorNote])
 
-  // Replaces the text when the screen hands in different code.
-  useEffect(() => {
+  // Replaces the text when the screen hands in different code. A layout effect, since a later one could take a key typed in between for a difference and wipe it.
+  useLayoutEffect(() => {
     const current = view.current
     if (current === null || current.state.doc.toString() === value) return
     current.dispatch({ changes: { from: 0, to: current.state.doc.length, insert: value }, selection: { anchor: value.length } })

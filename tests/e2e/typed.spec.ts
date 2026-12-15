@@ -20,6 +20,19 @@ async function typeCode(page: Page, code: string): Promise<void> {
   await page.keyboard.insertText(code)
 }
 
+// Holds the code editor back, so the plain text box stays on the page until the returned function lets the editor in.
+async function holdEditor(page: Page): Promise<() => void> {
+  let letIn = () => {}
+  const held = new Promise<void>((resolve) => {
+    letIn = resolve
+  })
+  await page.route('**/CodeMirrorEditor-*.js', async (route) => {
+    await held
+    await route.continue()
+  })
+  return letIn
+}
+
 // Collects console messages that mention the Content Security Policy.
 function cspMessages(page: Page): string[] {
   const found: string[] = []
@@ -48,6 +61,67 @@ test('the editor does not join symbols', async ({ page }) => {
   const line = page.locator('.cm-line').first()
   await expect(line).toBeVisible()
   expect(await line.evaluate((el) => getComputedStyle(el).fontVariantLigatures)).toBe('none')
+})
+
+// Checks no key is lost when the code editor loads while the player is typing in the middle of the code.
+test('typing carries on when the code editor loads', async ({ page }) => {
+  const letIn = await holdEditor(page)
+  await page.goto('/?tutorial&room=tut-t1')
+  const box = page.locator('.plain-editor')
+  await box.click()
+  await page.keyboard.press('ControlOrMeta+Home')
+  await page.keyboard.type('abcdefghijklm')
+  await expect(box).toBeFocused()
+  letIn()
+  await page.keyboard.type('nopqrstuvwxyz', { delay: 40 })
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.type('123')
+  await expect(page.locator('.cm-line').first()).toHaveText('abcdefghijklmnopqrstuvwxyz123def add_bonus(text):')
+})
+
+// Checks a key that lands the moment the code editor appears, before React has finished setting it up, is kept where it was typed.
+test('a key pressed as the code editor appears is kept', async ({ page }) => {
+  await page.addInitScript(() => {
+    const watch = new MutationObserver(() => {
+      if (document.activeElement?.className.includes('cm-content') !== true) return
+      watch.disconnect()
+      document.execCommand('insertText', false, 'X')
+    })
+    watch.observe(document, { childList: true, subtree: true })
+  })
+  const letIn = await holdEditor(page)
+  await page.goto('/?tutorial&room=tut-t1')
+  await page.locator('.plain-editor').click()
+  await page.keyboard.press('ControlOrMeta+Home')
+  letIn()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.type('Y')
+  await expect(page.locator('.cm-line').first()).toHaveText('XYdef add_bonus(text):')
+})
+
+// Checks selected code is still selected after the code editor loads, from the same end, so the next key does what the player expects.
+test('a selection stays when the code editor loads', async ({ page }) => {
+  const letIn = await holdEditor(page)
+  await page.goto('/?tutorial&room=tut-t1')
+  await page.locator('.plain-editor').click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.press('ControlOrMeta+Shift+Home')
+  letIn()
+  await expect(page.locator('.cm-content')).toBeVisible()
+  await page.keyboard.press('Shift+ArrowRight')
+  await page.keyboard.insertText('X')
+  await expect(page.locator('.cm-content')).toHaveText('dX')
+})
+
+// Checks the code editor leaves focus alone when the player is on something else as it loads.
+test('the code editor does not take focus from a button', async ({ page }) => {
+  const letIn = await holdEditor(page)
+  await page.goto('/?tutorial&room=tut-t1')
+  const run = page.getByRole('button', { name: 'Run code' })
+  await run.focus()
+  letIn()
+  await expect(page.locator('.cm-content')).toBeVisible()
+  await expect(run).toBeFocused()
 })
 
 // Runs a wrong answer, then the right one, through real Pyodide, and leaves the room.
