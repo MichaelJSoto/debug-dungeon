@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: Checks the site loads on laptop, tablet and phone sizes, in each theme, and keeps a screenshot of each.
- * Decision: The first screen check every later step builds on: the page has its main heading, nothing scrolls sideways, no console error appears (a CSP block or a missing file would show up here), the fonts come from the site itself, and a saved theme and text size show on first paint. It also checks the files around the game (favicon, 404 page, no-JavaScript note, sharing tags) and the sharing card image.
+ * Decision: The first screen check every later step builds on: the page has its main heading, nothing scrolls sideways, no console error appears (a CSP block or a missing file would show up here), the fonts come from the site itself, and a saved theme and text size show on first paint. It also checks the files around the game (favicon, 404 page, no-JavaScript note, sharing tags) and the sharing card image, and that an answer to a repeat request still carries the isolation headers, since Safari checks a worker's COEP on that answer.
  */
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -107,4 +107,15 @@ test('the sharing card is served as a PNG', async ({ request }) => {
   const response = await request.get('/social.png')
   expect(response.status()).toBe(200)
   expect(response.headers()['content-type']).toContain('image/png')
+})
+
+// Checks a repeat request answered with 304 Not Modified still sends COOP and COEP, which Safari checks when it loads the same worker again.
+test('a not modified answer keeps the isolation headers', async ({ request }) => {
+  const first = await request.get('/favicon.svg')
+  const etag = first.headers()['etag']
+  expect(etag).toBeTruthy()
+  const again = await request.get('/favicon.svg', { headers: { 'if-none-match': etag } })
+  expect(again.status()).toBe(304)
+  expect(again.headers()['cross-origin-embedder-policy']).toBe('require-corp')
+  expect(again.headers()['cross-origin-opener-policy']).toBe('same-origin')
 })

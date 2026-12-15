@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.8
+ * Version: 1.9
  * Intent: Vite build and server settings for the Debug Dungeon web app.
- * Decision: Both dev and preview servers send COOP and COEP so the page is cross-origin isolated; preview also sends the site's Content Security Policy so end-to-end tests run under what ships, only a test-mode build adds the runner, arena, fight, typed, map and between rooms test pages, the build writes a manifest so scripts/check-entry.ts can prove the first screen stays light, the worker is told the Pyodide version so it loads from that version's folder, and every build carries its own version and writes it to version.json so an open page can tell when a newer one is online.
+ * Decision: Both dev and preview servers send COOP and COEP so the page is cross-origin isolated, set by a middleware ahead of the file server so a 304 Not Modified keeps them; preview also sends the site's Content Security Policy so end-to-end tests run under what ships, only a test-mode build adds the runner, arena, fight, typed, map and between rooms test pages, the build writes a manifest so scripts/check-entry.ts can prove the first screen stays light, the worker is told the Pyodide version so it loads from that version's folder, and every build carries its own version and writes it to version.json so an open page can tell when a newer one is online.
  */
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
@@ -47,6 +47,27 @@ const isolationHeaders = {
   'Cross-Origin-Embedder-Policy': 'require-corp',
 }
 
+// The headers the preview server sends: isolation plus the site's Content Security Policy.
+const previewHeaders = { ...isolationHeaders, 'Content-Security-Policy': CONTENT_SECURITY_POLICY }
+
+// Sets the given headers on every response, ahead of the static file server, so a 304 Not Modified keeps them too (Safari checks COEP on a worker's repeat load).
+function headersOnEveryResponse(dev: Record<string, string>, preview: Record<string, string>): Plugin {
+  // Returns a middleware that writes each header before the next handler runs.
+  const setAll = (headers: Record<string, string>) => (_req: unknown, res: { setHeader(name: string, value: string): void }, next: () => void) => {
+    for (const [name, value] of Object.entries(headers)) res.setHeader(name, value)
+    next()
+  }
+  return {
+    name: 'headers-on-every-response',
+    configureServer(server) {
+      server.middlewares.use(setAll(dev))
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(setAll(preview))
+    },
+  }
+}
+
 // Resolves a path in this project to an absolute file path for the build inputs.
 const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
@@ -65,10 +86,10 @@ function pages(mode: string): Record<string, string> {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), versionFile()],
+  plugins: [react(), versionFile(), headersOnEveryResponse(isolationHeaders, previewHeaders)],
   define: { __PYODIDE_VERSION__: JSON.stringify(PYODIDE_VERSION), __BUILD_VERSION__: JSON.stringify(BUILD_VERSION) },
   server: { headers: isolationHeaders },
-  preview: { headers: { ...isolationHeaders, 'Content-Security-Policy': CONTENT_SECURITY_POLICY } },
+  preview: { headers: previewHeaders },
   worker: { format: 'es' },
   build: {
     manifest: true,
