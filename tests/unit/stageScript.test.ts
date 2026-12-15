@@ -1,0 +1,112 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Checks that a turn's fight log becomes the right playback steps for the arena and the screen reader.
+ * Decision: Each test runs a real program through the fight engine where it can, so the steps follow the events the game actually logs.
+ */
+import { expect, test } from 'vitest'
+import { stageScript } from '../../src/arena/stageScript.ts'
+import { BUGS } from '../../src/core/bugs.ts'
+import { makeCard } from '../../src/core/cards.ts'
+import type { Card, CardId } from '../../src/core/cards.ts'
+import { endTurn, playCard, startFight } from '../../src/core/fight.ts'
+import type { FightEvent, FightState } from '../../src/core/fight.ts'
+import { programLines } from '../../src/core/program.ts'
+import { createRng } from '../../src/core/rng.ts'
+
+const MOTH = BUGS.infiniteLoopMoth
+
+// Starts a fight with a deck made from the card ids (uids c0, c1, ...) and plays every card in order, then ends the turn.
+function runTurn(ids: CardId[], bug = MOTH): { events: FightEvent[]; program: Card[] } {
+  const deck = ids.map((id, i) => makeCard(id, `c${i}`))
+  let state: FightState = startFight(bug, deck, { hp: 40, maxHp: 40 }, createRng('stage'))
+  for (const card of deck) {
+    const result = playCard(state, card.uid)
+    if (!result.ok) throw new Error(result.reason)
+    state = result.state
+  }
+  const program = [...state.program]
+  return { events: endTurn(state, createRng('stage-end')).log, program }
+}
+
+// Checks a for loop over print lights the for line once, then lights and hits on the print line three times.
+test('for + print against the moth gives one highlight of the for line then three highlight and hitBug pairs on the print line', () => {
+  const { events, program } = runTurn(['for', 'print'])
+  const steps = stageScript(events, programLines(program), MOTH.name, { reducedMotion: false })
+  const playerPart = steps.slice(0, steps.findIndex((s) => s.kind === 'bugTurn'))
+  expect(playerPart.map((s) => [s.kind, 'line' in s ? s.line : 'amount' in s ? s.amount : null])).toEqual([
+    ['highlight', 0],
+    ['highlight', 1],
+    ['hitBug', 3],
+    ['highlight', 1],
+    ['hitBug', 3],
+    ['highlight', 1],
+    ['hitBug', 3],
+  ])
+  expect(playerPart[2].say).toBe('print("hit") hits the Infinite Loop Moth for 3.')
+})
+
+// Checks a null pointer fizzle keeps the line it fizzled on and the engine's reason.
+test('a nullPoint fizzle gives a fizzle step with the line and the reason', () => {
+  const print = makeCard('print', 'p1')
+  const events: FightEvent[] = [{ kind: 'fizzle', cardUid: 'p1', reason: 'The null pointer made this card do nothing.' }]
+  const [step] = stageScript(events, programLines([print]), BUGS.nullPointerBeetle.name, { reducedMotion: false })
+  expect(step).toMatchObject({ kind: 'fizzle', line: 0, reason: 'The null pointer made this card do nothing.' })
+  expect(step.say).toBe('The null pointer made this card do nothing.')
+})
+
+// Checks the bug's turn and its attack come after every step of the program.
+test("bugTurn and its hitPlayer come after the program's steps", () => {
+  const { events, program } = runTurn(['print'], BUGS.syntaxSlug)
+  const kinds = stageScript(events, programLines(program), BUGS.syntaxSlug.name, { reducedMotion: false }).map((s) => s.kind)
+  expect(kinds).toEqual(['highlight', 'hitBug', 'bugTurn', 'hitPlayer'])
+})
+
+// Checks the first 12 steps take 200 ms each and every later one 80 ms, with the same timing under reduced motion.
+test('steps after the 12th take 80 ms', () => {
+  const events: FightEvent[] = Array.from({ length: 20 }, () => ({ kind: 'damage', target: 'bug', amount: 1 }) as const)
+  for (const reducedMotion of [false, true]) {
+    const ms = stageScript(events, [], 'Syntax Slug', { reducedMotion }).map((s) => s.ms)
+    expect(ms.slice(0, 12)).toEqual(Array(12).fill(200))
+    expect(ms.slice(12)).toEqual(Array(8).fill(80))
+  }
+})
+
+// Checks every kind of step has a sentence, and none of them uses an em dash.
+test('each step has a say sentence with no em dash', () => {
+  const card = makeCard('print', 'p1')
+  const events: FightEvent[] = [
+    { kind: 'ran', cardUid: 'p1' },
+    { kind: 'damage', target: 'bug', amount: 3 },
+    { kind: 'heal', target: 'bug', amount: 2 },
+    { kind: 'blocked' },
+    { kind: 'fizzle', cardUid: 'p1', reason: 'It did nothing.' },
+    { kind: 'loopBroken' },
+    { kind: 'nameError' },
+    { kind: 'squashed' },
+    { kind: 'bugTurn' },
+    { kind: 'damage', target: 'player', amount: 4 },
+  ]
+  const steps = stageScript(events, programLines([card]), 'Typo Termite', { reducedMotion: false })
+  expect(steps).toHaveLength(events.length)
+  for (const step of steps) {
+    expect(step.say.length).toBeGreaterThan(0)
+    expect(step.say).not.toContain('—')
+    expect(step.say).toMatch(/[.!]$/)
+  }
+})
+
+// Checks a NameError points at the print line that raised it.
+test('a NameError step points at the line that was running', () => {
+  const assign = makeCard('assign', 'a1')
+  const print = makeCard('print', 'p1')
+  const events: FightEvent[] = [{ kind: 'ran', cardUid: 'a1' }, { kind: 'ran', cardUid: 'p1' }, { kind: 'nameError' }]
+  const steps = stageScript(events, programLines([assign, print]), 'Typo Termite', { reducedMotion: false })
+  expect(steps[2]).toMatchObject({ kind: 'nameError', line: 1 })
+})
+
+// Checks an empty log plays nothing.
+test('an empty log gives no steps', () => {
+  expect(stageScript([], [], 'Syntax Slug', { reducedMotion: true })).toEqual([])
+})

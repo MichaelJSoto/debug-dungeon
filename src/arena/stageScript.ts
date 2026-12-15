@@ -1,0 +1,96 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Turns one turn's fight log into the playback steps the arena animates and the live region reads aloud.
+ * Decision: A pure function, so the playback is tested without a canvas. Each step says in plain words what happened, so a player who cannot see the arena gets the same story. The first 12 steps take 200 ms and later ones 80 ms, so a long program still plays back in a few seconds; reduced motion keeps the same timing and the arena swaps movement for fades.
+ */
+import type { FightEvent } from '../core/fight.ts'
+import type { ProgramLine } from '../core/program.ts'
+import type { StageStep, StageStepBody } from './types.ts'
+
+/** How long each of the first steps takes. */
+const STEP_MS = 200
+/** How long each step after the first few takes, so long turns stay short. */
+const QUICK_STEP_MS = 80
+/** How many steps play at the full length before they speed up. */
+const FULL_STEPS = 12
+
+// Builds the playback steps for a turn's events, given the program panel lines and the bug's name.
+export function stageScript(
+  events: readonly FightEvent[],
+  lines: readonly ProgramLine[],
+  bugName: string,
+  opts: { reducedMotion: boolean },
+): StageStep[] {
+  // Reduced motion changes how the arena draws a step, not when it happens, so timing ignores it.
+  void opts.reducedMotion
+  let current: number | null = null
+  const steps: StageStep[] = []
+  for (const event of events) {
+    const body = toBody(event, lines, current)
+    if (body.kind === 'highlight') current = body.line
+    steps.push({ ...body, ms: steps.length < FULL_STEPS ? STEP_MS : QUICK_STEP_MS, say: sentence(body, lines, current, bugName) })
+  }
+  return steps
+}
+
+// Maps one fight event to what the arena shows; a card event finds its line, a NameError uses the line that was running.
+function toBody(event: FightEvent, lines: readonly ProgramLine[], current: number | null): StageStepBody {
+  switch (event.kind) {
+    case 'ran':
+      return { kind: 'highlight', line: lineOf(lines, event.cardUid) ?? current ?? 0 }
+    case 'damage':
+      return event.target === 'bug' ? { kind: 'hitBug', amount: event.amount } : { kind: 'hitPlayer', amount: event.amount }
+    case 'heal':
+      return { kind: 'healBug', amount: event.amount }
+    case 'fizzle':
+      return { kind: 'fizzle', line: lineOf(lines, event.cardUid), reason: event.reason }
+    case 'nameError':
+      return { kind: 'nameError', line: current }
+    case 'blocked':
+    case 'bugTurn':
+    case 'squashed':
+    case 'loopBroken':
+      return { kind: event.kind }
+  }
+}
+
+// Returns the index of the first panel line a card wrote, or null when no line belongs to it.
+function lineOf(lines: readonly ProgramLine[], cardUid: string): number | null {
+  const index = lines.findIndex((l) => l.cardUid === cardUid)
+  return index === -1 ? null : index
+}
+
+// Returns the code on a line without its indent or a header's colon, or null when there is no such line.
+function codeOn(lines: readonly ProgramLine[], line: number | null): string | null {
+  if (line === null || !lines[line]) return null
+  return lines[line].text.trim().replace(/:$/, '')
+}
+
+// Writes the plain sentence the live region reads for a step.
+function sentence(body: StageStepBody, lines: readonly ProgramLine[], current: number | null, bug: string): string {
+  const code = codeOn(lines, current)
+  switch (body.kind) {
+    case 'highlight':
+      return `Running ${codeOn(lines, body.line) ?? 'the next line'}.`
+    case 'hitBug':
+      return code ? `${code} hits the ${bug} for ${body.amount}.` : `The ${bug} takes ${body.amount} damage.`
+    case 'hitPlayer':
+      return `The ${bug} hits you for ${body.amount}.`
+    case 'healBug':
+      return `The ${bug} heals ${body.amount}.`
+    case 'blocked':
+      return 'Your try block catches the hit.'
+    case 'fizzle':
+      return body.reason
+    case 'bugTurn':
+      return `The ${bug}'s turn.`
+    case 'squashed':
+      return `squash() flattens the ${bug}.`
+    case 'loopBroken':
+      return `break stops the ${bug}'s loop.`
+    case 'nameError':
+      return 'NameError: x is not defined, so print(x) does nothing.'
+  }
+}
