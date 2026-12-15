@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the typed round screen in a real browser: real Pyodide boots under the site's Content Security Policy, a wrong answer shows its error and costs HP, the right answer passes every test, and Continue leaves the room.
- * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types.
+ * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types. Text checks match whole elements exactly, since the screen reader's live region repeats the same words inside a longer sentence.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -47,19 +47,19 @@ test('a wrong answer costs HP and the right answer passes every test', async ({ 
   test.setTimeout(120_000)
   const csp = cspMessages(page)
   await page.goto('/tests/e2e/typed.html')
-  await expect(page.getByText('HP 40 of 40')).toBeVisible()
+  await expect(page.getByText('HP 40 of 40', { exact: true })).toBeVisible()
 
   await typeCode(page, 'def add_bonus(text):\n    return text + 3')
   await page.getByRole('button', { name: 'Run code' }).click()
-  await expect(page.getByText('TypeError on line 2')).toBeVisible(BOOT_WAIT)
-  await expect(page.getByText('HP 37 of 40')).toBeVisible(BOOT_WAIT)
+  await expect(page.getByText('TypeError on line 2', { exact: true })).toBeVisible(BOOT_WAIT)
+  await expect(page.getByText('HP 37 of 40', { exact: true })).toBeVisible(BOOT_WAIT)
   await saveShot(page, 'typed-error')
 
   await typeCode(page, 'def add_bonus(text):\n    return int(text) + 3')
   await page.getByRole('button', { name: 'Run code' }).click()
   const tests = page.getByRole('list', { name: 'Tests' })
   await expect(tests.getByText('Passed', { exact: true })).toHaveCount(3, BOOT_WAIT)
-  await expect(page.getByText('HP 37 of 40')).toBeVisible()
+  await expect(page.getByText('HP 37 of 40', { exact: true })).toBeVisible()
   const results = await new AxeBuilder({ page }).analyze()
   expect(results.violations.map((v) => v.id)).toEqual([])
   await saveShot(page, 'typed-passed')
