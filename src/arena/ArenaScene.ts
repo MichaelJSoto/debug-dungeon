@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The Phaser scene behind the fight screen: draws the current bug and plays each step of a turn (wobbles, floating numbers, the squash).
  * Decision: The scene only decorates. React owns every button and all the text, the canvas is hidden from screen readers, and each step's meaning is also read out by the live region. Commands that arrive before Phaser is ready wait in a queue. Reduced motion swaps every movement for a fade of the same length.
  */
@@ -9,6 +9,7 @@ import Phaser from 'phaser'
 import { PALETTES } from '../ui/tokens.ts'
 import type { Palette } from '../ui/tokens.ts'
 import { drawSketch } from './drawSketch.ts'
+import { floatLeft, floatSize, hpChange } from './floatText.ts'
 import { SKETCHES } from './sketches.ts'
 import type { ArenaCommand, ArenaSubject, StageStep } from './types.ts'
 
@@ -18,6 +19,8 @@ export const ARENA_HEIGHT = 360
 /** Where the bug stands and where hits on the player show. */
 const BUG_AT = { x: 430, y: 176 }
 const PLAYER_AT = { x: 150, y: 270 }
+/** Where the bug's HP changes show: to the right of its head, clear of the sketch. */
+const BUG_HP_AT = { x: 480, y: 96 }
 /** The bug sketch is drawn at twice its shown size so lines stay sharp. */
 const SKETCH_PIXELS = 512
 const SKETCH_SHOWN = 240
@@ -98,14 +101,14 @@ export class ArenaScene extends Phaser.Scene {
     switch (step.kind) {
       case 'hitBug':
         this.wobble(step.ms)
-        this.float(`× ${step.amount}`, this.palette.damage, BUG_AT.x + 70, BUG_AT.y - 80, step.ms, NUMBER_FONT)
+        this.float(hpChange(-step.amount), this.palette.damage, BUG_HP_AT.x, BUG_HP_AT.y, step.ms, NUMBER_FONT, 'left')
         return
       case 'healBug':
-        this.float(`+ ${step.amount}`, this.palette.heal, BUG_AT.x + 70, BUG_AT.y - 80, step.ms, NUMBER_FONT)
+        this.float(hpChange(step.amount), this.palette.heal, BUG_HP_AT.x, BUG_HP_AT.y, step.ms, NUMBER_FONT, 'left')
         return
       case 'hitPlayer':
         if (!this.reducedMotion) this.cameras.main.shake(step.ms, 0.004)
-        this.float(`× ${step.amount}`, this.palette.damage, PLAYER_AT.x, PLAYER_AT.y, step.ms, NUMBER_FONT)
+        this.float(hpChange(-step.amount), this.palette.damage, PLAYER_AT.x, PLAYER_AT.y, step.ms, NUMBER_FONT)
         return
       case 'blocked':
         this.float('blocked', this.palette.ink, PLAYER_AT.x, PLAYER_AT.y, step.ms, WORD_FONT)
@@ -149,9 +152,11 @@ export class ArenaScene extends Phaser.Scene {
     this.tweens.add({ targets: bug, x: BUG_AT.x + 8, duration: ms / 4, yoyo: true, repeat: 1, ease: 'Cubic.easeOut', onComplete: () => bug.setX(BUG_AT.x) })
   }
 
-  // Floats a short word or number that rises and fades over ms, or only fades under reduced motion.
-  private float(text: string, color: string, x: number, y: number, ms: number, fontFamily: string): void {
-    const label = this.add.text(x, y, text, { fontFamily, fontSize: '34px', color }).setOrigin(0.5)
+  // Floats a short word or number that rises and fades over ms, or only fades under reduced motion; x is its middle, or its left edge when asked.
+  private float(text: string, color: string, x: number, y: number, ms: number, fontFamily: string, from: 'middle' | 'left' = 'middle'): void {
+    const fontSize = `${floatSize(this.scale.displayScale.y)}px`
+    const label = this.add.text(x, y, text, { fontFamily, fontSize, color }).setOrigin(from === 'left' ? 0 : 0.5, 0.5)
+    if (from === 'left') label.setX(floatLeft(x, label.width, ARENA_WIDTH))
     this.tweens.add({
       targets: label,
       alpha: 0,
