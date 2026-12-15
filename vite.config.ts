@@ -1,14 +1,15 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.7
+ * Version: 1.8
  * Intent: Vite build and server settings for the Debug Dungeon web app.
- * Decision: Both dev and preview servers send COOP and COEP so the page is cross-origin isolated; preview also sends the site's Content Security Policy so end-to-end tests run under what ships, only a test-mode build adds the runner, arena, fight, typed, map and between rooms test pages, the build writes a manifest so scripts/check-entry.ts can prove the first screen stays light, and the worker is told the Pyodide version so it loads from that version's folder.
+ * Decision: Both dev and preview servers send COOP and COEP so the page is cross-origin isolated; preview also sends the site's Content Security Policy so end-to-end tests run under what ships, only a test-mode build adds the runner, arena, fight, typed, map and between rooms test pages, the build writes a manifest so scripts/check-entry.ts can prove the first screen stays light, the worker is told the Pyodide version so it loads from that version's folder, and every build carries its own version and writes it to version.json so an open page can tell when a newer one is online.
  */
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
+import type { Plugin } from 'vite'
 
 /** The site's Content Security Policy, the same string public/_headers ships (a unit test keeps the two equal). */
 export const CONTENT_SECURITY_POLICY =
@@ -18,6 +19,27 @@ export const CONTENT_SECURITY_POLICY =
 export const PYODIDE_VERSION = (
   JSON.parse(readFileSync(new URL('./node_modules/pyodide/package.json', import.meta.url), 'utf8')) as { version: string }
 ).version
+
+/** Returns the build version: the package version plus the first seven characters of the commit, or "dev" for a local build. */
+export function buildVersion(packageVersion: string, sha: string | undefined): string {
+  return `${packageVersion}+${sha ? sha.slice(0, 7) : 'dev'}`
+}
+
+/** This build's version; CI sets GITHUB_SHA. */
+export const BUILD_VERSION = buildVersion(
+  (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version,
+  process.env.GITHUB_SHA,
+)
+
+// Writes version.json next to index.html so an open page can ask which version is online.
+function versionFile(): Plugin {
+  return {
+    name: 'version-file',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: `${JSON.stringify({ version: BUILD_VERSION })}\n` })
+    },
+  }
+}
 
 // Cross-origin isolation headers, shared by the dev and preview servers.
 const isolationHeaders = {
@@ -43,8 +65,8 @@ function pages(mode: string): Record<string, string> {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
-  define: { __PYODIDE_VERSION__: JSON.stringify(PYODIDE_VERSION) },
+  plugins: [react(), versionFile()],
+  define: { __PYODIDE_VERSION__: JSON.stringify(PYODIDE_VERSION), __BUILD_VERSION__: JSON.stringify(BUILD_VERSION) },
   server: { headers: isolationHeaders },
   preview: { headers: { ...isolationHeaders, 'Content-Security-Policy': CONTENT_SECURITY_POLICY } },
   worker: { format: 'es' },
