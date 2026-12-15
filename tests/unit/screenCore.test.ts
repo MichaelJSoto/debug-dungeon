@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the rule additions the screens need: turn playback events, program lines tagged by card, nested loop names, card text, typed bugs and bug reports.
  * Decision: The playback events are new kinds added beside the stage 1 events, so these tests also run the old fight and bug suites unchanged; card text is checked word for word because it is what the player reads.
  */
@@ -139,7 +139,7 @@ describe('card text', () => {
     expect(face.code.length).toBeGreaterThan(0)
     expect(face.effect).toMatch(/\.$/)
     expect(face.label).toContain(`costs ${card.cost} Compute`)
-    expect(`${face.code}${face.effect}${face.label}`).not.toMatch(/—/)
+    expect(`${face.code}${face.effect}${face.label}`).not.toMatch(/\u2014/)
   })
 })
 
@@ -160,12 +160,12 @@ describe('typed bugs and bug reports', () => {
     expect(report.whatItDid.length).toBeGreaterThan(0)
     expect(report.concept.length).toBeGreaterThan(0)
     expect([1, 2, 3]).toContain(report.tier)
-    expect(JSON.stringify(report)).not.toMatch(/—/)
+    expect(JSON.stringify(report)).not.toMatch(/\u2014/)
   })
 
   // Checks no intent text or typed bug intro uses an em dash.
   test('every BugDef intent text and TYPED_BUGS intro has no em dash', () => {
     const text = JSON.stringify([Object.values(BUGS).map((b) => b.intentText), Object.values(TYPED_BUGS).map((b) => b.intro)])
-    expect(text).not.toMatch(/—/)
+    expect(text).not.toMatch(/\u2014/)
   })
 })
