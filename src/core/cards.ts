@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.0
+ * Date: 2026-12-15
+ * Version: 1.1
  * Intent: Card data for the fight deck: the seven base cards, their Compute costs and values, and how a card instance is built.
  * Decision: Costs and values live in one CARD_DEFS table so balance changes are data edits, and makeCard copies them so no card ever shares an object with the table.
  */
@@ -57,6 +57,11 @@ export function makeCard(id: CardId, uid: string, opts: { upgraded?: boolean; co
   if (upgraded) Object.assign(card, UPGRADES[id])
   if (id === 'if') card.condition = { ...(opts.condition ?? DEFAULT_CONDITION) }
   return card
+}
+
+// Builds the upgraded copy of a card, keeping its uid and any if condition.
+export function upgradedCopy(card: Card): Card {
+  return makeCard(card.id, card.uid, { upgraded: true, condition: card.condition })
 }
 
 // Says whether a card opens a block (if, for, try) whose body is the next card.

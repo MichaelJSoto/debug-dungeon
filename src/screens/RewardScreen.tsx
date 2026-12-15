@@ -1,12 +1,13 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The card reward after a fight: pick one of three cards to add to the deck, or upgrade a card already in it, or skip.
  * Decision: Picking a card only marks it (aria-pressed), so a stray tap never changes the deck; the confirm button then appears as the one accent, worded for what it does (Add to deck or Upgrade card). Before a pick there is no accent at all, since nothing is the obvious next press. Skip is quiet, a side path.
  */
 import { useState } from 'react'
 import { useGame } from '../app/GameProvider.tsx'
+import { upgradedEffect } from '../core/cardText.ts'
 import { upgradeable } from '../core/rewards.ts'
 import { Button } from '../ui/Button.tsx'
 import { CardFace } from '../ui/CardFace.tsx'
@@ -61,6 +62,7 @@ export function RewardScreen() {
                 <CardFace
                   key={card.uid}
                   card={card}
+                  upgradeTo={upgradedEffect(card)}
                   note="Upgrade free"
                   pressed={pick !== null && 'upgrade' in pick && pick.upgrade === card.uid}
                   onPress={() => choose({ upgrade: card.uid })}

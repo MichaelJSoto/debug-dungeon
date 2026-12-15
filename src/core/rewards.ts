@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Card rewards after a fight and the shop's deck changes: buy a card, upgrade a card, remove a card.
  * Decision: Prices and the reward pool are data at the top of the file so balance changes are edits, not code. Shop actions return a new run or the reason they refused, and never change the run they are given. The tutorial's rewards are fixed so every new player gets the guard card before the Null Pointer Beetle.
  */
-import { makeCard } from './cards.ts'
+import { makeCard, upgradedCopy } from './cards.ts'
 import type { Card, CardId, Condition } from './cards.ts'
 import type { Rng } from './rng.ts'
 import type { RunState } from './run.ts'
@@ -79,9 +79,7 @@ export function addCard(run: RunState, card: Card): RunState {
 export function applyUpgrade(run: RunState, uid: string): RunState {
   return {
     ...run,
-    deck: run.deck.map((c) =>
-      c.uid === uid && upgradeable([c]).length === 1 ? makeCard(c.id, c.uid, { upgraded: true, condition: c.condition }) : structuredClone(c),
-    ),
+    deck: run.deck.map((c) => (c.uid === uid && upgradeable([c]).length === 1 ? upgradedCopy(c) : structuredClone(c))),
   }
 }
 

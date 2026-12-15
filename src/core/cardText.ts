@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The words on a card: its line of Python, one short line on what it does, and the full label a screen reader reads.
  * Decision: Built from the card's own values, so an upgrade or a different if condition changes the text with no second table to keep in step. The code line is what the card writes when played on its own; print shows print("hit") even though after x = 5 it becomes print(x), and its effect line says so. The spoken part (upgrade and cost) is kept apart so a hand card can read it out between its code and effect, making the card's name the same as its label.
  */
-import { DEFAULT_CONDITION } from './cards.ts'
+import { DEFAULT_CONDITION, upgradedCopy } from './cards.ts'
 import type { Card, Condition } from './cards.ts'
 
 /** What a card face shows and what assistive tech reads for it. */
@@ -55,6 +55,11 @@ function codeAndEffect(card: Card): { code: string; effect: string } {
     case 'squash':
       return { code: 'squash()', effect: 'Finishes a bug under 10 HP. Otherwise deals 1 damage.' }
   }
+}
+
+/** What a card will do once it is upgraded, worded from the upgraded card itself so it always matches what the player gets. */
+export function upgradedEffect(card: Card): string {
+  return codeAndEffect(upgradedCopy(card)).effect
 }
 
 /** The words for a card face and its screen reader label. */

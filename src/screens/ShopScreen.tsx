@@ -1,14 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The shop: three cards for sale, upgrading a deck card, removing a deck card, and Leave.
  * Decision: Everything for sale stays in view even when the player can't afford it; those cards stay focusable with aria-disabled and say "Needs 20 Bug Bounty", so the price and the gap are read, not guessed from a grey look. Upgrade and remove open one list at a time, and each card in it says its price. The last card can't be removed, and the shop says why in words. Leave is the one accent, since buying is optional.
  */
 import { useState } from 'react'
 import { useGame } from '../app/GameProvider.tsx'
 import type { Card } from '../core/cards.ts'
-import { cardFace } from '../core/cardText.ts'
+import { cardFace, upgradedEffect } from '../core/cardText.ts'
 import { SHOP_PRICES, upgradeable } from '../core/rewards.ts'
 import { Button } from '../ui/Button.tsx'
 import { CardFace } from '../ui/CardFace.tsx'
@@ -95,6 +95,7 @@ export function ShopScreen() {
                   key={card.uid}
                   card={card}
                   disabled={run.bounty < SHOP_PRICES.upgrade}
+                  upgradeTo={upgradedEffect(card)}
                   {...priceWords('Upgrade', SHOP_PRICES.upgrade, run.bounty)}
                   onPress={() => spend(card, SHOP_PRICES.upgrade, { upgrade: card.uid }, 'Upgraded')}
                 />

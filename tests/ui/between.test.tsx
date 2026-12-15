@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest and the end of a run.
  * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring.
  */
@@ -117,6 +117,21 @@ test('upgrading a card from the reward marks it upgraded', async () => {
   await user.click(screen.getByRole('button', { name: 'Upgrade card' }))
   await user.click(await screen.findByRole('button', { name: 'Deck, 10 cards' }))
   expect(within(screen.getByRole('list', { name: 'Your deck' })).getByText(/upgraded/)).toBeInTheDocument()
+})
+
+// Checks every card in an upgrade list says what it does now and what it will do, in the reward and the shop, even when the player is short.
+test.each([
+  ['the reward', () => onReward(), 'Upgrade a card instead'],
+  ['the shop', () => onShop(50), 'Upgrade a card (30)'],
+  ['the shop with too little Bug Bounty', () => onShop(10), 'Upgrade a card (30)'],
+])('%s says what each upgrade does before it is picked', async (_where, state, open) => {
+  renderAt(state())
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: open }))
+  const choices = within(screen.getByRole('group', { name: 'Cards you can upgrade' }))
+  expect(choices.getAllByRole('button', { name: /Deals 3 damage\. After upgrade: Deals 4 damage\./ }).length).toBeGreaterThan(0)
+  expect(choices.getByRole('button', { name: /Runs the next card 3 times\. After upgrade: Runs the next card 4 times\./ })).toBeInTheDocument()
+  expect(choices.getByRole('button', { name: /Blocks 1 hit, then runs the next card\. After upgrade: Blocks 2 hits, then runs the next card\./ })).toBeInTheDocument()
 })
 
 // Checks Skip goes back to the map and leaves the deck as it was.
