@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Plays the start of the first day end to end on laptop, tablet and phone sizes: start the tutorial, beat the moth with break and prints, read the bug report, pick a reward card, solve the first typed room in real Python and reach the map, with no console errors and no Content Security Policy problems on the way.
- * Decision: The laptop plays with the keyboard alone (focus and Enter, a key to skip each turn) and the tablet and phone play by tapping, so both ways a player moves through the game are covered on the real game page under the site's own Content Security Policy.
+ * Decision: The laptop plays with the keyboard alone (focus and Enter, a key to skip each turn) and the tablet and phone play by tapping, so both ways a player moves through the game are covered on the real game page under the site's own Content Security Policy. After each skipped turn the test waits out the game's short pause, because the new turn shows before the game takes input again and a fast test would lose every press.
  */
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -13,6 +13,8 @@ import { saveShot } from './support/shots.ts'
 const BOOT_WAIT = { timeout: 60_000 }
 /** The most turns the moth fight may take before the test gives up. */
 const MAX_TURNS = 12
+/** How long to wait after a skipped turn, in milliseconds: a little longer than SKIP_GUARD_MS in FightScreen.tsx, the time the game ignores presses so that the one that skipped does nothing else. */
+const AFTER_SKIP = 500
 
 // Presses a control the way this device would: Enter on the keyboard for the laptop, a tap for touch devices.
 async function press(page: Page, target: Locator): Promise<void> {
@@ -57,6 +59,7 @@ async function beatTheMoth(page: Page): Promise<void> {
     const next = page.locator('.fight-bug').getByText(`Turn ${turn + 1}`, { exact: true }).or(report)
     await expect(next.first()).toBeVisible({ timeout: 15_000 })
     if (await report.isVisible()) return
+    await page.waitForTimeout(AFTER_SKIP)
   }
   throw new Error(`The moth was still standing after ${MAX_TURNS} turns`)
 }
