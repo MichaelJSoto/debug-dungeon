@@ -1,0 +1,29 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Every action a screen can send to the game flow, in one list, so each screen only ever speaks this small vocabulary.
+ * Decision: Actions carry plain data only (uids, seeds, times, runner results); anything random or time based is chosen by the caller and passed in, so the reducer stays pure and every run can be replayed from its actions.
+ */
+import type { Difficulty } from '../core/run.ts'
+import type { SaveData } from '../core/save.ts'
+import type { RoundResult } from '../runner/types.ts'
+
+/** One thing the player (or the app around the game) did. */
+export type GameAction =
+  | { type: 'startTutorial' }
+  | { type: 'startRun'; seed: string; difficulty: Difficulty }
+  | { type: 'enterRoom'; roomId: string }
+  | { type: 'playCard'; uid: string }
+  | { type: 'takeBack'; uid: string }
+  | { type: 'endTurn' }
+  | { type: 'typedResult'; result: RoundResult; nowMs: number }
+  | { type: 'typedStart'; nowMs: number }
+  | { type: 'useHint'; kind: 'syntax' | 'full' }
+  | { type: 'continue' }
+  | { type: 'chooseReward'; pick: { card: string } | { upgrade: string } | 'skip' }
+  | { type: 'shop'; buy: { card: string } | { upgrade: string } | { remove: string } }
+  | { type: 'rest' }
+  | { type: 'toTitle' }
+  | { type: 'settings'; patch: Partial<SaveData['settings']> }
+  | { type: 'saveResult'; ok: boolean }
