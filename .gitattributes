@@ -1,0 +1,6 @@
+# Programmer: Michael Soto
+# Date: 2026-12-15
+# Version: 1.0
+# Intent: Keeps text files on LF line endings on every computer, so the tests read the same bytes on Windows as they do in CI.
+# Decision: Git for Windows turns LF into CRLF on checkout unless the repo says otherwise, so the rule lives here instead of in each person's Git settings. Git still detects images and other binary files by itself.
+* text=auto eol=lf
