@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Every action a screen can send to the game flow, in one list, so each screen only ever speaks this small vocabulary.
  * Decision: Actions carry plain data only (uids, seeds, times, runner results); anything random or time based is chosen by the caller and passed in, so the reducer stays pure and every run can be replayed from its actions.
  */
@@ -27,3 +27,4 @@ export type GameAction =
   | { type: 'toTitle' }
   | { type: 'settings'; patch: Partial<SaveData['settings']> }
   | { type: 'saveResult'; ok: boolean }
+  | { type: 'continueRun' }
