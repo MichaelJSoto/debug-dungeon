@@ -1,19 +1,32 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: A plain text box for Python, used while CodeMirror loads and in the screen tests.
- * Decision: It follows the same keyboard rules as the real editor: Tab puts in four spaces, and Tab right after Escape moves on to the next control, so a keyboard user is never trapped. Inserting goes through setRangeText so the cursor lands after the new text.
+ * Decision: It follows the same keyboard rules as the real editor: Tab puts in four spaces, and Tab right after Escape moves on to the next control, so a keyboard user is never trapped. Inserting goes through setRangeText so the cursor lands after the new text. The cursor is noted in a layout effect's cleanup, which runs while the box is still on the page and focused.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { KeyboardEvent } from 'react'
 import { ESCAPE_WINDOW_MS, INDENT } from './editorTypes.ts'
-import type { EditorProps } from './editorTypes.ts'
+import type { SwapProps } from './editorTypes.ts'
 
 // Renders the plain Python text box.
-export function PlainEditor({ value, onChange, disabled, label, describedBy, editorRef }: EditorProps) {
+export function PlainEditor({ value, onChange, disabled, label, describedBy, editorRef, cursorNote }: SwapProps) {
   const box = useRef<HTMLTextAreaElement>(null)
   const escapedAt = useRef(-Infinity)
+
+  // Notes the cursor as the box leaves, for the editor that takes its place.
+  useLayoutEffect(() => {
+    const el = box.current!
+    return () => {
+      const backward = el.selectionDirection === 'backward'
+      cursorNote.current = {
+        focused: document.activeElement === el,
+        anchor: backward ? el.selectionEnd : el.selectionStart,
+        head: backward ? el.selectionStart : el.selectionEnd,
+      }
+    }
+  }, [cursorNote])
 
   // Puts text at the cursor and reports the new code.
   useEffect(() => {

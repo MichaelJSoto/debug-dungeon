@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Layout and look of the typed round screen: the speaker and numbers, the challenge, hints, the editor, Run code, the test list, printed output and the code keys row.
  * Decision: One readable column that never gets wider than a line of code wants, so the editor and the test list line up on every screen. The editor uses JetBrains Mono at the body size and wraps long lines instead of scrolling sideways. Passed and Didn't pass are words beside a drawn check or cross, so color only backs them up. On touch screens the code keys sit fixed at the bottom, and the screen leaves room for them so nothing hides under the row.
  */
@@ -40,14 +40,18 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
+  white-space: nowrap;
 }
 
+/* One dot per check; on a narrow screen they wrap to a second row beside the count. */
 .check-marks {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
 }
 
 .check-mark {
+  flex: none;
   width: 0.7rem;
   height: 0.7rem;
   border: 2px solid var(--ink);
@@ -222,6 +226,31 @@
   font-family: var(--font-code);
   font-size: 0.9rem;
   overflow-wrap: anywhere;
+}
+
+.test-values {
+  display: contents;
+}
+
+/* Printed output: Expected and Got as two columns, each with its lines under its name. */
+.test-row[data-printed] .test-values {
+  display: flex;
+  gap: 0.2rem 1.5rem;
+}
+
+.test-row[data-printed] .test-want,
+.test-row[data-printed] .test-got {
+  display: flex;
+  flex-direction: column;
+  min-width: 4.5rem;
+}
+
+.test-row[data-printed] .test-mark {
+  align-self: flex-start;
+}
+
+.test-row[data-printed] .test-values code {
+  white-space: pre-wrap;
 }
 
 .output h3 {

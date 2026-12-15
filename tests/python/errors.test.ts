@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.0
+ * Date: 2026-12-15
+ * Version: 1.1
  * Intent: Checks how the harness reports trouble in the player's code: syntax errors, exceptions, blocked imports, missing functions, runaway output and behavior checks.
  * Decision: A tiny made-up challenge drives most cases so each test isolates one rule, and plainError is checked directly because its lines are also the Rubber Duck's words.
  */
@@ -35,6 +35,9 @@ const printHi: Challenge = {
   hints: { syntax: '', full: '' },
   damageOnFail: 1,
 }
+
+/** A stdout round that expects two lines, for how printed text is shown. */
+const printTwo: Challenge = { ...printHi, id: 'test-print-two', prompt: 'Print a, then b.', valueTests: [{ stdout: 'a\nb' }], reference: 'print("a")\nprint("b")' }
 
 describe('errors in the player code', () => {
   // Checks that a missing colon is a SyntaxError on line 1, with a plain line for the player.
@@ -137,6 +140,26 @@ describe('other outcomes', () => {
     expect(result.tests).toHaveLength(1)
     expect(result.tests[0].passed).toBe(false)
     expect(result.tests[0].got).toContain('add_bonus')
+  })
+
+  // Checks that a space the player can't see keeps the quotes on both sides, so a failed check never looks like a match.
+  test('printed text with an unseen space is shown with its quotes', async () => {
+    const result = await runChallenge(py, printTwo, 'print("a ")\nprint("b")')
+    expect(result.tests).toEqual([{ label: 'output', passed: false, expected: "'a\\nb'", got: "'a \\nb'" }])
+  })
+
+  // Checks that long printed output is cut after 10 lines in the test list, so one check never fills the screen.
+  test('printed text in the test list stops after 10 lines', async () => {
+    const result = await runChallenge(py, printTwo, 'for i in range(50):\n    print(i)')
+    expect(result.tests[0].expected).toBe('a\nb')
+    expect(result.tests[0].got).toBe('0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n...')
+    expect(result.stdout.split('\n')).toHaveLength(51)
+  })
+
+  // Checks that a program that prints nothing sends empty text, which the screen shows as "nothing".
+  test('no printed text is sent as empty text', async () => {
+    const result = await runChallenge(py, printTwo, 'x = 1')
+    expect(result.tests).toEqual([{ label: 'output', passed: false, expected: 'a\nb', got: '' }])
   })
 
   // Checks that output past 10,000 characters stops the round as failed with "Too much output".

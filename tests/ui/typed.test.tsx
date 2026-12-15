@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks the typed round screen: the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output and the code keys.
  * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test.
  */
@@ -146,7 +146,7 @@ test('a passed result shows the next screen after the last challenge', async () 
 // Checks a bug room's win goes to the bug report.
 test('a passed elite round shows the bug report after Continue', async () => {
   const user = userEvent.setup()
-  const passed: RoundResult = { status: 'passed', tests: [{ label: 'output', passed: true, expected: "'1\\n2'", got: "'1\\n2'" }], behavior: [], stdout: '1\n2\n' }
+  const passed: RoundResult = { status: 'passed', tests: [{ label: 'output', passed: true, expected: '1\n2', got: '1\n2' }], behavior: [], stdout: '1\n2\n' }
   renderTyped(typedRoom('elite'), fakeRunner([passed]))
   expect(screen.getByRole('heading', { level: 1, name: 'Off-by-One Spider' })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Run code' }))
@@ -190,6 +190,25 @@ test('Checks left drops to the later challenges once the first wire has passed',
   await user.click(screen.getByRole('button', { name: 'Run code' }))
   await screen.findByRole('button', { name: 'Next challenge' }, RUN_WAIT)
   expect(screen.getByText('Checks left: 11')).toBeInTheDocument()
+})
+
+// Checks there is one dot for every check left, even for the boss, which has the most.
+test('the dots match the number of checks left', () => {
+  renderTyped(typedRoom('boss'), fakeRunner([]))
+  expect(screen.getByText('Checks left: 15')).toBeInTheDocument()
+  expect(document.querySelectorAll('.check-mark')).toHaveLength(15)
+})
+
+// Checks printed output is listed as the lines the player would see, with Expected and Got side by side, and no output says so.
+test('a printed output check shows its lines, and no output says nothing', async () => {
+  const user = userEvent.setup()
+  const failed: RoundResult = { status: 'failed', tests: [{ label: 'output', passed: false, expected: '1\n2\n3', got: '' }], behavior: [], stdout: '' }
+  renderTyped(typedRoom('elite'), fakeRunner([failed]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  const row = await within(await screen.findByRole('list', { name: 'Tests' }, RUN_WAIT)).findByRole('listitem', {}, RUN_WAIT)
+  expect(row).toHaveAttribute('data-printed', 'true')
+  expect(row.querySelector('.test-want code')!.textContent).toBe('1\n2\n3')
+  expect(row.querySelector('.test-got code')!.textContent).toBe('nothing')
 })
 
 // Checks the cost of a miss sits by Run code, matches the challenge, and goes once there is nothing left to run.

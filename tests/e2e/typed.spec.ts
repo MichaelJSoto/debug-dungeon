@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks the typed round screen in a real browser: real Pyodide boots under the site's Content Security Policy, a wrong answer shows its error and costs HP, the right answer passes every test, and Continue leaves the room.
  * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types. Text checks match whole elements exactly, since the screen reader's live region repeats the same words inside a longer sentence.
  */
@@ -18,6 +18,19 @@ async function typeCode(page: Page, code: string): Promise<void> {
   await page.locator('.cm-content').click()
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.insertText(code)
+}
+
+// Holds the code editor back, so the plain text box stays on the page until the returned function lets the editor in.
+async function holdEditor(page: Page): Promise<() => void> {
+  let letIn = () => {}
+  const held = new Promise<void>((resolve) => {
+    letIn = resolve
+  })
+  await page.route('**/CodeMirrorEditor-*.js', async (route) => {
+    await held
+    await route.continue()
+  })
+  return letIn
 }
 
 // Collects console messages that mention the Content Security Policy.
@@ -50,6 +63,67 @@ test('the editor does not join symbols', async ({ page }) => {
   expect(await line.evaluate((el) => getComputedStyle(el).fontVariantLigatures)).toBe('none')
 })
 
+// Checks no key is lost when the code editor loads while the player is typing in the middle of the code.
+test('typing carries on when the code editor loads', async ({ page }) => {
+  const letIn = await holdEditor(page)
+  await page.goto('/?tutorial&room=tut-t1')
+  const box = page.locator('.plain-editor')
+  await box.click()
+  await page.keyboard.press('ControlOrMeta+Home')
+  await page.keyboard.type('abcdefghijklm')
+  await expect(box).toBeFocused()
+  letIn()
+  await page.keyboard.type('nopqrstuvwxyz', { delay: 40 })
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.type('123')
+  await expect(page.locator('.cm-line').first()).toHaveText('abcdefghijklmnopqrstuvwxyz123def add_bonus(text):')
+})
+
+// Checks a key that lands the moment the code editor appears, before React has finished setting it up, is kept where it was typed.
+test('a key pressed as the code editor appears is kept', async ({ page }) => {
+  await page.addInitScript(() => {
+    const watch = new MutationObserver(() => {
+      if (document.activeElement?.className.includes('cm-content') !== true) return
+      watch.disconnect()
+      document.execCommand('insertText', false, 'X')
+    })
+    watch.observe(document, { childList: true, subtree: true })
+  })
+  const letIn = await holdEditor(page)
+  await page.goto('/?tutorial&room=tut-t1')
+  await page.locator('.plain-editor').click()
+  await page.keyboard.press('ControlOrMeta+Home')
+  letIn()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.type('Y')
+  await expect(page.locator('.cm-line').first()).toHaveText('XYdef add_bonus(text):')
+})
+
+// Checks selected code is still selected after the code editor loads, from the same end, so the next key does what the player expects.
+test('a selection stays when the code editor loads', async ({ page }) => {
+  const letIn = await holdEditor(page)
+  await page.goto('/?tutorial&room=tut-t1')
+  await page.locator('.plain-editor').click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.press('ControlOrMeta+Shift+Home')
+  letIn()
+  await expect(page.locator('.cm-content')).toBeVisible()
+  await page.keyboard.press('Shift+ArrowRight')
+  await page.keyboard.insertText('X')
+  await expect(page.locator('.cm-content')).toHaveText('dX')
+})
+
+// Checks the code editor leaves focus alone when the player is on something else as it loads.
+test('the code editor does not take focus from a button', async ({ page }) => {
+  const letIn = await holdEditor(page)
+  await page.goto('/?tutorial&room=tut-t1')
+  const run = page.getByRole('button', { name: 'Run code' })
+  await run.focus()
+  letIn()
+  await expect(page.locator('.cm-content')).toBeVisible()
+  await expect(run).toBeFocused()
+})
+
 // Runs a wrong answer, then the right one, through real Pyodide, and leaves the room.
 test('a wrong answer costs HP and the right answer passes every test', async ({ page }) => {
   test.setTimeout(120_000)
@@ -75,6 +149,43 @@ test('a wrong answer costs HP and the right answer passes every test', async ({ 
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByRole('heading', { name: 'The floor map' })).toBeVisible()
   expect(csp).toEqual([])
+})
+
+// Checks printed output is listed on real lines with Expected beside Got, on a laptop and a small phone.
+test('printed output shows on real lines, side by side', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.goto('/?tutorial&room=tut-t3')
+  await typeCode(page, 'for i in range(3):\n    print(i)')
+  await page.getByRole('button', { name: 'Run code' }).click()
+  const row = page.locator('.test-row[data-printed]')
+  await expect(row).toBeVisible(BOOT_WAIT)
+  for (const size of [{ width: 1280, height: 720 }, { width: 375, height: 635 }]) {
+    await page.setViewportSize(size)
+    expect(await row.locator('.test-want code').innerText()).toBe('1\n2\n3')
+    expect(await row.locator('.test-got code').innerText()).toBe('0\n1\n2')
+    const want = (await row.locator('.test-want').boundingBox())!
+    const got = (await row.locator('.test-got').boundingBox())!
+    expect(Math.abs(want.y - got.y)).toBeLessThanOrEqual(1)
+    expect(got.x).toBeGreaterThan(want.x + want.width)
+    const line = await row.locator('.test-want code').evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))
+    expect((await row.locator('.test-want code').boundingBox())!.height).toBeGreaterThanOrEqual(line * 2.9)
+  }
+  await saveShot(page, 'typed-printed-phone')
+})
+
+// Checks the boss's 15 dots all fit on a small phone beside an unbroken count, with no sideways scroll.
+test('every check dot fits on a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 635 })
+  await page.goto('/?tutorial&room=boss')
+  await expect(page.getByText('Checks left: 15')).toBeVisible()
+  const dots = page.locator('.check-mark')
+  await expect(dots).toHaveCount(15)
+  for (const dot of await dots.all()) {
+    const box = (await dot.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(375)
+    expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(0.5)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 })
 
 // Checks the after hours theme keeps the note screen free of axe problems, contrast included.

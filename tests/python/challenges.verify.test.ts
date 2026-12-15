@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.0
+ * Date: 2026-12-15
+ * Version: 1.1
  * Intent: Proves every Python challenge in real Python: its reference passes and every listed wrong answer fails or errors.
  * Decision: One Pyodide instance is loaded for the whole file and every challenge runs through runChallenge, the same path the game uses, so a weak test set shows up here and is fixed in the challenge data.
  */
@@ -46,10 +46,10 @@ describe('test labels', () => {
     expect(live.tests[0].expected).toBe('2')
   })
 
-  // Checks that a stdout round labels its test "output" and shows the printed text with repr.
+  // Checks that a stdout round labels its test "output" and shows the printed text on its own lines, as the player would see it.
   test('stdout entries are labelled output', async () => {
     const result = await runChallenge(py, PYTHON_CHALLENGES['tutorial-t3'], PYTHON_CHALLENGES['tutorial-t3'].reference)
-    expect(result.tests).toEqual([{ label: 'output', passed: true, expected: "'1\\n2\\n3'", got: "'1\\n2\\n3'" }])
+    expect(result.tests).toEqual([{ label: 'output', passed: true, expected: '1\n2\n3', got: '1\n2\n3' }])
     expect(result.stdout).toBe('1\n2\n3\n')
   })
 

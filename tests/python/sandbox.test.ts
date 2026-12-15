@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.0
+ * Date: 2026-12-15
+ * Version: 1.1
  * Intent: Checks the sandboxed Python runner's walls in Node: a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no route through gc to the Pyodide API, an interrupt that keeps working after each of the named attack rounds (and the terminate path for a finalizer chain the reset does not stop), no network, and fresh state after the listed tampering rounds.
  * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes.
  */
@@ -440,7 +440,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
       await r.run('spider-range', tamper)
       const right = await r.run('spider-range', SPIDER.reference)
       expect(right.status, tamper).toBe('passed')
-      expect(right.tests[0], tamper).toEqual({ label: 'output', passed: true, expected: "'1\\n2\\n3\\n4\\n5'", got: "'1\\n2\\n3\\n4\\n5'" })
+      expect(right.tests[0], tamper).toEqual({ label: 'output', passed: true, expected: '1\n2\n3\n4\n5', got: '1\n2\n3\n4\n5' })
       expect((await r.run('spider-range', SPIDER.wrongAnswers[0].code)).status, tamper).toBe('failed')
       expect((await r.run('spider-range', 'import js')).status, tamper).toBe('blocked')
     }

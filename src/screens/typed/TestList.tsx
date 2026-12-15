@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The list of a round's checks: for each value test, what went in, what was expected and what came out, and one line per rule about how the code is written.
- * Decision: Every row says Passed or Didn't pass in words beside the check or cross, so the result never rests on an icon or a color. Rows appear one by one as the screen reveals them; the count shown is the screen's to decide.
+ * Decision: Every row says Passed or Didn't pass in words beside the check or cross, so the result never rests on an icon or a color. Rows appear one by one as the screen reveals them; the count shown is the screen's to decide. A printed output row puts Expected and Got next to each other with their real line breaks, so the two can be compared line by line.
  */
 import type { Challenge } from '../../challenges/types.ts'
 import { behaviorText } from '../../core/typedFight.ts'
@@ -30,15 +30,18 @@ export function rowCount(result: RoundResult): number {
 
 // Renders the first `shown` rows of a result.
 export function TestList({ result, challenge, shown }: { result: RoundResult; challenge: Challenge; shown: number }) {
+  const printed = challenge.entry.kind === 'stdout' || undefined
   const rows = [
     ...result.tests.map((test) => (
-      <li key={`t-${test.label}-${test.expected}`} className="test-row" data-passed={test.passed}>
+      <li key={`t-${test.label}-${test.expected}`} className="test-row" data-passed={test.passed} data-printed={printed}>
         <Mark passed={test.passed} /> <Verdict passed={test.passed} /> <code className="test-input">{test.label}</code>{' '}
-        <span className="test-want">
-          Expected <code>{test.expected}</code>
-        </span>{' '}
-        <span className="test-got">
-          Got <code>{test.got === '' ? 'nothing' : test.got}</code>
+        <span className="test-values">
+          <span className="test-want">
+            Expected <code>{test.expected}</code>
+          </span>{' '}
+          <span className="test-got">
+            Got <code>{test.got === '' ? 'nothing' : test.got}</code>
+          </span>
         </span>
       </li>
     )),
