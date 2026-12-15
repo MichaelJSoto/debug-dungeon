@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Holds the Python runner for the whole run: made when a run starts so Python loads in the background during the first card fights, and thrown away when the run ends.
- * Decision: The runner is made by a factory the app is given, so tests hand in a fake and the browser gets the real sandboxed worker. A factory that throws (no Worker in the page) or a boot that fails both read as failed, so the typed screen can offer Try again instead of breaking. Try again throws the old runner away and makes a new one. A boot that fails asks the site whether a newer version is online, because the files Pyodide needs may have been replaced by a deploy.
+ * Decision: The runner is made by a factory the app is given, so tests hand in a fake and the browser gets the real sandboxed worker. A factory that throws (no Worker in the page) or a boot that fails both read as failed, so the typed screen can offer Try again instead of breaking. Try again throws the old runner away and makes a new one. A boot that fails asks the site whether a newer version is online, because the files Pyodide needs may have been replaced by a deploy. A browser that can't run Python at all (see support.ts) never gets a runner; its status is unsupported from the start, so nothing tries to boot.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -13,8 +13,8 @@ import type { RoundResult } from '../runner/types.ts'
 import { useGame } from './GameProvider.tsx'
 import { useUpdateCheck } from './useUpdateCheck.ts'
 
-/** Where the runner is: still booting, ready for rounds, or failed to load. */
-export type RunnerStatus = 'loading' | 'ready' | 'failed'
+/** Where the runner is: still booting, ready for rounds, failed to load, or never made because the browser can't run Python. */
+export type RunnerStatus = 'loading' | 'ready' | 'failed' | 'unsupported'
 
 /** What the typed screen can do with the runner. */
 export interface RunnerApi {
@@ -40,10 +40,10 @@ export function useRunner(): RunnerApi {
   return api
 }
 
-// Keeps one runner alive while a run is going and shares it with the screens.
-export function RunnerProvider({ create, children }: { create: RunnerFactory; children: ReactNode }) {
+// Keeps one runner alive while a run is going and shares it with the screens; supported false means the browser can't run Python.
+export function RunnerProvider({ create, supported = true, children }: { create: RunnerFactory; supported?: boolean; children: ReactNode }) {
   const { state } = useGame()
-  const active = state.run !== null
+  const active = state.run !== null && supported
   const runner = useRef<PythonRunner | null>(null)
   const factory = useRef(create)
   const { check } = useUpdateCheck()
@@ -94,6 +94,7 @@ export function RunnerProvider({ create, children }: { create: RunnerFactory; ch
   // Throws the runner away and makes a fresh one.
   const retry = useCallback(() => setGeneration((g) => g + 1), [])
 
-  const api = useMemo<RunnerApi>(() => ({ status, run, retry }), [status, run, retry])
+  const shownStatus: RunnerStatus = supported ? status : 'unsupported'
+  const api = useMemo<RunnerApi>(() => ({ status: shownStatus, run, retry }), [shownStatus, run, retry])
   return <RunnerContext.Provider value={api}>{children}</RunnerContext.Provider>
 }

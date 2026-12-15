@@ -1,19 +1,34 @@
 <!doctype html>
 <!--
   Programmer: Michael Soto
-  Date: 2026-12-14
-  Version: 1.0
-  Intent: Page shell that loads the Debug Dungeon app.
-  Decision: Plain Vite entry page with no external resources, so the strict Content Security Policy holds.
+  Date: 2026-12-15
+  Version: 1.1
+  Intent: Page shell that loads the Debug Dungeon app, with the description, sharing card, theme colors and favicon a visitor or a link preview sees first.
+  Decision: Plain Vite entry page with no external resources, so the strict Content Security Policy holds. The sharing tags point at the live address so a link pasted anywhere shows the title screen card. The no-JavaScript note uses an inline style, which the policy allows, so it reads in the paper colors without the app's CSS.
 -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" href="data:," />
     <title>Debug Dungeon</title>
+    <meta name="description" content="A roguelike deck builder that teaches Python. Fight bugs with cards, then prove each concept by writing real Python in your browser." />
+    <meta name="theme-color" content="#F6F1E7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1E1D1B" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Debug Dungeon" />
+    <meta property="og:description" content="A roguelike deck builder that teaches Python. Fight bugs with cards, then prove each concept by writing real Python in your browser." />
+    <meta property="og:url" content="https://dungeon.michaeljsoto.com/" />
+    <meta property="og:image" content="https://dungeon.michaeljsoto.com/social.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Debug Dungeon title screen, drawn like a sketch on paper." />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
+    <noscript>
+      <p style="margin: 3rem auto; max-width: 32rem; padding: 0 1rem; font: 1.125rem/1.5 Verdana, sans-serif; color: #2b2a28">Debug Dungeon needs JavaScript to run.</p>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

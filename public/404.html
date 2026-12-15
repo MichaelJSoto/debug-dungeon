@@ -1,12 +1,58 @@
 <!doctype html>
+<!--
+  Programmer: Michael Soto
+  Date: 2026-12-15
+  Version: 1.1
+  Intent: The page the site shows for an address that isn't part of the game, with one clear way back.
+  Decision: Plain HTML in the paper colors with no script, so it works even when the game's files can't load, and its inline styles fit the site's Content Security Policy. It uses the game's font names with their fallbacks, which a visitor who has played already has cached. The way home is the page's one accent, styled like the game's buttons.
+-->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
     <title>Page not found | Debug Dungeon</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #F6F1E7;
+        color: #2B2A28;
+        font: 1.125rem/1.5 'Atkinson Hyperlegible', Verdana, sans-serif;
+      }
+      main { max-width: 32rem; padding: 2rem 1.25rem; }
+      h1 { font: 400 2.25rem/1.15 'Patrick Hand', 'Comic Neue', cursive; margin: 0 0 0.75rem; }
+      p { margin: 0 0 1.5rem; color: #5C574F; }
+      .home {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 1.25rem;
+        border: 2px solid #2B2A28;
+        border-radius: 10px;
+        background: #D9572B;
+        color: #1A1410;
+        font-weight: 700;
+        text-decoration: none;
+      }
+      .home:focus-visible { outline: 3px solid #1D4E89; outline-offset: 3px; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #1E1D1B; color: #EDE8DC; }
+        p { color: #B9B2A4; }
+        .home { border-color: #EDE8DC; }
+        .home:focus-visible { outline-color: #9CC3F0; }
+      }
+    </style>
   </head>
   <body>
-    <h1>This page isn't in the dungeon.</h1>
-    <p><a href="/">Back to Debug Dungeon</a></p>
+    <main>
+      <h1>This page isn't in the dungeon.</h1>
+      <p>The address may have a typo, or the page moved. The game itself is one click away.</p>
+      <a class="home" href="/">Back to Debug Dungeon</a>
+    </main>
   </body>
 </html>

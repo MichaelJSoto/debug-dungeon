@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Checks the site loads on laptop, tablet and phone sizes, in each theme, and keeps a screenshot of each.
- * Decision: The first screen check every later step builds on: the page has its main heading, nothing scrolls sideways, no console error appears (a CSP block or a missing file would show up here), the fonts come from the site itself, and a saved theme and text size show on first paint.
+ * Decision: The first screen check every later step builds on: the page has its main heading, nothing scrolls sideways, no console error appears (a CSP block or a missing file would show up here), the fonts come from the site itself, and a saved theme and text size show on first paint. It also checks the files around the game (favicon, 404 page, no-JavaScript note, sharing tags) and makes the sharing card: the paper title screen at 1200 by 630, kept with the other screenshots.
  */
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -68,4 +68,51 @@ test('high contrast and reduced motion settings reach the page', async ({ page }
   expect(await page.evaluate(() => document.documentElement.dataset.contrast)).toBe('high')
   expect(await page.evaluate(() => document.documentElement.dataset.motion)).toBe('reduced')
   await saveShot(page, 'home-high-contrast')
+})
+
+// Checks the built site serves the favicon as an SVG.
+test('the favicon is served as an SVG', async ({ request }) => {
+  const response = await request.get('/favicon.svg')
+  expect(response.status()).toBe(200)
+  expect(response.headers()['content-type']).toContain('image/svg+xml')
+})
+
+// Checks the 404 page renders on its own with one way home and no console errors.
+test('the 404 page renders with a link home', async ({ page }) => {
+  const seen = watch(page)
+  await page.goto('/404.html')
+  await expect(page.getByRole('heading', { level: 1, name: "This page isn't in the dungeon." })).toBeVisible()
+  const home = page.getByRole('link', { name: 'Back to Debug Dungeon' })
+  await expect(home).toHaveAttribute('href', '/')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await saveShot(page, '404')
+  expect(seen.errors).toEqual([])
+})
+
+// Checks the page says what it needs when JavaScript is off.
+test('with JavaScript off the page says it needs JavaScript', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false })
+  const page = await context.newPage()
+  await page.goto('/')
+  await expect(page.getByText('Debug Dungeon needs JavaScript to run.')).toBeVisible()
+  await context.close()
+})
+
+// Checks the sharing tags reach the built page.
+test('the built page carries the sharing tags', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'https://dungeon.michaeljsoto.com/social.png')
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image')
+})
+
+// Makes the sharing card: the paper title screen at 1200 by 630, saved with the other screenshots.
+test('sharing card', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'desktop', 'The card is made once, at the desktop project')
+  const context = await browser.newContext({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1, colorScheme: 'light' })
+  const page = await context.newPage()
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1, name: 'Debug Dungeon' })).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({ path: 'test-results/screens/social-card.png' })
+  await context.close()
 })
