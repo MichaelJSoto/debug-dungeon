@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The card fight screen: the bug and its next move, the arena, your HP and Compute, this turn's program, and the hand with End turn.
- * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons.
+ * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons. In the tutorial the senior dev's note sits under the bug's header, above the arena, so it never covers the hand; the moth's note changes once the first card is played.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { systemReducedMotion } from '../app/browser.ts'
@@ -24,6 +24,8 @@ import { BugHeader, HpBar } from './fight/BugHeader.tsx'
 import { Hand } from './fight/Hand.tsx'
 import { ProgramPanel } from './fight/ProgramPanel.tsx'
 import { usePlayback } from './fight/usePlayback.ts'
+import { DevNote } from './tutorial/DevNote.tsx'
+import { mothNoteKey } from '../content/seniorDevNotes.ts'
 
 /** The fixed reshuffle note. */
 export const RESHUFFLED_NOTE = 'Your draw pile ran out, so your discards were shuffled back in.'
@@ -191,6 +193,8 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
   const anyPlayable = fight.hand.some((c) => c.cost <= fight.player.compute)
   const intent = currentIntent(fight)
 
+  const noteKey = !state.tutorial || state.roomId === null ? null : state.roomId === 'tut-moth' ? mothNoteKey(fight.turn > 1 || fight.program.length > 0) : state.roomId
+
   return (
     <div className="fight">
       <div className="fight-bug">
@@ -202,6 +206,7 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
           intent={intent}
           intentText={bug.intentText[intent.kind] ?? ''}
         />
+        {noteKey && <DevNote key={noteKey} roomId={noteKey} />}
       </div>
       <div className="arena" ref={arenaBox} aria-hidden="true" />
       <section className="you" aria-label="You">

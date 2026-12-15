@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The typed round screen: the challenge in the speaker's voice, the Python editor, Run code, the test list with what went in, what was expected and what came out, hints, and every state the design asks for (booting, running, loop stopped, Python error, failed to load, long output).
- * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run.
+ * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
@@ -16,6 +16,7 @@ import type { RoundResult } from '../runner/types.ts'
 import { Button } from '../ui/Button.tsx'
 import { announce } from '../ui/LiveRegion.tsx'
 import { StickyNote } from '../ui/StickyNote.tsx'
+import { DevNote } from './tutorial/DevNote.tsx'
 import { CodeEditor } from './typed/CodeEditor.tsx'
 import { CodeKeys, useCoarsePointer } from './typed/CodeKeys.tsx'
 import { TestList, rowCount } from './typed/TestList.tsx'
@@ -208,6 +209,8 @@ export function TypedScreen() {
           </p>
         </div>
       </header>
+
+      {state.tutorial && state.roomId !== null && <DevNote key={state.roomId} roomId={state.roomId} />}
 
       <section className="challenge" aria-labelledby={`${tipId}-challenge`}>
         <h2 id={`${tipId}-challenge`} ref={challengeHeading} tabIndex={-1}>

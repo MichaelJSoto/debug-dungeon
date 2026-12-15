@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Styles for the shared pieces every screen uses: the page frame, the paper sheet, buttons, sticky notes, form choices and card faces, plus the title screen.
  * Decision: Every color is a palette variable, so themes and high contrast need nothing here. The hand-drawn edges come from uneven border radii, not images. Only the accent button is filled with the marker color; radios and checkboxes use ink, so the accent always means the one thing to press next; a picked card is marked with a thick ink outline for the same reason. Motion is color only (no moves, nothing bounces).
  */
@@ -145,6 +145,35 @@
 
 .note-lead {
   font-weight: 700;
+}
+
+/* The senior dev's tutorial note: the lesson, its lines, then the signature and Got it on one row. */
+.dev-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.dev-note p {
+  margin: 0;
+}
+
+.dev-note-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: 0.25rem;
+}
+
+.dev-note-sign {
+  font-style: italic;
+  color: var(--ink-soft);
+}
+
+.fight-bug .dev-note {
+  margin-top: 0.75rem;
 }
 
 /* Form choices: whole rows are the target, and the dot or box uses ink, never the accent. */

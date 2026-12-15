@@ -1,14 +1,15 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The rest stop: heal 30% of max HP, with the HP before and after shown, or a plain note when the player is already at full health.
- * Decision: The heal amount and the HP after are worked out with the same rest rule the game flow uses, so the button never promises a number the game won't give. At full HP the rest button would do nothing, so it isn't offered and Continue becomes the accent.
+ * Decision: The heal amount and the HP after are worked out with the same rest rule the game flow uses, so the button never promises a number the game won't give. At full HP the rest button would do nothing, so it isn't offered and Continue becomes the accent. In the tutorial the senior dev note explains the 30% heal under the header.
  */
 import { useGame } from '../app/GameProvider.tsx'
 import { rest } from '../core/run.ts'
 import { Button } from '../ui/Button.tsx'
 import { announce } from '../ui/LiveRegion.tsx'
+import { DevNote } from './tutorial/DevNote.tsx'
 
 // Renders the rest stop.
 export function RestScreen() {
@@ -35,6 +36,7 @@ export function RestScreen() {
           HP {run.hp} of {run.maxHp}
         </p>
       </header>
+      {state.tutorial && state.roomId !== null && <DevNote roomId={state.roomId} />}
       {full ? (
         <p>You're already at full health.</p>
       ) : (

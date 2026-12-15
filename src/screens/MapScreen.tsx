@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The floor map: where the player has been, which rooms they can enter next, their HP, Bug Bounty and deck.
- * Decision: The lines are a picture, but every room is a real button placed over it, named in words with "next" or "done", so keyboard, touch and screen readers get the same map. Only the rooms ahead are enabled and they form one tab stop; the arrow keys move between them and the focused one is the single accent, so the thing to press next is always the thing in focus.
+ * Decision: The lines are a picture, but every room is a real button placed over it, named in words with "next" or "done", so keyboard, touch and screen readers get the same map. Only the rooms ahead are enabled and they form one tab stop; the arrow keys move between them and the focused one is the single accent, so the thing to press next is always the thing in focus. On the tutorial's first map the senior dev note sits under the header.
  */
 import { useId, useMemo, useState } from 'react'
 import type { KeyboardEvent } from 'react'
@@ -16,6 +16,7 @@ import { ROOM_SPOKEN, ROOM_WORDS, layoutMap } from './map/layoutMap.ts'
 import type { MapSpot } from './map/layoutMap.ts'
 import { mapLines } from './map/mapLines.ts'
 import { DoneMark, RoomIcon } from './map/RoomIcon.tsx'
+import { DevNote } from './tutorial/DevNote.tsx'
 
 /** Keys that move focus to the next room ahead, and to the one before. */
 const FORWARD_KEYS = ['ArrowRight', 'ArrowDown']
@@ -133,6 +134,7 @@ export function MapScreen() {
         </div>
         <DeckList />
       </header>
+      {state.tutorial && state.visited.length === 0 && <DevNote roomId="map-first" />}
       <div className="map-board" style={{ ['--rows' as string]: rows }}>
         <svg className="map-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
           {lines.map((line) => (
