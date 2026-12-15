@@ -1,12 +1,13 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the senior dev's tutorial notes: every tutorial room has one, each is short, and none uses words that blame the player.
  * Decision: The room list comes from the real tutorial floor, so a room added later without a note fails here instead of showing an empty screen.
  */
 import { describe, expect, test } from 'vitest'
 import { SENIOR_DEV_NOTES, mothNoteKey } from '../../src/content/seniorDevNotes.ts'
+import { TYPED_BUGS } from '../../src/core/bugs.ts'
 import { tutorialFloor } from '../../src/core/floor.ts'
 
 describe('senior dev notes', () => {
@@ -41,6 +42,13 @@ describe('senior dev notes', () => {
     expect(text('tut-t3')).toMatch(/range/)
     expect(text('tut-rest')).toMatch(/30%/)
     expect(text('boss')).toMatch(/three wires/)
+  })
+
+  // Checks the boss's words are honest about retries: each miss costs HP, so they do run out.
+  test('the boss note says a miss costs HP and nothing promises endless retries', () => {
+    const note = SENIOR_DEV_NOTES.boss.lines.join(' ')
+    expect(note).toMatch(/miss costs HP/)
+    expect(`${note} ${TYPED_BUGS.logicBomb.intro}`).not.toMatch(/never run out|as often as you like/)
   })
 
   // Checks the moth shows the play-a-card note first and the intent note once a card is played.

@@ -1,15 +1,15 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The typed round screen: the challenge in the speaker's voice, the Python editor, Run code, the test list with what went in, what was expected and what came out, hints, and every state the design asks for (booting, running, loop stopped, Python error, failed to load, long output).
- * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code.
+ * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. The cost of a miss sits beside Run code, taken from the challenge itself, so the player knows it before pressing and the number can't drift from the rules. Checks left counts a pass as soon as it shows, even though the game flow only hears of it on Continue. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
 import { TYPED_BUGS } from '../core/bugs.ts'
 import { starterCode } from '../core/starterCode.ts'
-import { FULL_HINT_COST, checksLeft } from '../core/typedFight.ts'
+import { FULL_HINT_COST, applyRound, checksLeft } from '../core/typedFight.ts'
 import { useGame } from '../app/GameProvider.tsx'
 import { useRunner } from '../app/RunnerProvider.tsx'
 import type { RoundResult } from '../runner/types.ts'
@@ -107,6 +107,7 @@ export function TypedScreen() {
   const challengeHeading = useRef<HTMLHeadingElement>(null)
   const shownChallenge = useRef(challengeId)
   const tipId = useId()
+  const missId = `${tipId}-miss`
   const coarse = useCoarsePointer()
   const speakerName = typed.speaker === 'seniorDev' ? 'Note from the senior dev' : TYPED_BUGS[typed.speaker as keyof typeof TYPED_BUGS].name
   const intro = typed.speaker === 'seniorDev' ? null : TYPED_BUGS[typed.speaker as keyof typeof TYPED_BUGS].intro
@@ -187,7 +188,7 @@ export function TypedScreen() {
   const failedToLoad = phase.kind === 'failedToLoad' || runner.status === 'failed'
   const syntaxOpen = run.difficulty === 'beginner' || typed.hints.syntax
   const short = run.bounty < FULL_HINT_COST
-  const left = checksLeft(typed)
+  const left = checksLeft(phase.kind === 'passed' ? applyRound(typed, phase.result, phase.at).state : typed)
 
   return (
     <div className={coarse ? 'typed has-keys' : 'typed'}>
@@ -273,11 +274,16 @@ export function TypedScreen() {
             {typed.index + 1 < total ? 'Next challenge' : 'Continue'}
           </Button>
         ) : (
-          <Button variant="accent" aria-disabled={locked || undefined} onClick={runCode}>
+          <Button variant="accent" aria-disabled={locked || undefined} aria-describedby={missId} onClick={runCode}>
             Run code
           </Button>
         )}
         {phase.kind === 'running' && <span className="meta">Running your code...</span>}
+        {phase.kind !== 'running' && phase.kind !== 'passed' && (
+          <span id={missId} className="meta">
+            A miss costs {challenge.damageOnFail} HP.
+          </span>
+        )}
       </div>
 
       {showing && (

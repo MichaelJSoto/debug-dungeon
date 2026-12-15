@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Checks the typed round screen: the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output and the code keys.
  * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test.
  */
@@ -170,6 +170,43 @@ test('the boss shows 3 challenges in order', async () => {
   await user.click(await screen.findByRole('button', { name: 'Next challenge' }, RUN_WAIT))
   expect(screen.getByRole('heading', { level: 2, name: 'Challenge 3 of 3' })).toBeInTheDocument()
   expect(editor().value).toMatch(/^def cut_until_red\(/)
+})
+
+// Checks the count reaches 0 as soon as the only challenge passes, before Continue is pressed.
+test('Checks left is 0 once the last challenge has passed', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('tut-t1'), fakeRunner([t1Result([true, true, true])]))
+  expect(screen.getByText('Checks left: 3')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await screen.findByRole('button', { name: 'Continue' }, RUN_WAIT)
+  expect(screen.getByText('Checks left: 0')).toBeInTheDocument()
+})
+
+// Checks a passed boss challenge leaves only the later challenges' checks, before Next challenge is pressed.
+test('Checks left drops to the later challenges once the first wire has passed', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('boss'), fakeRunner([{ status: 'passed', tests: [], behavior: [], stdout: '' }]))
+  expect(screen.getByText('Checks left: 15')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await screen.findByRole('button', { name: 'Next challenge' }, RUN_WAIT)
+  expect(screen.getByText('Checks left: 11')).toBeInTheDocument()
+})
+
+// Checks the cost of a miss sits by Run code, matches the challenge, and goes once there is nothing left to run.
+test('the screen says what a miss costs before the code runs', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('tut-t1'), fakeRunner([t1Result([true, true, true])]))
+  expect(screen.getByText('A miss costs 3 HP.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Run code' })).toHaveAccessibleDescription('A miss costs 3 HP.')
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await screen.findByRole('button', { name: 'Continue' }, RUN_WAIT)
+  expect(screen.queryByText('A miss costs 3 HP.')).toBeNull()
+})
+
+// Checks the boss names its own, higher cost.
+test('the boss says a miss costs 6 HP', () => {
+  renderTyped(typedRoom('boss'), fakeRunner([]))
+  expect(screen.getByText('A miss costs 6 HP.')).toBeInTheDocument()
 })
 
 // Checks a loop that never ended shows the friendly note and costs one hit.

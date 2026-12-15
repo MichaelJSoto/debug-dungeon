@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The senior dev's sticky notes for the tutorial run: one lesson for each tutorial room, a second note for the moth once the first card is played, one for the first look at the map and one for the end of the tutorial.
  * Decision: Every note teaches one thing in at most three short lines, in a friendly, dry voice that is on the player's side; the bugs get the jokes and the player never does. Notes are plain data keyed by room id, so the screens only choose which key to show and a test can read every note at once.
  */
@@ -74,8 +74,8 @@ export const SENIOR_DEV_NOTES: Record<string, SeniorDevNote> = {
   boss: {
     lesson: 'One wire at a time',
     lines: [
-      'The Logic Bomb has three wires. Fix them one at a time.',
-      'Retries never run out, so run your code as often as you like.',
+      'Each of the three wires is its own challenge.',
+      'A miss costs HP, but you can try again while you have any left.',
     ],
   },
   'run-end-first': {

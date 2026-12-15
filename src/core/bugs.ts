@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent, the floor 1 bug data, and the two typed-round bugs.
  * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle.
  */
@@ -41,7 +41,7 @@ export const TYPED_BUGS: Record<TypedBugId, TypedBugDef> = {
   logicBomb: {
     id: 'logicBomb',
     name: 'Logic Bomb',
-    intro: 'The Logic Bomb has three wires. Fix them one at a time; retries never run out.',
+    intro: 'The Logic Bomb has three wires. Fix them one at a time.',
   },
 }
 
