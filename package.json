@@ -1,7 +1,7 @@
 {
   "name": "debug-dungeon",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A browser roguelike that teaches Python.",
   "author": "Michael Soto",
   "type": "module",
@@ -18,7 +18,8 @@
     "test:e2e": "playwright test",
     "postinstall": "node scripts/copy-pyodide.mjs",
     "check:dist": "node scripts/check-dist.ts",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "record:demo": "npm run build && node scripts/record-demo.ts"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.2",

@@ -2,17 +2,38 @@
 
 A browser roguelike that teaches Python. By [Michael Soto](https://github.com/MichaelJSoto).
 
-You play an intern on their first day, sent into the company's buggy codebase. The monsters are real programming bugs, and your weapon is code. Normal fights are a card game: you build a deck of code cards (`print`, variables, `if`, loops) and play them against the bug in front of you. Elites and bosses switch to typed rounds, where you write real Python that runs in your browser and has to pass tests. You meet a concept as a card, then prove it by typing it.
+**Play it at [dungeon.michaeljsoto.com](https://dungeon.michaeljsoto.com).** It runs in any current browser on a laptop, tablet or phone, with nothing to install.
 
-This is Stage 2: the first playable. You can start a run, play the tutorial floor with notes from the senior dev, fight the four first-floor bugs with cards, type Python against the elite and the boss, and spend Bug Bounty in the shop, all on a laptop, tablet or phone.
+![The first fight: playing break and print cards until the Infinite Loop Moth falls](docs/media/demo.gif)
+
+You play an intern on their first day, sent into the company's buggy codebase. The monsters are real programming bugs, and your weapon is code. Normal fights are a card game: you build a deck of code cards (`print`, variables, `if`, loops) and play them against the bug in front of you. Elites and bosses switch to typed rounds, where you write real Python that runs in your browser and has to pass tests. You meet a concept as a card, then prove it by typing it.
 
 ## Status
 
-Stage 1 built the rules: the seeded random number generator, the card fight rules, run state and Bug Bounty, floor generation with the fixed tutorial floor, the typed challenges, the sandboxed Python runner and the browser save.
+Stage 3: the first playable is online. You can start a run, play the tutorial floor with notes from the senior dev, fight the four first-floor bugs with cards, type Python against the elite and the boss, and spend Bug Bounty in the shop.
 
-Stage 2 adds every screen of the first playable: the title and settings, the floor map, card fights in a sketched arena, typed rounds with a code editor and test list, the bug report, rewards, the shop, rest, the end of a run and the tutorial notes. It has paper and after hours themes, a high contrast option, text sizes up to 1.5 times and reduced motion. Nothing in the game has a countdown: solving typed challenges within a minute each earns a small speed bonus, and taking longer costs nothing.
+- **Stage 1** built the rules: the seeded random number generator, the card fight rules, run state and Bug Bounty, floor generation with the fixed tutorial floor, the typed challenges, the sandboxed Python runner and the browser save.
+- **Stage 2** added every screen: the title and settings, the floor map, card fights in a sketched arena, typed rounds with a code editor and test list, the bug report, rewards, the shop, rest, the end of a run and the tutorial notes, in paper and after hours themes, with high contrast, text up to 1.5 times and reduced motion. Nothing has a countdown: typed challenges solved within a minute earn a small speed bonus, and taking longer costs nothing.
+- **Stage 3** put it online: deploys only after every test passes, a check of the live site after each deploy, a run that survives a reload or a new version, a note when a new version is out, performance budgets with a first fight under 3 seconds on a throttled phone, and tests in Chrome, Safari and Firefox.
 
-Next is Stage 3: The Repo, more floors, sound, deploying the site and a performance budget.
+Next is Stage 4: The Repo, more floors and sound.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    Page["Page and React screens"] --> Flow["Flow reducer and game rules"]
+    Page -. "when a fight opens" .-> Arena["Phaser arena (draws only)"]
+    Page -- "player code" --> Worker["Python worker: Pyodide in WebAssembly"]
+    Worker -- "test results" --> Page
+  end
+  CI["GitHub Actions: tests, then deploy"] --> CF["Cloudflare: static files with COOP, COEP and CSP headers"]
+  CF --> Page
+  CF --> Worker
+```
+
+The page and every control are React. One pure reducer moves the game from screen to screen, Phaser only draws the fight, and player code runs in a separate worker. Cloudflare serves the built files with the headers the sandbox depends on.
 
 ## Getting started
 
@@ -41,11 +62,11 @@ npm test
 Runs the unit tests and the Python tests in Node, and the screen tests in jsdom, with Vitest. The Python tests run real Pyodide, and the sandbox suite takes about 70 seconds.
 
 ```sh
-npx playwright install chromium   # once
+npx playwright install chromium webkit firefox   # once
 npm run test:e2e
 ```
 
-Runs the browser tests in Chromium against a test-mode build served by `vite preview` with the site's real headers, at three sizes: a laptop, a tablet and a phone. They play the tutorial start to the map with only the keyboard on the laptop and only taps on the tablet and phone, run an accessibility check on every screen in all three looks, check that no screen scrolls sideways at 360 pixels wide or at text size 1.5, and save a screenshot of each screen in both themes. CI keeps the screenshots from every run as the `screens` artifact.
+Runs the browser tests against a test-mode build served by `vite preview` with the site's real headers, in Chromium at three sizes (a laptop, a tablet and a phone), plus Safari's WebKit on an iPhone and Firefox on a laptop for the tests that play a run and boot Python. The Chromium tests play the tutorial start to the map with only the keyboard on the laptop and only taps on the tablet and phone, run an accessibility check on every screen in all three looks, check that no screen scrolls sideways at 360 pixels wide or at text size 1.5, and save a screenshot of each screen in both themes. CI keeps the screenshots from every run as the `screens` artifact.
 
 A test-mode build also takes a few address options, so a test can open any screen directly, for example `?seed=e2e-screens&room=r1b` for a shop or `?tutorial&room=tut-t1` for a tutorial typed round, plus `theme=afterHours`, `contrast=high` and `scale=1.5`. The real build leaves this code out.
 
@@ -55,11 +76,14 @@ A test-mode build also takes a few address options, so a test can open any scree
 | --- | --- |
 | `npm run dev` | Starts the Vite dev server with the cross-origin isolation headers. |
 | `npm run build` | Type checks and builds the site into `dist/`. |
-| `npm run check:entry` | After a build, checks that the first screen does not load Phaser or CodeMirror and prints each part's gzip size. CI runs it. |
+| `npm run check:entry` | After a build, checks that the first screen does not load Phaser or CodeMirror and that every part fits its gzip budget. CI runs it. |
+| `npm run check:dist` | After a build, checks that the upload fits Cloudflare's free plan and holds no build-only or test files. CI runs it. |
 | `npm run build:e2e` | The same build in test mode, which adds the runner test page and the worker's network probe. Playwright runs it for you. |
 | `npm run preview` | Serves `dist/` with the isolation headers and the Content Security Policy. |
 | `npm test` | Runs the unit and Python tests with Vitest in Node. |
-| `npm run test:e2e` | Runs `build:e2e`, serves it on port 4173 and runs the Playwright tests in Chromium. |
+| `npm run test:e2e` | Runs `build:e2e`, serves it on port 4173 and runs the Playwright tests in Chromium, WebKit and Firefox. |
+| `npm run record:demo` | Builds the site, plays the first fight in Chromium and writes `docs/media/demo.gif` (needs ffmpeg). |
+| `npm run deploy` | Publishes `dist/` to Cloudflare. CI does this after the tests pass; see [docs/deploying.md](docs/deploying.md). |
 
 ## Folder map
 
@@ -77,9 +101,10 @@ A test-mode build also takes a few address options, so a test can open any scree
 | `tests/unit` | Unit tests for the rules, the challenge data, the runner logic and the headers. |
 | `tests/ui` | Screen tests with Testing Library in jsdom, using a fake runner and in-memory storage. |
 | `tests/python` | Tests that run real Pyodide in Node: every challenge, error messages, card programs and the sandbox walls. |
-| `tests/e2e` | Playwright tests, with small test pages for the runner, arena, fight, typed round, map and between screens. |
-| `scripts/` | The postinstall script that copies Pyodide into `public/`, and the first screen check. |
-| `public/` | Static files, including `_headers` for hosting. |
+| `tests/e2e` | Playwright tests, with small test pages for the runner, arena, fight, typed round, map and between screens, and the live site check. |
+| `scripts/` | The postinstall script that copies Pyodide into `public/`, the budget and upload checks, and the demo recorder. |
+| `public/` | Static files: `_headers` for hosting, the favicon, the sharing card, the 404 page and robots.txt. |
+| `docs/` | How the site is deployed and how player code is sandboxed. |
 
 All randomness in the rules comes from a seeded RNG, and rule functions return new state instead of changing the old, so any fight or run replays exactly from its seed.
 
@@ -91,32 +116,26 @@ All randomness in the rules comes from a seeded RNG, and rule functions return n
 - **One palette.** `src/ui/tokens.ts` holds the colors, spacing, type and motion. The page reads them as CSS variables and the arena reads the same values, so the two always match in every theme and in high contrast.
 - **Light first screen.** Phaser and the CodeMirror editor load only when a fight or a typed round opens. A plain text box stands in until the editor arrives, and a failed load offers Try again at no cost to the player. `npm run check:entry` fails the build if either one slips into the first screen.
 
-Sizes from the Stage 2 build, gzipped, as the starting point for Stage 3's performance budget:
+## How it ships
 
-| Part | Size |
-| --- | --- |
-| First screen JavaScript | 103.4 kB |
-| First screen CSS | 4.0 kB |
-| Phaser, loaded when the first fight opens | 411.2 kB |
-| CodeMirror editor, loaded when the first typed round opens | 121.1 kB |
+- **Tests first, then deploy.** Every push runs the unit, Python and screen tests, the build, and the browser tests. Only a push to `main` that passes all of them deploys, and then a check of the live site confirms the headers, cross-origin isolation, the new version, how Pyodide is served, that test pages stay offline, and that the first day reaches the first fight. Setup and rollback are in [docs/deploying.md](docs/deploying.md).
+- **Budgets.** `npm run check:entry` fails the build if a part grows past its budget, and a phone test fails if the first fight takes more than 3 seconds to become playable with a 4 times slower CPU on a Fast 4G connection. Python starts loading only once the first fight is on screen, so it never competes with it.
+- **Safe across updates.** Every build carries its version, and a page left open when a new version ships says "A new version of Debug Dungeon is out. Reload to play it, and your run picks up where you left off." The run is saved as a log of the player's own actions and replayed on load, so a reload, a closed tab or a new version offers Continue run. A run from an older version that no longer replays the same way is dropped with a note, and banked Bug Bounty is kept.
+
+| Part (gzip) | Stage 3 build | Budget |
+| --- | --- | --- |
+| First screen JavaScript | 105.9 kB | 115 kB |
+| First screen CSS | 4.2 kB | 6 kB |
+| Phaser, loaded when the first fight opens | 411.2 kB | 430 kB |
+| CodeMirror editor, loaded when the first typed round opens | 121.3 kB | 130 kB |
+
+## Privacy
+
+No analytics, no trackers, no ads and no accounts. Nothing loads from another site: the fonts, Pyodide and every image are served by the game itself, and the Content Security Policy blocks anything else. Your save stays in your own browser.
 
 ## How player code is sandboxed
 
-Player code is untrusted, so it never runs on the page.
-
-- **Its own worker.** [Pyodide](https://pyodide.org) (CPython compiled to WebAssembly) runs in a module Web Worker. The site serves Pyodide itself: a postinstall script copies its runtime files from the pinned npm package into `public/pyodide/`.
-- **Time limit.** A round gets 3 seconds. After that the player gets the timeout result right away, and the runner interrupts Python through a `SharedArrayBuffer`. That buffer is why the site sends COOP and COEP headers: they make the page cross-origin isolated. If the worker has not answered 1 second after the interrupt, the runner terminates it, promotes a warm spare worker and starts a new spare. A stuck loop costs one round, never the run.
-- **Output cap.** Printed output is capped at 10,000 characters.
-- **Blocked modules.** An import blocker refuses `js`, `pyodide`, `pyodide_js`, `ctypes` and `micropip`, along with their submodules, and any copies Pyodide already imported are dropped at boot.
-- **The wall is the Content Security Policy.** Pyodide's internal `_pyodide_core` module can still hand Python JavaScript objects, and through them the JavaScript `Function` constructor. The CSP is what stops that: it has no `'unsafe-eval'`, so a string can't be turned into JavaScript, and `connect-src 'self'` lets the page and its workers connect only to the site itself. A browser test checks that a round going this way gets an error. `npm run dev` sends no CSP, so the dev server is not a sandbox for untrusted code.
-- **Second layer.** After Pyodide loads, the worker deletes `fetch`, `XMLHttpRequest`, `WebSocket` and `importScripts`, and Pyodide gets an empty, frozen `jsglobals`. With the block list above, these cut the obvious routes to JavaScript and the network. They are not what stops the route above.
-- **Clean rounds.** Player code runs in a fresh namespace, and before every round the worker resets the builtins, loaded modules, import hooks and other interpreter state it saved at boot.
-
-**Known limit.** One interpreter serves the whole run, so code in one round can still tamper with the Python interpreter for that player's own later rounds. Under the site's CSP it cannot reach the page or another site, and the terminate path still ends a stuck round. A fresh interpreter per round is a later option.
-
-## Hosting
-
-The site is static. `public/_headers` sets the cross-origin isolation headers and the Content Security Policy for Cloudflare hosting. The dev server sends the isolation headers, and the preview server sends those plus the same Content Security Policy.
+Player code is untrusted, so it never runs on the page. It runs in Pyodide inside its own Web Worker, with a 3 second limit enforced by an interrupt and, if needed, by replacing the worker, an output cap, a module block list, the network globals removed, and a reset before every round. The main wall is the Content Security Policy: no `'unsafe-eval'`, and connections only to the site itself. One interpreter serves a whole run, which is the known limit. The full write-up, with each wall's test, is in [docs/sandboxing.md](docs/sandboxing.md).
 
 ## Author
 
