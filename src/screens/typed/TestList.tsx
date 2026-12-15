@@ -1,0 +1,57 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: The list of a round's checks: for each value test, what went in, what was expected and what came out, and one line per rule about how the code is written.
+ * Decision: Every row says Passed or Didn't pass in words beside the check or cross, so the result never rests on an icon or a color. Rows appear one by one as the screen reveals them; the count shown is the screen's to decide.
+ */
+import type { Challenge } from '../../challenges/types.ts'
+import { behaviorText } from '../../core/typedFight.ts'
+import type { RoundResult } from '../../runner/types.ts'
+
+// Draws a check or a cross in ink.
+function Mark({ passed }: { passed: boolean }) {
+  return (
+    <svg className="test-mark" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+      <path d={passed ? 'M4 13l5 5L20 6' : 'M6 6l12 12M18 6L6 18'} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+// Writes Passed or Didn't pass.
+function Verdict({ passed }: { passed: boolean }) {
+  return <span className="test-verdict">{passed ? 'Passed' : "Didn't pass"}</span>
+}
+
+// Counts the rows a result has: its value tests and its behavior checks.
+export function rowCount(result: RoundResult): number {
+  return result.tests.length + result.behavior.length
+}
+
+// Renders the first `shown` rows of a result.
+export function TestList({ result, challenge, shown }: { result: RoundResult; challenge: Challenge; shown: number }) {
+  const rows = [
+    ...result.tests.map((test) => (
+      <li key={`t-${test.label}-${test.expected}`} className="test-row" data-passed={test.passed}>
+        <Mark passed={test.passed} /> <Verdict passed={test.passed} /> <code className="test-input">{test.label}</code>{' '}
+        <span className="test-want">
+          Expected <code>{test.expected}</code>
+        </span>{' '}
+        <span className="test-got">
+          Got <code>{test.got === '' ? 'nothing' : test.got}</code>
+        </span>
+      </li>
+    )),
+    ...result.behavior.map((check) => (
+      <li key={`b-${check.kind}`} className="test-row" data-passed={check.passed}>
+        <Mark passed={check.passed} /> <Verdict passed={check.passed} /> <span>{behaviorText(check, challenge)}</span>
+      </li>
+    )),
+  ]
+  if (rows.length === 0) return null
+  return (
+    <ul className="test-list" aria-label="Tests">
+      {rows.slice(0, shown)}
+    </ul>
+  )
+}

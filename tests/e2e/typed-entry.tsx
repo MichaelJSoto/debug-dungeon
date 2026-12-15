@@ -1,0 +1,35 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Script for the typed round test page: starts the tutorial, stands the player in the first senior dev note and mounts the app there. Adding ?theme=afterHours opens it in the after hours colors.
+ * Decision: The tutorial room is built the same way the game flow builds a typed room, and the app mounts with its default runner and editor, so the test boots real Pyodide in a worker and types into real CodeMirror under the site's Content Security Policy.
+ */
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import App from '../../src/App.tsx'
+import { browserStorage, systemReducedMotion } from '../../src/app/browser.ts'
+import { DEFAULT_SAVE } from '../../src/core/save.ts'
+import { startTypedFight } from '../../src/core/typedFight.ts'
+import { gameReducer, initialGame } from '../../src/game/flow.ts'
+import { applySettings } from '../../src/ui/applySettings.ts'
+import '../../src/ui/fonts.ts'
+import '../../src/ui/global.css'
+import '../../src/ui/components.css'
+import '../../src/screens/fight/fight.css'
+import '../../src/screens/typed/typed.css'
+
+const save = structuredClone(DEFAULT_SAVE)
+if (new URLSearchParams(location.search).get('theme') === 'afterHours') save.settings.theme = 'afterHours'
+let state = gameReducer(initialGame(save, false), { type: 'startTutorial' })
+const room = state.floor!.rooms.find((r) => r.id === 'tut-t1')!
+const typed = startTypedFight(room, { hp: state.run!.hp, maxHp: state.run!.maxHp }, 0)
+state = { ...state, screen: 'typed', roomId: room.id, visited: [...state.visited, room.id], typed }
+applySettings(document.documentElement, state.save.settings, systemReducedMotion())
+
+// Mounts the app on the senior dev's first note.
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App storage={browserStorage()} initial={state} />
+  </StrictMode>,
+)

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Vite build and server settings for the Debug Dungeon web app.
- * Decision: Both dev and preview servers send COOP and COEP so the page is cross-origin isolated; preview also sends the site's Content Security Policy so end-to-end tests run under what ships, and only a test-mode build adds the runner, arena and fight test pages.
+ * Decision: Both dev and preview servers send COOP and COEP so the page is cross-origin isolated; preview also sends the site's Content Security Policy so end-to-end tests run under what ships, and only a test-mode build adds the runner, arena, fight and typed test pages.
  */
 import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
@@ -22,13 +22,14 @@ const isolationHeaders = {
 // Resolves a path in this project to an absolute file path for the build inputs.
 const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
-// Lists the pages to build: the game, plus the runner, arena and fight test pages in test mode only.
+// Lists the pages to build: the game, plus the runner, arena, fight and typed test pages in test mode only.
 function pages(mode: string): Record<string, string> {
   const inputs: Record<string, string> = { main: fromRoot('./index.html') }
   if (mode === 'test') {
     inputs.runner = fromRoot('./tests/e2e/runner.html')
     inputs.arena = fromRoot('./tests/e2e/arena.html')
     inputs.fight = fromRoot('./tests/e2e/fight.html')
+    inputs.typed = fromRoot('./tests/e2e/typed.html')
   }
   return inputs
 }

@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Shows the screen the game flow is on, the save-failed note when the browser would not keep progress, and the live region; moves focus to each new screen's heading.
  * Decision: Moving focus to the heading on every screen change tells keyboard and screen reader users where they are, the way a page load would. Screens that later steps build show a plain placeholder until then, with a way back to the title.
  */
@@ -13,15 +13,15 @@ import { Sheet } from '../ui/Sheet.tsx'
 import { StickyNote } from '../ui/StickyNote.tsx'
 import { TitleScreen } from '../screens/TitleScreen.tsx'
 import { FightScreen } from '../screens/FightScreen.tsx'
+import { TypedScreen } from '../screens/TypedScreen.tsx'
 import type { ArenaHandle } from '../arena/types.ts'
 import { useGame } from './GameProvider.tsx'
 
 /** The fixed save-failed line from the design doc. */
 export const SAVE_FAILED_NOTE = 'Your progress may not be kept on this browser.'
 
-const PLACEHOLDER_TITLES: Record<Exclude<Screen, 'title' | 'fight'>, string> = {
+const PLACEHOLDER_TITLES: Record<Exclude<Screen, 'title' | 'fight' | 'typed'>, string> = {
   map: 'The floor map',
-  typed: 'Typed round',
   report: 'Bug report',
   reward: 'Pick a card',
   shop: 'Shop',
@@ -30,7 +30,7 @@ const PLACEHOLDER_TITLES: Record<Exclude<Screen, 'title' | 'fight'>, string> = {
 }
 
 // Shows a heading for a screen that is not built yet, with a way back to the title.
-function Placeholder({ screen }: { screen: Exclude<Screen, 'title' | 'fight'> }) {
+function Placeholder({ screen }: { screen: Exclude<Screen, 'title' | 'fight' | 'typed'> }) {
   const { dispatch } = useGame()
   return (
     <Sheet aria-labelledby="screen-heading">
@@ -67,6 +67,8 @@ export function Screens({ arena }: { arena: (el: HTMLElement) => Promise<ArenaHa
           <TitleScreen />
         ) : state.screen === 'fight' ? (
           <FightScreen arena={arena} />
+        ) : state.screen === 'typed' ? (
+          <TypedScreen />
         ) : (
           <Placeholder screen={state.screen} />
         )}

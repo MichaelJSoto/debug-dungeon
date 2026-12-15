@@ -1,0 +1,81 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Checks the typed round screen in a real browser: real Pyodide boots under the site's Content Security Policy, a wrong answer shows its error and costs HP, the right answer passes every test, and Continue leaves the room.
+ * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types.
+ */
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { saveShot } from './support/shots.ts'
+
+/** How long Pyodide may take to boot and run on a CI machine. */
+const BOOT_WAIT = { timeout: 60_000 }
+
+// Replaces everything in the CodeMirror editor with the given code.
+async function typeCode(page: Page, code: string): Promise<void> {
+  await page.locator('.cm-content').click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.insertText(code)
+}
+
+// Collects console messages that mention the Content Security Policy.
+function cspMessages(page: Page): string[] {
+  const found: string[] = []
+  page.on('console', (msg) => {
+    if (msg.text().includes('Content Security Policy')) found.push(msg.text())
+  })
+  return found
+}
+
+// Checks the note screen fits, passes axe, and shows the starter code in the real editor.
+test('the senior dev note fits the screen and passes an axe check', async ({ page }) => {
+  await page.goto('/tests/e2e/typed.html')
+  await expect(page.getByRole('heading', { level: 1, name: 'Note from the senior dev' })).toBeVisible()
+  await expect(page.locator('.cm-content')).toContainText('def add_bonus(text):')
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+  expect(await page.locator('[data-variant="accent"]').count()).toBeLessThanOrEqual(1)
+  const results = await new AxeBuilder({ page }).analyze()
+  expect(results.violations.map((v) => v.id)).toEqual([])
+  await saveShot(page, 'typed')
+})
+
+// Runs a wrong answer, then the right one, through real Pyodide, and leaves the room.
+test('a wrong answer costs HP and the right answer passes every test', async ({ page }) => {
+  test.setTimeout(120_000)
+  const csp = cspMessages(page)
+  await page.goto('/tests/e2e/typed.html')
+  await expect(page.getByText('HP 40 of 40')).toBeVisible()
+
+  await typeCode(page, 'def add_bonus(text):\n    return text + 3')
+  await page.getByRole('button', { name: 'Run code' }).click()
+  await expect(page.getByText('TypeError on line 2')).toBeVisible(BOOT_WAIT)
+  await expect(page.getByText('HP 37 of 40')).toBeVisible(BOOT_WAIT)
+  await saveShot(page, 'typed-error')
+
+  await typeCode(page, 'def add_bonus(text):\n    return int(text) + 3')
+  await page.getByRole('button', { name: 'Run code' }).click()
+  const tests = page.getByRole('list', { name: 'Tests' })
+  await expect(tests.getByText('Passed', { exact: true })).toHaveCount(3, BOOT_WAIT)
+  await expect(page.getByText('HP 37 of 40')).toBeVisible()
+  const results = await new AxeBuilder({ page }).analyze()
+  expect(results.violations.map((v) => v.id)).toEqual([])
+  await saveShot(page, 'typed-passed')
+
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByRole('heading', { name: 'The floor map' })).toBeVisible()
+  expect(csp).toEqual([])
+})
+
+// Checks the after hours theme keeps the note screen free of axe problems, contrast included.
+test('the note in the after hours theme passes an axe check', async ({ page }) => {
+  await page.goto('/tests/e2e/typed.html?theme=afterHours')
+  await expect(page.getByRole('heading', { level: 1, name: 'Note from the senior dev' })).toBeVisible()
+  await expect(page.locator('.cm-content')).toBeVisible()
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(30, 29, 27)')
+  const results = await new AxeBuilder({ page }).analyze()
+  expect(results.violations.map((v) => v.id)).toEqual([])
+  await saveShot(page, 'typed-after-hours')
+})

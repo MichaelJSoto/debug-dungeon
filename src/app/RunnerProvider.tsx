@@ -1,0 +1,91 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-15
+ * Version: 1.0
+ * Intent: Holds the Python runner for the whole run: made when a run starts so Python loads in the background during the first card fights, and thrown away when the run ends.
+ * Decision: The runner is made by a factory the app is given, so tests hand in a fake and the browser gets the real sandboxed worker. A factory that throws (no Worker in the page) or a boot that fails both read as failed, so the typed screen can offer Try again instead of breaking. Try again throws the old runner away and makes a new one.
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { createPythonRunner } from '../runner/pythonRunner.ts'
+import type { PythonRunner } from '../runner/pythonRunner.ts'
+import type { RoundResult } from '../runner/types.ts'
+import { useGame } from './GameProvider.tsx'
+
+/** Where the runner is: still booting, ready for rounds, or failed to load. */
+export type RunnerStatus = 'loading' | 'ready' | 'failed'
+
+/** What the typed screen can do with the runner. */
+export interface RunnerApi {
+  status: RunnerStatus
+  run(challengeId: string, code: string): Promise<RoundResult>
+  retry(): void
+}
+
+/** Makes a runner; the app's default is the real sandboxed Pyodide worker. */
+export type RunnerFactory = () => PythonRunner
+
+const RunnerContext = createContext<RunnerApi | null>(null)
+
+// Makes the real runner used in the browser.
+export function realRunner(): PythonRunner {
+  return createPythonRunner()
+}
+
+// Gives a screen the runner; only works inside RunnerProvider.
+export function useRunner(): RunnerApi {
+  const api = useContext(RunnerContext)
+  if (api === null) throw new Error('useRunner must be used inside RunnerProvider')
+  return api
+}
+
+// Keeps one runner alive while a run is going and shares it with the screens.
+export function RunnerProvider({ create, children }: { create: RunnerFactory; children: ReactNode }) {
+  const { state } = useGame()
+  const active = state.run !== null
+  const runner = useRef<PythonRunner | null>(null)
+  const factory = useRef(create)
+
+  // Keeps the latest factory without remaking the runner when the app re-renders.
+  useEffect(() => {
+    factory.current = create
+  }, [create])
+  const [status, setStatus] = useState<RunnerStatus>('loading')
+  const [generation, setGeneration] = useState(0)
+
+  useEffect(() => {
+    if (!active) return
+    let live = true
+    let made: PythonRunner | null = null
+    try {
+      made = factory.current()
+    } catch {
+      setStatus('failed')
+      return
+    }
+    runner.current = made
+    setStatus('loading')
+    made.ready.then(
+      () => live && setStatus('ready'),
+      () => live && setStatus('failed'),
+    )
+    return () => {
+      live = false
+      if (runner.current === made) runner.current = null
+      made?.dispose()
+    }
+  }, [active, generation])
+
+  // Runs one round on the current runner; with no runner there is nothing to run, so it rejects.
+  const run = useCallback((challengeId: string, code: string) => {
+    const current = runner.current
+    if (current === null) return Promise.reject(new Error('The Python runner is not available.'))
+    return current.run(challengeId, code)
+  }, [])
+
+  // Throws the runner away and makes a fresh one.
+  const retry = useCallback(() => setGeneration((g) => g + 1), [])
+
+  const api = useMemo<RunnerApi>(() => ({ status, run, retry }), [status, run, retry])
+  return <RunnerContext.Provider value={api}>{children}</RunnerContext.Provider>
+}

@@ -26,6 +26,7 @@
     "@fontsource/atkinson-hyperlegible": "5.3.1",
     "@fontsource/jetbrains-mono": "5.3.1",
     "@fontsource/patrick-hand": "5.3.1",
+    "@lezer/highlight": "1.2.5",
     "phaser": "4.3.0",
     "pyodide": "314.0.8",
     "react": "19.3.1",
