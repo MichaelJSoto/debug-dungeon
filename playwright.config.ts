@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.0
- * Intent: Playwright settings for end-to-end tests against the built site.
- * Decision: Tests run against vite preview of a fresh test-mode build (the production build plus the runner test page) on a fixed port, in Chromium only, so they see what ships; CI also writes the HTML report that the workflow keeps when a run fails, and a failed test keeps its trace since the first browser runs happen in CI.
+ * Date: 2026-12-15
+ * Version: 1.1
+ * Intent: Playwright settings for end-to-end tests against the built site, at laptop, tablet and phone sizes.
+ * Decision: Tests run against vite preview of a fresh test-mode build (the production build plus the runner test page) on a fixed port, in Chromium only, so they see what ships. Screen specs run three times (Desktop Chrome, Galaxy Tab S4, Pixel 7, all with touch where the device has it); the runner specs only test the Python worker, so they run once, on the desktop project. CI writes the HTML report that the workflow keeps when a run fails, and a failed test keeps its trace since the first browser runs happen in CI.
  */
 import { defineConfig, devices } from '@playwright/test'
 
@@ -20,5 +20,9 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: !process.env.CI,
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+    { name: 'tablet', use: { ...devices['Galaxy Tab S4'] }, testIgnore: /runner\.spec\.ts/ },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: /runner\.spec\.ts/ },
+  ],
 })
