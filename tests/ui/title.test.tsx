@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view and where focus goes.
  * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here.
  */
@@ -57,7 +57,7 @@ test('Start run begins a run on the picked difficulty', async () => {
   await user.click(screen.getByRole('radio', { name: /Student/ }))
   await user.click(screen.getByRole('button', { name: 'Start run' }))
   expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
-  expect(JSON.parse(storage.getItem('debug-dungeon:save:v1')!).settings.difficulty).toBe('student')
+  expect(JSON.parse(storage.getItem('debug-dungeon:save:v2')!).settings.difficulty).toBe('student')
 })
 
 // Checks Back from the difficulty pick returns to the title with focus on the button that opened it.
