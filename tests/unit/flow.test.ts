@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, banking, settings, and the perks a run starts with and buying them.
+ * Version: 1.4
+ * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, banking, settings, the perks a run starts with and buying them, and passing a typed room in a browser that can't run Python.
  * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results.
  */
 import { expect, test } from 'vitest'
@@ -20,6 +20,7 @@ import { TUTORIAL_SEED, bugForFight, fightAfterTurn, gameReducer, initialGame, r
 import type { GameState } from '../../src/game/flow.ts'
 import type { GameAction } from '../../src/game/actions.ts'
 import { greedyPlays } from '../support/greedyPlayer.ts'
+import { cardFace } from '../../src/core/cardText.ts'
 
 const TURN_LIMIT = 40
 
@@ -624,4 +625,127 @@ test('openRepo does nothing on the map, in a fight or a typed round', () => {
   const typed = send(beforeBoss('repo-typed'), { type: 'enterRoom', roomId: 'boss' })
   expect(typed.screen).toBe('typed')
   expect(send(typed, { type: 'openRepo' })).toBe(typed)
+})
+
+// Stands a seeded floor 1 run in front of one of its elite typed rooms, with the start room leading straight to it.
+function beforeElite(seed: string, run?: Partial<NonNullable<GameState['run']>>): { state: GameState; eliteId: string } {
+  const s = send(initialGame(freshSave(), false), { type: 'startRun', seed, difficulty: 'beginner' })
+  const eliteId = s.floor!.rooms.find((r) => r.kind === 'elite')!.id
+  const rooms = s.floor!.rooms.map((r) => (r.id === 'start' ? { ...r, next: [eliteId] } : r))
+  return { state: { ...s, floor: { ...s.floor!, rooms }, roomId: 'start', visited: ['start'], run: { ...s.run!, ...run } }, eliteId }
+}
+
+// Checks passing a typed room clears it for moving on with no Bug Bounty, no bonuses, no proof, no card offers and no HP lost, after a miss too.
+test('passGivesNoBountyNoProofNoHpLoss', () => {
+  const { state, eliteId } = beforeElite('flow-pass', { bounty: 12 })
+  expect(state.run!.passedTyped).toBe(false)
+  let s = send(state, { type: 'enterRoom', roomId: eliteId }, { type: 'typedStart', nowMs: 0 })
+  const challenge = PYTHON_CHALLENGES[s.typed!.challengeIds[0]]
+  s = send(s, { type: 'typedResult', result: failFor(challenge), nowMs: 1000 })
+  const hpAfterMiss = s.run!.hp
+  expect(hpAfterMiss).toBeLessThan(state.run!.hp)
+  const passed = send(s, { type: 'passRoom' })
+  expect(passed.screen).toBe('map')
+  expect(passed.run).toMatchObject({ bounty: 12, hp: hpAfterMiss, provedTiers: [], passedTyped: true, floorsCleared: 0 })
+  expect(passed.report).toBeNull()
+  expect(passed.offers).toEqual([])
+  expect(passed.typed).toBeNull()
+  expect(passed.visited).toEqual(['start', eliteId])
+  expect(reachable(passed)).toEqual(state.floor!.rooms.find((r) => r.id === eliteId)!.next)
+})
+
+// Checks passRoom is refused anywhere but a typed room: the title, the map, a card fight and a report all stay as they were.
+test('passRoom does nothing off the typed screen', () => {
+  const title = initialGame(freshSave(), false)
+  expect(send(title, { type: 'passRoom' })).toBe(title)
+  const onMap = send(title, { type: 'startRun', seed: 'flow-pass-off', difficulty: 'student' })
+  expect(send(onMap, { type: 'passRoom' })).toBe(onMap)
+  const inFight = send(onMap, { type: 'enterRoom', roomId: 'start' })
+  expect(send(inFight, { type: 'passRoom' })).toBe(inFight)
+  const report = playCardFight(inFight)
+  expect(report.screen).toBe('report')
+  expect(send(report, { type: 'passRoom' })).toBe(report)
+})
+
+// Checks a passed floor 1 boss still opens the between floors screen but is not a floor cleared, and a passed Hydra ends the run won with its three heads passed at once, banking with no floor share and no proof.
+test('passedBossMovesOnButIsNotAFloorCleared', () => {
+  let s = send(beforeBoss('flow-pass-boss', { bounty: 30 }), { type: 'enterRoom', roomId: 'boss' }, { type: 'passRoom' })
+  expect(s.screen).toBe('betweenFloors')
+  expect(s.run).toMatchObject({ floor: 1, floorsCleared: 0, bounty: 30, provedTiers: [], passedTyped: true })
+  expect(s.report).toBeNull()
+  s = send(s, { type: 'descend' })
+  expect(s.screen).toBe('map')
+  expect(s.run!.floor).toBe(2)
+  const parent = s.floor!.rooms.find((r) => r.next.includes('f2-boss'))!
+  s = send({ ...s, roomId: parent.id, visited: ['f2-start', parent.id] }, { type: 'enterRoom', roomId: 'f2-boss' })
+  expect(s.typed!.challengeIds).toEqual(['hydra-1', 'hydra-2', 'hydra-3'])
+  expect(s.typed!.index).toBe(0)
+  const bankBefore = s.save.bankedBounty
+  s = send(s, { type: 'passRoom' })
+  expect(s.screen).toBe('runEnd')
+  expect(s.outcome).toBe('won')
+  expect(s.run).toMatchObject({ floorsCleared: 0, bounty: 30, provedTiers: [] })
+  expect(s.banked).toBe(15)
+  expect(s.save.bankedBounty).toBe(bankBefore + 15)
+  expect(s.save.provedTiers).toEqual([])
+})
+
+// Checks a passed Hydra after a beaten Logic Bomb keeps floor 1's count and its proof: only the floors whose bosses were beaten are counted, and the Hydra's tiers stay unproved.
+test('a passed Hydra after a beaten Logic Bomb counts one floor', () => {
+  let s = onFloor2('flow-pass-hydra')
+  expect(s.run!.floorsCleared).toBe(1)
+  const provedOnFloor1 = s.run!.provedTiers
+  expect(provedOnFloor1.length).toBeGreaterThan(0)
+  const parent = s.floor!.rooms.find((r) => r.next.includes('f2-boss'))!
+  s = send({ ...s, roomId: parent.id, visited: ['f2-start', parent.id] }, { type: 'enterRoom', roomId: 'f2-boss' }, { type: 'passRoom' })
+  expect(s.screen).toBe('runEnd')
+  expect(s.run!.floorsCleared).toBe(1)
+  expect(s.run!.provedTiers).toEqual(provedOnFloor1)
+  expect(s.save.provedTiers).toEqual(provedOnFloor1)
+})
+
+// Checks a tutorial with its typed rooms passed still finishes the first day won, banks its card fights, and proves no concepts.
+test('passedTutorialProvesNothing', () => {
+  let s = send(initialGame(freshSave(), false), { type: 'startTutorial' })
+  for (let guard = 0; guard < 50 && s.screen !== 'runEnd'; guard++) {
+    if (s.screen === 'map') s = send(s, { type: 'enterRoom', roomId: reachable(s)[0] })
+    else if (s.screen === 'fight') s = playCardFight(s)
+    else if (s.screen === 'typed') s = send(s, { type: 'passRoom' })
+    else if (s.screen === 'report') s = send(s, { type: 'continue' })
+    else if (s.screen === 'reward') s = send(s, { type: 'chooseReward', pick: { card: s.offers[0].uid } })
+    else if (s.screen === 'rest') s = send(s, { type: 'rest' })
+    else throw new Error(`Unexpected screen ${s.screen}`)
+  }
+  expect(s.screen).toBe('runEnd')
+  expect(s.outcome).toBe('won')
+  expect(s.visited).toEqual(['tut-moth', 'tut-t1', 'tut-beetle', 'tut-t2', 'tut-t3', 'tut-rest', 'boss'])
+  expect(s.run).toMatchObject({ passedTyped: true, provedTiers: [], floorsCleared: 0 })
+  expect(s.save.provedTiers).toEqual([])
+  expect(s.run!.bounty).toBe(20)
+  expect(s.banked).toBe(10)
+  expect(s.save.bankedBounty).toBe(10)
+})
+
+// Checks the browser test's simple moves (break, three prints and squash each turn, the first card on offer, rest) beat the first day's moth and beetle with every typed room passed, so the tutorial e2e with Python hidden can finish the day.
+test('the e2e moves finish a first day with its typed rooms passed', () => {
+  let s = send(initialGame(freshSave(), false), { type: 'startTutorial' })
+  for (let guard = 0; guard < 80 && s.screen !== 'runEnd'; guard++) {
+    if (s.screen === 'map') s = send(s, { type: 'enterRoom', roomId: reachable(s)[0] })
+    else if (s.screen === 'typed') s = send(s, { type: 'passRoom' })
+    else if (s.screen === 'reward') s = send(s, { type: 'chooseReward', pick: { card: s.offers[0].uid } })
+    else if (s.screen === 'rest') s = send(s, { type: 'rest' })
+    else if (s.screen === 'report') s = send(s, { type: 'continue' })
+    else if (s.screen === 'fight') {
+      for (let turn = 1; turn <= 12 && s.screen === 'fight'; turn++) {
+        for (const code of ['break', 'print', 'print', 'print', 'squash']) {
+          const card = s.fight!.hand.find((c) => c.cost <= s.fight!.player.compute && cardFace(c).code.startsWith(code))
+          if (card) s = send(s, { type: 'playCard', uid: card.uid })
+        }
+        s = send(s, { type: 'endTurn' })
+      }
+      expect(s.screen).toBe('report')
+    } else throw new Error(`Unexpected screen ${s.screen}`)
+  }
+  expect(s).toMatchObject({ screen: 'runEnd', outcome: 'won', banked: 10 })
+  expect(s.save.provedTiers).toEqual([])
 })

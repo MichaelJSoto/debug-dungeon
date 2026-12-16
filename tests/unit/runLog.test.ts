@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: Checks the run log: a run in progress is kept as its own list of actions and played back to the same state after a reload, on either floor, and a log from v0.3.0 (before floor 2) still replays on floor 1 or is dropped, never banked twice; the perks a run starts with are logged in its startRun, and buying a perk is never logged and is refused while a run is saved.
+ * Version: 1.3
+ * Intent: Checks the run log: a run in progress is kept as its own list of actions and played back to the same state after a reload, on either floor, and a log from v0.3.0 (before floor 2) still replays on floor 1 or is dropped, never banked twice; the perks a run starts with are logged in its startRun, buying a perk is never logged and is refused while a run is saved; and Pass on this room is logged and replays after a reload.
  * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run.
  */
 import { expect, test } from 'vitest'
@@ -443,4 +443,48 @@ test('the repo opened from a report leaves the log on the report', () => {
   app = appReducer(app, { type: 'closeRepo' })
   expect(app.game.screen).toBe('report')
   expect(app.log).toBe(log)
+})
+
+// Checks a reload right after Pass on this room at a boss (Review Focus 5): the logged pass replays from storage onto the between floors screen with no floor counted, no Bug Bounty and no proof, and a pass at the Hydra ends the run, clears the log and banks once.
+test('passReplaysAfterReload', () => {
+  expect(shouldLog({ type: 'passRoom' })).toBe(true)
+  const atBoss = playUntil('log-pass', (s) => s.screen === 'typed' && s.roomId === 'boss')
+  const before = atBoss.state.run!
+  const passed = play(atBoss, { type: 'passRoom' })
+  expect(passed.log!.actions.at(-1)).toEqual({ type: 'passRoom' })
+  expect(passed.log!.check).toMatchObject({ screen: 'betweenFloors', roomId: 'boss', floor: 1 })
+
+  const storage = memoryStorage()
+  expect(writeSave(storage, passed.state.save)).toBe(true)
+  expect(writeRunLog(storage, passed.log!)).toBe(true)
+  const loaded = loadAppState(storage)
+  expect(loaded.log).toEqual(passed.log)
+  const resumed = appReducer(loaded, { type: 'continueRun' })
+  expect(resumed.game).toEqual({ ...passed.state, saveFailed: false })
+  expect(resumed.game.screen).toBe('betweenFloors')
+  expect(resumed.game.report).toBeNull()
+  expect(resumed.game.run).toMatchObject({ floor: 1, floorsCleared: 0, bounty: before.bounty, provedTiers: before.provedTiers, passedTyped: true })
+
+  let app = appReducer(resumed, { type: 'descend' })
+  for (let guard = 0; guard < 300 && !(app.game.screen === 'typed' && app.game.roomId === 'f2-boss'); guard++) {
+    const p = autoStep({ state: app.game, log: app.log })
+    app = { game: p.state, log: p.log }
+  }
+  expect(app.game.roomId).toBe('f2-boss')
+  const beforeHydra = app.game.run!
+  const bankAtStart = app.game.save.bankedBounty
+  app = appReducer(app, { type: 'passRoom' })
+  expect(app.game.screen).toBe('runEnd')
+  expect(app.game.outcome).toBe('won')
+  expect(app.game.run).toMatchObject({ floorsCleared: 0, bounty: beforeHydra.bounty, provedTiers: beforeHydra.provedTiers })
+  expect(app.log).toBeNull()
+  expect(app.game.banked).toBeGreaterThan(0)
+  expect(app.game.save.bankedBounty).toBe(bankAtStart + app.game.banked)
+
+  const after = memoryStorage()
+  expect(writeSave(after, app.game.save)).toBe(true)
+  writeRunLog(after, passed.log!)
+  const reloaded = loadAppState(after)
+  expect(reloaded.log).toBeNull()
+  expect(reloaded.game.save.bankedBounty).toBe(app.game.save.bankedBounty)
 })

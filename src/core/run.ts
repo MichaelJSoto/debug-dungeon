@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.3
- * Intent: Run state that lasts between fights: HP, Bug Bounty, the deck, the floor the run is on, floors cleared, proved tiers and the perks it started with, plus the rules for rewards, rest, the heal between floors and banking.
+ * Version: 1.4
+ * Intent: Run state that lasts between fights: HP, Bug Bounty, the deck, the floor the run is on, floors cleared, proved tiers, the perks it started with and whether a typed room was passed, plus the rules for rewards, rest, the heal between floors and banking.
  * Decision: Every function is pure and returns fresh objects, and percentages use integer math with Math.floor, so a run replays exactly from its seed with no float drift. A run's perks are passed in when it starts and kept on it, so the run never reads the save; with none passed it is exactly the run from before The Repo, so old run logs replay unchanged. Warm cache's starting Bug Bounty is kept as startBounty and left out of the bank (spec call 15), so the bank is about what the run earned.
  */
 import { makeCard } from './cards.ts'
@@ -29,6 +29,8 @@ export interface RunState {
   perks: PerkId[]
   /** The Bug Bounty the run started with (Warm cache's), which is never banked. */
   startBounty: number
+  /** Whether a typed room was passed on this run (only offered in a browser that can't run Python), so a passed first day proves nothing. */
+  passedTyped: boolean
 }
 
 /** Which kind of fight a reward is for. */
@@ -70,7 +72,7 @@ export function newRun(seed: string, difficulty: Difficulty, perks: readonly Per
   )
   const maxHp = START_HP + (has('extraRam') ? EXTRA_RAM_HP : 0)
   const bounty = has('warmCache') ? WARM_CACHE_BOUNTY : 0
-  return { seed, difficulty, hp: maxHp, maxHp, bounty, deck, floor: 1, floorsCleared: 0, provedTiers: [], perks: owned, startBounty: bounty }
+  return { seed, difficulty, hp: maxHp, maxHp, bounty, deck, floor: 1, floorsCleared: 0, provedTiers: [], perks: owned, startBounty: bounty, passedTyped: false }
 }
 
 // Returns the Bug Bounty a won fight pays: base times the kind multiplier, plus bonuses on elite and boss fights only.

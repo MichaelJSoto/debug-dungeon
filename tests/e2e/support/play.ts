@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: Moves a browser test makes the way a player does: pressing a control by keyboard or tap, collecting console problems, and beating the first-day moth fight.
- * Decision: Shared by the first-day play test and the Continue run test so both play the fight the same way. Laptop projects (Chrome and Firefox) press with the keyboard and touch projects tap, read from the device's touch setting so a new browser project needs no change here. After each skipped turn the test waits out the game's short pause, because the new turn shows before the game takes input again and a fast test would lose every press. Select all uses the key the focused box expects: the plain text box follows the test machine, CodeMirror follows the device it thinks it is on, so an iPhone gets Meta even on a Linux runner.
+ * Version: 1.3
+ * Intent: Moves a browser test makes the way a player does: pressing a control by keyboard or tap, collecting console problems, beating the first day's card fights (the moth and the beetle), and hiding Python from the page to play as a browser that can't run it.
+ * Decision: Shared by the first-day play test and the Continue run test so both play the fight the same way. Laptop projects (Chrome and Firefox) press with the keyboard and touch projects tap, read from the device's touch setting so a new browser project needs no change here. After each skipped turn the test waits out the game's short pause, because the new turn shows before the game takes input again and a fast test would lose every press. Select all uses the key the focused box expects: the plain text box follows the test machine, CodeMirror follows the device it thinks it is on, so an iPhone gets Meta even on a Linux runner. Hiding Python takes WebAssembly off the page before any script runs, which is one of the three things the game checks, and turns away any request for Pyodide, so the test also proves nothing tries to download it.
  */
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -20,7 +20,7 @@ export async function selectAllCode(page: Page): Promise<void> {
 
 /** How long Pyodide may take to boot and run on a CI machine. */
 export const BOOT_WAIT = { timeout: 60_000 }
-/** The most turns the moth fight may take before the test gives up. */
+/** The most turns a first day card fight may take before the test gives up. */
 const MAX_TURNS = 12
 /** How long to wait after a skipped turn, in milliseconds: a little longer than SKIP_GUARD_MS in FightScreen.tsx, the time the game ignores presses so that the one that skipped does nothing else. */
 const AFTER_SKIP = 500
@@ -59,8 +59,21 @@ async function playable(page: Page, code: string): Promise<Locator | null> {
   return null
 }
 
+// Makes the page a browser that can't run Python: no WebAssembly from the first script on, and every Pyodide request turned away.
+export async function hidePython(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    delete (globalThis as { WebAssembly?: unknown }).WebAssembly
+  })
+  await page.route('**/pyodide/**', (route) => route.abort())
+}
+
 // Plays the moth fight turn by turn: break first, then prints and squash, then End turn, skipping each turn's playback.
 export async function beatTheMoth(page: Page): Promise<void> {
+  await beatCardFight(page, 'moth')
+}
+
+// Plays a first day card fight turn by turn the way the moth is beaten (flow.test.ts checks the same moves beat the beetle too), and names the bug if it is still standing.
+export async function beatCardFight(page: Page, bug: string): Promise<void> {
   const report = page.getByRole('heading', { level: 2, name: 'What it did' })
   for (let turn = 1; turn <= MAX_TURNS; turn++) {
     for (const code of ['break', 'print', 'print', 'print', 'squash']) {
@@ -75,5 +88,5 @@ export async function beatTheMoth(page: Page): Promise<void> {
     if (await report.isVisible()) return
     await page.waitForTimeout(AFTER_SKIP)
   }
-  throw new Error(`The moth was still standing after ${MAX_TURNS} turns`)
+  throw new Error(`The ${bug} was still standing after ${MAX_TURNS} turns`)
 }

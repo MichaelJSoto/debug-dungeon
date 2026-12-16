@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: The end of a run, won or lost: what happened in kind words, the Bug Bounty banked and why, the concepts proved, and New run, Go to The Repo or Title.
- * Decision: A loss is said plainly and kindly ("A bug got you this time."), never as a failure of the player, and the banked share is spelled out in words so the reward for trying is clear. New run starts a fresh shuffled run straight away on the player's last difficulty, so trying again is one press; the save-failed note shows here from the screen frame like everywhere else. After the tutorial the senior dev note says what New run leads to. A won run names the boss it beat in that boss's own words: the Logic Bomb is defused, the Hydra is untangled. New run passes the perks the save owns, as the title does. Go to The Repo is plain, beside Title, since spending the bank is the next thing a player may want after seeing it grow; the bank line says when Warm cache's starting Bug Bounty was left out of it.
+ * Decision: A loss is said plainly and kindly ("A bug got you this time."), never as a failure of the player, and the banked share is spelled out in words so the reward for trying is clear. New run starts a fresh shuffled run straight away on the player's last difficulty, so trying again is one press; the save-failed note shows here from the screen frame like everywhere else. After the tutorial the senior dev note says what New run leads to. A won run names the boss it beat in that boss's own words: the Logic Bomb is defused, the Hydra is untangled. New run passes the perks the save owns, as the title does. Go to The Repo is plain, beside Title, since spending the bank is the next thing a player may want after seeing it grow; the bank line says when Warm cache's starting Bug Bounty was left out of it. A run that passed a typed room never claims a boss was beaten: a won run's lede then says the player made it past the boss, which is true whether that boss was passed or beaten, and a tutorial with a pass says in words, under the bank line, that the first day proved no concepts while its card fights still count.
  */
 import { useGame } from '../app/GameProvider.tsx'
 import { newSeed } from '../app/browser.ts'
@@ -12,8 +12,12 @@ import { DevNote } from './tutorial/DevNote.tsx'
 import { bankedInWords, bugName, tiersInWords } from './between/words.ts'
 import type { AnyBugId } from '../core/bugs.ts'
 
-// Says what a won run did to its boss: a bomb is defused, a Hydra untangled.
-function bossBeaten(boss: AnyBugId): string {
+/** The tutorial's run end line after a typed room was passed. */
+export const TUTORIAL_PASSED_LINE = "You passed a typed room, so this first day didn't prove any concepts. Card fights still count."
+
+// Says what a won run did to its boss: a bomb is defused, a Hydra untangled; after a pass, only that the player made it past.
+function bossBeaten(boss: AnyBugId, passed: boolean): string {
+  if (passed) return `You made it past the ${bugName(boss)}.`
   return `The ${bugName(boss)} is ${boss === 'spaghettiHydra' ? 'untangled' : 'defused'}.`
 }
 
@@ -36,10 +40,11 @@ export function RunEndScreen() {
         <h1 id="screen-heading" tabIndex={-1}>
           {won ? 'Run won' : 'Run over'}
         </h1>
-        <p className="lede">{won ? bossBeaten(boss ?? 'logicBomb') : 'A bug got you this time.'}</p>
+        <p className="lede">{won ? bossBeaten(boss ?? 'logicBomb', run.passedTyped) : 'A bug got you this time.'}</p>
       </header>
       {state.tutorial && <DevNote roomId="run-end-first" />}
       <p className="run-end-bank">{bankedInWords(run, state.banked)}</p>
+      {state.tutorial && run.passedTyped && <p>{TUTORIAL_PASSED_LINE}</p>}
       <p>Your bank now holds {state.save.bankedBounty} Bug Bounty.</p>
       {run.provedTiers.length > 0 && <p>Concepts proved this run: {tiersInWords(run.provedTiers)}</p>}
       {!won && <p>Every run teaches the next one. The bugs will be here when you're ready.</p>}

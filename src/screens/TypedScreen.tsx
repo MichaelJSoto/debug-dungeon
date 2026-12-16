@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: The typed round screen: the challenge in the speaker's voice, the Python editor, Run code, the test list with what went in, what was expected and what came out, hints, and every state the design asks for (booting, running, loop stopped, Python error, failed to load, long output).
- * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. The cost of a miss sits beside Run code, taken from the challenge itself, so the player knows it before pressing and the number can't drift from the rules. Checks left counts a pass as soon as it shows, even though the game flow only hears of it on Continue. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code. When the runner failed because a newer version is online, the new version note above the screen takes the place of the failed-to-load note. In a browser that can't run Python the unsupported note shows instead of booting, and Run code stays disabled and costs nothing.
+ * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. The cost of a miss sits beside Run code, taken from the challenge itself, so the player knows it before pressing and the number can't drift from the rules. Checks left counts a pass as soon as it shows, even though the game flow only hears of it on Continue. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code. When the runner failed because a newer version is online, the new version note above the screen takes the place of the failed-to-load note. In a browser that can't run Python the unsupported note shows instead of booting, and Run code stays disabled and costs nothing; Pass on this room takes the accent there (Run code goes plain beside it), with a line saying a pass pays and proves nothing, in place of the miss cost. A runner that failed to load is not that browser: it keeps Try again and never offers the pass.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
@@ -35,6 +35,12 @@ export const BOOTING_NOTE = 'Booting up the interpreter...'
 
 /** The note shown when the interpreter failed to load or a run never came back. */
 export const FAILED_NOTE = "The Python interpreter didn't load, so your code didn't run. You lost no HP."
+
+/** The button that passes a typed room in a browser that can't run Python. */
+export const PASS_BUTTON = 'Pass on this room'
+
+/** What a pass costs and gives, beside the button. */
+export const PASS_TIP = 'A pass pays no Bug Bounty and proves nothing.'
 
 /** The tip under the editor. */
 export const EDITOR_TIP = 'In the editor, Tab indents. Press Escape, then Tab, to move on.'
@@ -275,19 +281,29 @@ export function TypedScreen() {
       </div>
 
       <div className="run-row">
+        {unsupported && (
+          <Button variant="accent" aria-describedby={missId} onClick={() => dispatch({ type: 'passRoom' })}>
+            {PASS_BUTTON}
+          </Button>
+        )}
         {phase.kind === 'passed' ? (
           <Button variant="accent" onClick={() => settle(phase.result, phase.at)}>
             {typed.index + 1 < total ? 'Next challenge' : 'Continue'}
           </Button>
         ) : (
-          <Button variant="accent" aria-disabled={locked || unsupported || undefined} aria-describedby={missId} onClick={runCode}>
+          <Button
+            variant={unsupported ? 'plain' : 'accent'}
+            aria-disabled={locked || unsupported || undefined}
+            aria-describedby={unsupported ? undefined : missId}
+            onClick={runCode}
+          >
             Run code
           </Button>
         )}
         {phase.kind === 'running' && <span className="meta">Running your code...</span>}
         {phase.kind !== 'running' && phase.kind !== 'passed' && (
           <span id={missId} className="meta">
-            A miss costs {challenge.damageOnFail} HP.
+            {unsupported ? PASS_TIP : `A miss costs ${challenge.damageOnFail} HP.`}
           </span>
         )}
       </div>

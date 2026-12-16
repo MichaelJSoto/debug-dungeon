@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.6
+ * Version: 1.7
  * Intent: The game flow: one reducer that takes the player from the title through a run's rooms, fights, typed rounds, reports, rewards, shop and rest, down the stairs between floors, to the end of the run, and keeps the save up to date.
- * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it. A shuffled run is two floors long: Continue from the Logic Bomb's report counts floor 1 as cleared and opens the between floors screen (nothing is banked yet, so a run is banked once, at its end), and descend heals 30% of max HP and builds floor 2 from the run's seed forked with floor:2, so it replays exactly. The tutorial stays one floor long and ends at its Logic Bomb. A tough room fights toughen() of its bug, and bugForFight gives the fight screen that same bug, so the words it shows always match the numbers the fight uses. Rewards and the shop pass the run's floor, so floor 2 offers the floor 2 cards while floor 1 offers stay as they were. startRun builds the run with the perks the action carries, never the save's, so a replay builds the same run whatever the save owns later; the tutorial never takes perks. buyPerk is handled here only between runs (the title, or a run that has ended): mid-run it is refused with a note, and the app refuses it too while a run is saved for Continue, which only the app can see. The Repo is a screen of its own: it opens from the title, from the end of a run (which leaves the finished run behind, since it is banked) or from a bug report's concept link (which keeps the run and comes back to the same report), at a tier when one is named; it never opens in the middle of a room, and opening or closing it changes nothing but the screen, so it is never logged and a reload there resumes where the run was.
+ * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it. A shuffled run is two floors long: Continue from the Logic Bomb's report counts floor 1 as cleared and opens the between floors screen (nothing is banked yet, so a run is banked once, at its end), and descend heals 30% of max HP and builds floor 2 from the run's seed forked with floor:2, so it replays exactly. The tutorial stays one floor long and ends at its Logic Bomb. A tough room fights toughen() of its bug, and bugForFight gives the fight screen that same bug, so the words it shows always match the numbers the fight uses. Rewards and the shop pass the run's floor, so floor 2 offers the floor 2 cards while floor 1 offers stay as they were. startRun builds the run with the perks the action carries, never the save's, so a replay builds the same run whatever the save owns later; the tutorial never takes perks. buyPerk is handled here only between runs (the title, or a run that has ended): mid-run it is refused with a note, and the app refuses it too while a run is saved for Continue, which only the app can see. The Repo is a screen of its own: it opens from the title, from the end of a run (which leaves the finished run behind, since it is banked) or from a bug report's concept link (which keeps the run and comes back to the same report), at a tier when one is named; it never opens in the middle of a room, and opening or closing it changes nothing but the screen, so it is never logged and a reload there resumes where the run was. passRoom is Pass on this room: on a typed screen it clears the whole room (every challenge in it, so all three Hydra heads at once) for moving on with no Bug Bounty, bonuses, proof, card offers or HP lost, and marks the run as having passed a typed room. A passed boss still moves on (between floors on floor 1 of a shuffled run, the run end as won otherwise) but is not a floor cleared, and a tutorial with a pass proves nothing. The reducer never asks whether Python can run here, so a logged pass replays to the same run on any browser; only the typed screen limits the button to a browser that can't run Python.
  */
 import { BUGS, toughen } from '../core/bugs.ts'
 import type { AnyBugId, BugDef, BugId } from '../core/bugs.ts'
@@ -165,12 +165,12 @@ function enterRoom(state: GameState, roomId: string): GameState {
   return { ...entered, screen: 'map' }
 }
 
-// Ends the run: counts the floor if it was won, proves the tutorial's tiers, banks Bug Bounty and adds it and the proved tiers to the save.
-function endRun(state: GameState, outcome: 'won' | 'lost'): GameState {
+// Ends the run: counts the floor if its boss was beaten (a passed boss is not), proves the tutorial's tiers unless a typed room was passed, banks Bug Bounty and adds it and the proved tiers to the save.
+function endRun(state: GameState, outcome: 'won' | 'lost', bossPassed = false): GameState {
   let run = state.run!
   if (outcome === 'won') {
-    run = { ...run, floorsCleared: run.floorsCleared + 1 }
-    if (state.tutorial) run = proveTiers(run, TUTORIAL_TIERS)
+    if (!bossPassed) run = { ...run, floorsCleared: run.floorsCleared + 1 }
+    if (state.tutorial && !run.passedTyped) run = proveTiers(run, TUTORIAL_TIERS)
   }
   const banked = bankOnEnd(run)
   const provedTiers = [...new Set([...state.save.provedTiers, ...run.provedTiers])].sort((a, b) => a - b)
@@ -240,6 +240,16 @@ function continueFromReport(state: GameState): GameState {
   const cleared: GameState = { ...state, fight: null, typed: null, report: null, notes: [] }
   if (offers.length === 0) return { ...cleared, screen: 'map' }
   return { ...cleared, screen: 'reward', offers }
+}
+
+// Passes the typed room: no pay, proof, offers or HP lost; a passed boss moves on without counting its floor, and any other room goes back to the map.
+function passRoom(state: GameState): GameState {
+  const room = currentRoom(state)!
+  const run = { ...state.run!, passedTyped: true }
+  const passed: GameState = { ...state, run, fight: null, typed: null, report: null, offers: [], notes: [] }
+  if (room.kind !== 'boss') return { ...passed, screen: 'map' }
+  if (!state.tutorial && run.floor === 1) return { ...passed, screen: 'betweenFloors' }
+  return endRun(passed, 'won', true)
 }
 
 // Takes a reward card, a free upgrade of a deck card, or nothing, then returns to the map.
@@ -351,6 +361,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return state.screen === 'typed' && state.typed !== null ? typedResult(state, action) : state
     case 'useHint':
       return state.screen === 'typed' && state.typed?.status === 'playing' ? hint(state, action.kind) : state
+    case 'passRoom':
+      return state.screen === 'typed' && state.typed?.status === 'playing' ? passRoom(state) : state
     case 'continue':
       return continueOn(state)
     case 'chooseReward':
