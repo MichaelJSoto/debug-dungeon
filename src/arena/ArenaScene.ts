@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: The Phaser scene behind the fight screen: draws the current bug and plays each step of a turn (wobbles, floating numbers, the squash).
+ * Version: 1.3
+ * Intent: The Phaser scene behind the fight screen: draws the current bug and plays each step of a turn (wobbles, floating numbers, the squash, a skipped bug turn).
  * Decision: The scene only decorates. React owns every button and all the text, the canvas is hidden from screen readers, and each step's meaning is also read out by the live region. Commands that arrive before Phaser is ready wait in a queue. Reduced motion swaps every movement for a fade of the same length.
  */
 import Phaser from 'phaser'
@@ -125,6 +125,9 @@ export class ArenaScene extends Phaser.Scene {
       case 'gnaw':
         this.float('gnaw', this.palette.inkSoft, PLAYER_AT.x, PLAYER_AT.y - 40, step.ms, WORD_FONT)
         return
+      case 'interrupted':
+        this.float('interrupted', this.palette.ink, BUG_AT.x, BUG_AT.y - 130, step.ms, WORD_FONT)
+        return
       case 'squashed':
         if (!bug) return
         this.tweens.add(
@@ -138,6 +141,7 @@ export class ArenaScene extends Phaser.Scene {
         this.tweens.add({ targets: bug, y: BUG_AT.y - 8, duration: step.ms / 2, yoyo: true, ease: 'Cubic.easeOut' })
         return
       case 'highlight':
+      case 'unreached':
         return
     }
   }

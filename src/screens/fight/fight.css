@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Layout and look of the card fight screen: the Bug's header, the arena, the player's numbers, the program panel and the hand.
  * Decision: One grid that changes shape by width. A laptop shows the arena and the program side by side; a phone stacks everything in one column, folds the program to its newest line and lets the hand scroll sideways so cards keep a readable width. The only accent on screen is End turn when nothing else can be played, so cards use ink borders and the current program line uses a tinted marker, never the accent. The arena is the one part that gives way on a short window: it is capped by what the rest of the screen needs, so the cards and End turn stay in view, and a phone pins End turn to the bottom edge. The caps use svh, so the arena does not change size as a phone's browser bars slide away.
  */
@@ -199,6 +199,11 @@
   padding: 0.1rem 0.35rem;
   border-radius: 4px;
   transition: background-color var(--fast) var(--ease);
+}
+
+/* A line a raise keeps from running is greyed; the panel also says so in words for screen readers. */
+.program-lines li[data-unreached='true'] {
+  color: var(--ink-soft);
 }
 
 .program-lines li[aria-current='step'] {

@@ -1,13 +1,13 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: The card fight rules: start a fight, play and take back cards, and end a turn by running the program and then the bug's intent and its effects, including the Indentation Imp's shove and the Race Condition Rats' two moves.
- * Decision: Every function clones its input state and returns the copy, so the screens can keep old states for undo and replays, and all randomness comes from the passed-in seeded Rng. The log also marks each card as it starts to run (ran) and the start of the bug's turn (bugTurn), so the fight screen can replay a turn step by step and light up the line that is running; these are new event kinds, so nothing that reads the older events changes. A shove lands on the first header of the next program: the header runs its own part with an empty body (a try still shields) and its body then runs once at the top level, carrying its own body if it is a header too (spec call 12). The rats' order is drawn from the turn's rng only on a race turn, so fights against every other bug draw exactly what they did before. Compute per turn is exported so the fight screen can show "Compute 2 of 3" from the same number.
+ * Version: 1.4
+ * Intent: The card fight rules: start a fight, play and take back cards, and end a turn by running the program and then the bug's intent and its effects, including the Indentation Imp's shove, the Race Condition Rats' two moves, and the floor 2 cards for h in hits, def strike() and raise KeyboardInterrupt.
+ * Decision: Every function clones its input state and returns the copy, so the screens can keep old states for undo and replays, and all randomness comes from the passed-in seeded Rng. The log also marks each card as it starts to run (ran) and the start of the bug's turn (bugTurn), so the fight screen can replay a turn step by step and light up the line that is running; these are new event kinds, so nothing that reads the older events changes. A shove lands on the first header of the next program: the header runs its own part with an empty body (a try still shields) and its body then runs once at the top level, carrying its own body if it is a header too (spec call 12). The rats' order is drawn from the turn's rng only on a race turn, so fights against every other bug draw exactly what they did before. Compute per turn is exported so the fight screen can show "Compute 2 of 3" from the same number. hits is one list for the whole fight that gains an item each turn, so for h in hits grows the longer a fight goes. def strike() saves a copy of its whole body (a header keeps its own body) with uids marked strike:, so a saved card never shares a uid with a card in hand and the screen lights the strike() line while it runs; an emptied def saves an empty strike() (spec call 12). strike() runs before the program and is no card of it, so a null pointer and a shove still find the first played card and header. raise acts like Python (spec call 11): it stops the rest of the program, logs each later card as unreached, and skips the bug's next turn unless that bug skipped its last one; try does not catch it, just as except Exception does not catch KeyboardInterrupt. Python refuses a break outside a loop, so a break run by strike() with no loop of its own around it does nothing, and the program panel writes it as a pass with a note.
  */
 import { currentIntent } from './bugs.ts'
 import type { BugDef, Intent } from './bugs.ts'
-import { DEFAULT_CONDITION, isHeader } from './cards.ts'
+import { DEFAULT_CONDITION, STRIKE_UID, isHeader } from './cards.ts'
 import type { Card, Condition } from './cards.ts'
 import type { Rng } from './rng.ts'
 
@@ -23,6 +23,10 @@ const NULL_POINT_REASON = "The Null Pointer Beetle's null pointer made this card
 const JUMBLED_REASON = 'Slime jumbled this card, so Python could not read it. It clears at the end of this turn.'
 /** Why a shoved if or for does nothing: its body was pushed out of it. */
 const SHOVE_REASON = "The Indentation Imp shoved this block's indent away, so nothing was inside it. The card under it ran once, on its own."
+/** Why a break run by strike() does nothing when strike() has no loop of its own. */
+const BREAK_IN_DEF_REASON = 'break only works inside a loop, and strike() has no loop of its own, so this break did nothing.'
+/** What a card saved by def strike() has before its uid, so it never matches a card in play. */
+const STRIKE_PREFIX = 'strike:'
 /** HP a looping bug heals at the start of every lap. */
 const LOOP_HEAL = 2
 
@@ -38,6 +42,8 @@ export type FightEvent =
   | { kind: 'ran'; cardUid: string }
   | { kind: 'bugTurn' }
   | { kind: 'gnaw'; removed: number }
+  | { kind: 'interrupted' }
+  | { kind: 'unreached'; cardUid: string }
 
 /** Everything about a fight in progress; a plain object so it can be cloned and saved. */
 export interface FightState {
@@ -48,10 +54,16 @@ export interface FightState {
   discard: Card[]
   program: Card[]
   turn: number
+  /** How many items the hits list has: 1 on the first turn and one more each turn after. */
+  hits: number
   status: 'playing' | 'won' | 'lost'
   log: FightEvent[]
-  /** Lasting bug effects: nullPoint arms a fizzle for the next program's first card; jumbled holds the uids of slimed cards in hand; shove empties the next program's first block. */
-  effects: { nullPoint: boolean; jumbled: string[]; shove: boolean }
+  /**
+   * Lasting effects: nullPoint arms a fizzle for the next program's first card; jumbled holds the uids of slimed cards in hand; shove empties the next program's first block;
+   * strike holds the cards def strike() saved (empty for an emptied def, null before any def), run first in every later program; interrupt is pending from a raise until the bug's
+   * turn it skips, then justSkipped until the bug's next turn, so it never skips two in a row.
+   */
+  effects: { nullPoint: boolean; jumbled: string[]; shove: boolean; strike: Card[] | null; interrupt: 'pending' | 'justSkipped' | null }
 }
 
 // Sets up a fight: the deck shuffled into the draw pile, a hand of 5, full Compute, and the bug at full HP.
@@ -64,9 +76,10 @@ export function startFight(bug: BugDef, deck: readonly Card[], player: { hp: num
     discard: [],
     program: [],
     turn: 1,
+    hits: 1,
     status: 'playing',
     log: [],
-    effects: { nullPoint: false, jumbled: [], shove: false },
+    effects: { nullPoint: false, jumbled: [], shove: false, strike: null, interrupt: null },
   }
   drawCards(state, HAND_SIZE, rng)
   return state
@@ -114,6 +127,7 @@ export function endTurn(state: FightState, rng: Rng): FightState {
   drawCards(s, HAND_SIZE, rng)
   s.player.compute = COMPUTE_PER_TURN
   s.turn += 1
+  s.hits += 1
   if (intent?.kind === 'slime' && s.hand.length > 0) s.effects.jumbled = [rng.pick(s.hand).uid]
   return s
 }
@@ -130,31 +144,52 @@ function drawCards(s: FightState, n: number, rng: Rng): void {
   }
 }
 
-// Runs the program cards in order, each header taking the next card as its body, and stops the moment the bug falls; an armed nullPoint fizzles the first block unless it is an if x is not None, and an armed shove empties the first header that has a body; both clear after this program.
+/** Where a list of cards being run came from, and what a break and a raise inside it need to know. */
+interface RunContext {
+  /** The program itself, or the cards strike() saved. */
+  list: 'program' | 'strike'
+  /** True inside strike() with no loop between: a break there has nothing to stop. */
+  noLoop: boolean
+  /** Set once a raise runs: the program index it stopped at, or -1 when it was raised inside strike(). */
+  stop: { at: number | null }
+}
+
+// Runs strike() if a def saved one, then the program cards in order, each header taking the next card as its body, stopping the moment the bug falls or a raise runs; an armed nullPoint fizzles the first block unless it is an if x is not None, and an armed shove empties the first header that has a body; both clear after this program, and every card a raise kept from running is logged as unreached.
 function runProgram(s: FightState): void {
+  const stop: RunContext['stop'] = { at: null }
+  if (s.effects.strike !== null) runStrike(s, s.effects.strike, stop)
   let start = 0
   if (s.effects.nullPoint) {
     s.effects.nullPoint = false
     const first = s.program[0]
-    if (first && !guardsNone(first)) {
+    if (stop.at === null && first && !guardsNone(first)) {
       s.log.push({ kind: 'fizzle', cardUid: first.uid, reason: NULL_POINT_REASON })
       start = afterBody(s.program, 0)
     }
   }
   const shoved = s.effects.shove ? s.program.findIndex((c, i) => i >= start && isHeader(c) && i + 1 < s.program.length) : -1
   s.effects.shove = false
-  for (let i = start; i < s.program.length && s.status === 'playing'; ) {
+  const ctx: RunContext = { list: 'program', noLoop: false, stop }
+  for (let i = start; i < s.program.length && s.status === 'playing' && stop.at === null; ) {
     if (i === shoved) {
       runShovedHeader(s, i)
       i += 1
     } else {
-      runCard(s, i)
+      runCard(s, s.program, i, ctx)
       i = afterBody(s.program, i)
     }
   }
+  if (stop.at !== null) for (const card of s.program.slice(stop.at + 1)) s.log.push({ kind: 'unreached', cardUid: card.uid })
 }
 
-// Runs a shoved header with an empty body: a try still adds its shield, while an if or a for has nothing inside and fizzles.
+// Runs the saved strike() as the program's first line: one ran event for the line, then its saved cards in order.
+function runStrike(s: FightState, saved: readonly Card[], stop: RunContext['stop']): void {
+  s.log.push({ kind: 'ran', cardUid: STRIKE_UID })
+  const ctx: RunContext = { list: 'strike', noLoop: true, stop }
+  for (let i = 0; i < saved.length && s.status === 'playing' && stop.at === null; i = afterBody(saved, i)) runCard(s, saved, i, ctx)
+}
+
+// Runs a shoved header with an empty body: a try still adds its shield and a def saves an empty strike(), while an if or a for has nothing inside and fizzles.
 function runShovedHeader(s: FightState, i: number): void {
   const card = s.program[i]
   s.log.push({ kind: 'ran', cardUid: card.uid })
@@ -163,6 +198,7 @@ function runShovedHeader(s: FightState, i: number): void {
     return
   }
   if (card.id === 'tryExcept') s.player.shield += card.blocks ?? 0
+  else if (card.id === 'defStrike') s.effects.strike = []
   else s.log.push({ kind: 'fizzle', cardUid: card.uid, reason: SHOVE_REASON })
 }
 
@@ -172,25 +208,30 @@ function guardsNone(card: Card): boolean {
 }
 
 // Returns the index just past the card at i and, for a header, past its whole body.
-function afterBody(program: readonly Card[], i: number): number {
-  return isHeader(program[i]) && i + 1 < program.length ? afterBody(program, i + 1) : i + 1
+function afterBody(cards: readonly Card[], i: number): number {
+  return isHeader(cards[i]) && i + 1 < cards.length ? afterBody(cards, i + 1) : i + 1
 }
 
-// Runs the card at index i of the program, including its body when it is a header.
-function runCard(s: FightState, i: number): void {
-  const card = s.program[i]
+// Runs the card at index i of a list (the program or strike()), including its body when it is a header, unless a raise has stopped the run.
+function runCard(s: FightState, cards: readonly Card[], i: number, ctx: RunContext): void {
+  if (ctx.stop.at !== null) return
+  const card = cards[i]
   s.log.push({ kind: 'ran', cardUid: card.uid })
   if (s.effects.jumbled.includes(card.uid)) {
     s.log.push({ kind: 'fizzle', cardUid: card.uid, reason: JUMBLED_REASON })
     return
   }
-  if (isHeader(card) && i + 1 >= s.program.length) {
+  if (isHeader(card) && i + 1 >= cards.length) {
     s.log.push({ kind: 'fizzle', cardUid: card.uid, reason: FIZZLE_REASON })
     return
   }
+  // Runs this header's body once, with a loop around it when the header is a loop.
+  const body = (inLoop: boolean) => runCard(s, cards, i + 1, inLoop ? { ...ctx, noLoop: false } : ctx)
+  // Says whether a loop should start another pass.
+  const going = () => s.status === 'playing' && ctx.stop.at === null
   switch (card.id) {
     case 'print':
-      return runPrint(s, i)
+      return runPrint(s, cards, i)
     case 'assign':
       s.player.vars.x = card.value ?? 0
       return
@@ -202,26 +243,42 @@ function runCard(s: FightState, i: number): void {
       } else hitBug(s, 1)
       return
     case 'break':
+      if (ctx.noLoop) {
+        s.log.push({ kind: 'fizzle', cardUid: card.uid, reason: BREAK_IN_DEF_REASON })
+        return
+      }
       s.bug.looping = false
       s.log.push({ kind: 'loopBroken' })
       return
     case 'if':
-      if (conditionHolds(s, card.condition ?? DEFAULT_CONDITION)) runCard(s, i + 1)
+      if (conditionHolds(s, card.condition ?? DEFAULT_CONDITION)) body(false)
       return
     case 'for':
-      for (let r = 0; r < (card.repeat ?? 0) && s.status === 'playing'; r++) runCard(s, i + 1)
+      for (let r = 0; r < (card.repeat ?? 0) && going(); r++) body(true)
       return
+    case 'forHits': {
+      const passes = s.hits + (card.items ?? 1) - 1
+      for (let r = 0; r < passes && going(); r++) body(true)
+      return
+    }
     case 'tryExcept':
       s.player.shield += card.blocks ?? 0
-      runCard(s, i + 1)
+      body(false)
+      return
+    case 'defStrike':
+      s.effects.strike = cards.slice(i + 1, afterBody(cards, i + 1)).map((c) => ({ ...structuredClone(c), uid: STRIKE_PREFIX + c.uid }))
+      return
+    case 'raiseInterrupt':
+      if (s.effects.interrupt !== 'justSkipped') s.effects.interrupt = 'pending'
+      ctx.stop.at = ctx.list === 'program' ? i : -1
       return
   }
 }
 
-// Runs a print: after an earlier assign card it deals x (or raises a NameError if x is gone), otherwise its own damage.
-function runPrint(s: FightState, i: number): void {
-  const printsX = s.program.slice(0, i).some((c) => c.id === 'assign')
-  if (!printsX) return hitBug(s, s.program[i].damage ?? 0)
+// Runs a print: after an earlier assign card in the same list it deals x (or raises a NameError if x is gone), otherwise its own damage.
+function runPrint(s: FightState, cards: readonly Card[], i: number): void {
+  const printsX = cards.slice(0, i).some((c) => c.id === 'assign')
+  if (!printsX) return hitBug(s, cards[i].damage ?? 0)
   if (s.player.vars.x === null) s.log.push({ kind: 'nameError' })
   else hitBug(s, s.player.vars.x)
 }
@@ -242,8 +299,14 @@ function hitBug(s: FightState, amount: number): void {
   if (s.bug.hp === 0) s.status = 'won'
 }
 
-// Runs the bug's turn: a new lap (with a heal while looping), then its current intent, then moves on to its next one; returns the intent it used.
+// Runs the bug's turn: skipped whole after a raise (no lap, no heal, no intent, the same intent next time); otherwise a new lap (with a heal while looping), then its current intent, then moves on to its next one; returns the intent it used.
 function bugTurn(s: FightState, rng: Rng): Intent | undefined {
+  if (s.effects.interrupt === 'pending') {
+    s.effects.interrupt = 'justSkipped'
+    s.log.push({ kind: 'interrupted' })
+    return undefined
+  }
+  s.effects.interrupt = null
   s.log.push({ kind: 'bugTurn' })
   s.bug.laps += 1
   if (s.bug.looping) healBug(s, LOOP_HEAL)

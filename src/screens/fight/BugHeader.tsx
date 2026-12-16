@@ -1,15 +1,15 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: The top of the fight screen: the bug's name, its HP in words and as a bar, the turn number, and its next move as an icon with the move written out in full.
+ * Version: 1.2
+ * Intent: The top of the fight screen: the bug's name, its HP in words and as a bar, the turn number, and its next move as an icon with the move written out in full, or a pause icon when a raise will make it skip that move.
  * Decision: The bar and the icon are decoration for sighted players; the words beside them carry everything, so nothing depends on color or a picture. The bug's name is the screen's heading, so focus lands on it when the fight opens.
  */
 import type { Intent } from '../../core/bugs.ts'
 
-// Draws a small line icon for a bug's next move.
-export function IntentIcon({ kind }: { kind: Intent['kind'] }) {
-  const paths: Record<Intent['kind'], string> = {
+// Draws a small line icon for a bug's next move, or a pause sign for a move it will skip.
+export function IntentIcon({ kind }: { kind: Intent['kind'] | 'interrupted' }) {
+  const paths: Record<Intent['kind'] | 'interrupted', string> = {
     attack: 'M3 17 L7 7 L11 15 L15 5 L19 13 L21 9',
     nullPoint: 'M12 3 a9 9 0 1 0 0.01 0 M5.6 18.4 L18.4 5.6',
     slime: 'M12 3 C8 9 6 12 6 15 a6 6 0 0 0 12 0 C18 12 16 9 12 3 Z',
@@ -17,6 +17,7 @@ export function IntentIcon({ kind }: { kind: Intent['kind'] }) {
     loopHeal: 'M20 12 a8 8 0 1 1 -3 -6.2 M20 4 v4 h-4 M12 9 v6 M9 12 h6',
     shove: 'M10 6 H21 M14 12 H3 M7 8 L3 12 L7 16 M10 18 H21',
     race: 'M3 8 H17 M14 5 L17 8 L14 11 M21 16 H7 M10 13 L7 16 L10 19',
+    interrupted: 'M9 5 V19 M15 5 V19',
   }
   return (
     <svg data-icon={kind} className="intent-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false">
@@ -35,8 +36,8 @@ export function HpBar({ hp, maxHp }: { hp: number; maxHp: number }) {
   )
 }
 
-// Renders the bug's name, HP, the turn and its next move.
-export function BugHeader(props: { name: string; hp: number; maxHp: number; turn: number; intent: Intent; intentText: string }) {
+// Renders the bug's name, HP, the turn and its next move; interrupted swaps the move's icon for a pause sign.
+export function BugHeader(props: { name: string; hp: number; maxHp: number; turn: number; intent: Intent; intentText: string; interrupted?: boolean }) {
   return (
     <header className="bug-header">
       <div className="bug-title">
@@ -50,7 +51,7 @@ export function BugHeader(props: { name: string; hp: number; maxHp: number; turn
         <HpBar hp={props.hp} maxHp={props.maxHp} />
       </p>
       <p className="intent">
-        <IntentIcon kind={props.intent.kind} />
+        <IntentIcon kind={props.interrupted ? 'interrupted' : props.intent.kind} />
         <span className="visually-hidden">Next move: </span>
         <span>{props.intentText}</span>
       </p>

@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule.
+ * Version: 1.4
+ * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule, and how a raise and for h in hits show.
  * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules.
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -10,7 +10,7 @@ import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import App from '../../src/App.tsx'
 import type { ArenaCommand, ArenaHandle } from '../../src/arena/types.ts'
-import { BUGS } from '../../src/core/bugs.ts'
+import { BUGS, INTERRUPTED_TEXT } from '../../src/core/bugs.ts'
 import type { BugId } from '../../src/core/bugs.ts'
 import { makeCard } from '../../src/core/cards.ts'
 import type { CardId } from '../../src/core/cards.ts'
@@ -254,4 +254,25 @@ test('a reshuffle shows the sticky note', () => {
   const state = fightWith(['print', 'assign', 'break', 'tryExcept', 'squash'])
   renderFight({ ...state, notes: ['reshuffled'] })
   expect(screen.getByText('Your draw pile ran out, so your discards were shuffled back in.')).toBeInTheDocument()
+})
+
+// Checks a played raise greys the cards after it, says so to screen readers, and the bug's header says it is interrupted.
+test('a played raise greys the lines after it and the header says the bug is interrupted', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['raiseInterrupt', 'print', 'assign', 'break', 'squash']))
+  expect(screen.queryByText(INTERRUPTED_TEXT)).toBeNull()
+  await user.click(handCard('raiseInterrupt'))
+  await user.click(handCard('print'))
+  const printLine = within(programPanel()).getByText('print("hit")').closest('li')!
+  expect(printLine).toHaveAttribute('data-unreached', 'true')
+  expect(printLine).toHaveTextContent('never runs')
+  expect(within(programPanel()).getByText('raise KeyboardInterrupt').closest('li')).not.toHaveAttribute('data-unreached')
+  const intent = screen.getByText(INTERRUPTED_TEXT)
+  expect(intent.closest('.intent')!.querySelector('svg[data-icon="interrupted"]')).not.toBeNull()
+})
+
+// Checks for h in hits in the hand prints how many items hits has this turn.
+test('for h in hits in the hand shows the current hits count', () => {
+  renderFight(fightWith(['forHits', 'print', 'print', 'print', 'print']))
+  expect(within(screen.getByRole('group', { name: 'Your hand' })).getByText(/hits has 1 item,/)).toBeInTheDocument()
 })

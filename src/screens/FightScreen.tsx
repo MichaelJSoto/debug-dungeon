@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: The card fight screen: the bug and its next move, the arena, your HP and Compute, this turn's program, and the hand with End turn.
- * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons. In the tutorial the senior dev's note sits under the bug's header, above the arena, so it never covers the hand; the moth's note changes once the first card is played. An arena that fails to load leaves the fight playable without it and asks whether a newer version is online. Either way the screen tells the runner the fight is up, so Python starts loading only once the fight is on screen.
+ * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons. In the tutorial the senior dev's note sits under the bug's header, above the arena, so it never covers the hand; the moth's note changes once the first card is played. An arena that fails to load leaves the fight playable without it and asks whether a newer version is online. Either way the screen tells the runner the fight is up, so Python starts loading only once the fight is on screen. The same after-turn fight also previews this turn's program: the lines a raise would keep from running are greyed as the player builds it, and the bug's header says it is interrupted when the program will make it skip its move. A saved strike() shows as the program's first line.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { systemReducedMotion } from '../app/browser.ts'
@@ -12,7 +12,7 @@ import { useUpdateCheck } from '../app/useUpdateCheck.ts'
 import { useRunner } from '../app/RunnerProvider.tsx'
 import { stageScript } from '../arena/stageScript.ts'
 import type { ArenaHandle, StageStep } from '../arena/types.ts'
-import { BUGS, currentIntent } from '../core/bugs.ts'
+import { BUGS, INTERRUPTED_TEXT, currentIntent } from '../core/bugs.ts'
 import type { BugId } from '../core/bugs.ts'
 import type { Card } from '../core/cards.ts'
 import { COMPUTE_PER_TURN } from '../core/fight.ts'
@@ -153,17 +153,25 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
     announce(`Took back ${cardFace(lastCard).code}.`)
   }, [locked, lastCard, dispatch])
 
+  // Previews this turn with the same rules End turn uses: the lines a raise would keep from running, and whether the bug will be interrupted.
+  const shoved = fight.effects.shove
+  const strike = fight.effects.strike
+  const preview = useMemo(() => fightAfterTurn(state)?.log.slice(fight.log.length) ?? [], [state, fight.log.length])
+  const unreached = useMemo(() => preview.flatMap((e) => (e.kind === 'unreached' ? [e.cardUid] : [])), [preview])
+  const interrupting = preview.some((e) => e.kind === 'interrupted')
+  const lines = useMemo(() => programLines(fight.program, { shove: shoved, strike, unreached }), [fight.program, shoved, strike, unreached])
+
   // Starts the End turn playback, or skips it if one is playing.
   const endTurn = useCallback(() => {
     if (playing) return skipNow()
     if (locked()) return
     const after = fightAfterTurn(state)
     if (!after) return
-    const turnSteps = stageScript(after.log.slice(fight.log.length), programLines(fight.program, { shove: fight.effects.shove }), bug.name, { reducedMotion })
+    const turnSteps = stageScript(after.log.slice(fight.log.length), lines, bug.name, { reducedMotion })
     if (turnSteps.length === 0) return dispatch({ type: 'endTurn' })
     setShown({ bugHp: fight.bug.hp, playerHp: fight.player.hp, line: null })
     setSteps(turnSteps)
-  }, [playing, skipNow, locked, state, fight, bug.name, reducedMotion, dispatch])
+  }, [playing, skipNow, locked, state, fight, lines, bug.name, reducedMotion, dispatch])
 
   // Listens for keys: any key or tap skips a playing turn; otherwise 1 to 9 play a card and Backspace takes one back.
   useEffect(() => {
@@ -208,8 +216,6 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
     if (nullPointed) announce(NULL_POINT_WARNING)
   }, [fight.turn, nullPointed])
 
-  const shoved = fight.effects.shove
-  const lines = useMemo(() => programLines(fight.program, { shove: shoved }), [fight.program, shoved])
   const anyPlayable = fight.hand.some((c) => c.cost <= fight.player.compute)
   const intent = currentIntent(fight)
 
@@ -224,7 +230,8 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
           maxHp={fight.bug.maxHp}
           turn={fight.turn}
           intent={intent}
-          intentText={bug.intentText[intent.kind] ?? ''}
+          intentText={interrupting ? INTERRUPTED_TEXT : (bug.intentText[intent.kind] ?? '')}
+          interrupted={interrupting}
         />
         {noteKey && <DevNote key={noteKey} roomId={noteKey} />}
       </div>
@@ -258,6 +265,7 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
         <Hand
           cards={fight.hand}
           compute={fight.player.compute}
+          hits={fight.hits}
           jumbled={fight.effects.jumbled}
           playing={playing}
           endTurnAccent={!anyPlayable && !playing}

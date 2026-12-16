@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Turns one turn's fight log into the playback steps the arena animates and the live region reads aloud.
- * Decision: A pure function, so the playback is tested without a canvas. Each step says in plain words what happened, so a player who cannot see the arena gets the same story. The first 12 steps take 200 ms and later ones 80 ms, so a long program still plays back in a few seconds; reduced motion keeps the same timing and the arena swaps movement for fades.
+ * Version: 1.2
+ * Intent: Turns one turn's fight log into the playback steps the arena animates and the live region reads aloud, including a raise that stops the program and the bug turn it skips.
+ * Decision: A pure function, so the playback is tested without a canvas. Each step says in plain words what happened, so a player who cannot see the arena gets the same story. The first 12 steps take 200 ms and later ones 80 ms, so a long program still plays back in a few seconds; reduced motion keeps the same timing and the arena swaps movement for fades. The cards a raise kept from running become one step, not one each, so the player hears once that the rest never ran.
  */
 import type { FightEvent } from '../core/fight.ts'
 import type { ProgramLine } from '../core/program.ts'
@@ -28,6 +28,12 @@ export function stageScript(
   let current: number | null = null
   const steps: StageStep[] = []
   for (const event of events) {
+    const last = steps[steps.length - 1]
+    if (event.kind === 'unreached' && last?.kind === 'unreached') {
+      const line = lineOf(lines, event.cardUid)
+      if (line !== null) last.lines.push(line)
+      continue
+    }
     const body = toBody(event, lines, current)
     if (body.kind === 'highlight') current = body.line
     steps.push({ ...body, ms: steps.length < FULL_STEPS ? STEP_MS : QUICK_STEP_MS, say: sentence(body, lines, current, bugName) })
@@ -50,6 +56,11 @@ function toBody(event: FightEvent, lines: readonly ProgramLine[], current: numbe
       return { kind: 'nameError', line: current }
     case 'gnaw':
       return { kind: 'gnaw', removed: event.removed }
+    case 'unreached': {
+      const line = lineOf(lines, event.cardUid)
+      return { kind: 'unreached', lines: line === null ? [] : [line] }
+    }
+    case 'interrupted':
     case 'blocked':
     case 'bugTurn':
     case 'squashed':
@@ -94,6 +105,10 @@ function sentence(body: StageStepBody, lines: readonly ProgramLine[], current: n
       return `break stops the ${bug}'s loop.`
     case 'nameError':
       return 'NameError: x is not defined, so print(x) does nothing.'
+    case 'interrupted':
+      return `Interrupted: the ${bug} skips this move.`
+    case 'unreached':
+      return 'raise KeyboardInterrupt stopped the program, so the rest never ran.'
     case 'gnaw':
       return body.removed > 0 ? `Gnaw: the ${bug} chew through ${body.removed} shield.` : 'Gnaw: you had no shield left to chew.'
   }

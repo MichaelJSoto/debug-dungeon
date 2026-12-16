@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent, the floor 1 and floor 2 card bug data, the tougher floor 2 copies of the floor 1 bugs, and the typed-round bugs.
+ * Version: 1.4
+ * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent and for an interrupted bug, the floor 1 and floor 2 card bug data, the tougher floor 2 copies of the floor 1 bugs, and the typed-round bugs.
  * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth.
  */
 import type { FightState } from './fight.ts'
@@ -16,6 +16,9 @@ export type Intent =
   | { kind: 'loopHeal'; amount: number }
   | { kind: 'shove' }
   | { kind: 'race'; amount: number }
+
+/** What a bug's header says in place of its next move when a raise KeyboardInterrupt will make it skip that move. */
+export const INTERRUPTED_TEXT = 'Interrupted: skips its next move.'
 
 /** Every card bug in the game, floor 1 and floor 2. */
 export type BugId = 'nullPointerBeetle' | 'syntaxSlug' | 'typoTermite' | 'infiniteLoopMoth' | 'indentationImp' | 'raceConditionRats'

@@ -1,19 +1,21 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.1
- * Intent: Proves that the program panel's Python text always compiles, for 200 seeded random programs of 1 to 5 cards, each shown as played and as shoved by the Indentation Imp.
- * Decision: Each program is wrapped in a one-pass loop after the stubs, as the pre-flight ruling says, so a top-level break is valid, and all 400 compile in a single Python call to keep the suite fast.
+ * Version: 1.2
+ * Intent: Proves that the program panel's Python text always compiles, for 200 seeded random programs of 1 to 5 cards drawn from every card, each shown as played, as shoved by the Indentation Imp, and with a saved strike() at the top and the lines after a raise greyed.
+ * Decision: Each program is wrapped in a one-pass loop after the stubs, as the pre-flight ruling says, so a top-level break is valid, and all 600 compile in a single Python call to keep the suite fast. The stubs give hits and strike, so the floor 2 cards read as they would in a fight. Greying changes no text, but the greyed variant still compiles so the check covers exactly what the panel shows.
  */
 import { beforeAll, expect, test } from 'vitest'
 import { loadPyodide } from 'pyodide'
 import type { PyodideInterface } from 'pyodide'
 import { CARD_DEFS, makeCard } from '../../src/core/cards.ts'
-import type { CardId, Condition } from '../../src/core/cards.ts'
+import type { Card, CardId, Condition } from '../../src/core/cards.ts'
 import { programToPython } from '../../src/core/program.ts'
+import type { ProgramOptions } from '../../src/core/program.ts'
 import { createRng } from '../../src/core/rng.ts'
 
-const STUBS = 'bug = type("B", (), {"hp": 5})(); moth = type("M", (), {"laps": 3})(); x = 5; squash = lambda: None'
+const STUBS =
+  'bug = type("B", (), {"hp": 5})(); moth = type("M", (), {"laps": 3})(); x = 5; squash = lambda: None; hits = [1, 2, 3]; strike = lambda: None'
 
 const CONDITIONS: Condition[] = [
   { subject: 'bug.hp', op: '<', value: 10 },
@@ -28,18 +30,26 @@ beforeAll(async () => {
   py = await loadPyodide()
 }, 60_000)
 
-// Builds the 200 seeded programs, each as played and as shoved, as full Python sources: stubs, then the program inside a one-pass loop.
+// Lists the uids of the cards after the first raise, which the panel greys as unreached.
+function afterRaise(cards: readonly Card[]): string[] {
+  const at = cards.findIndex((c) => c.id === 'raiseInterrupt')
+  return at === -1 ? [] : cards.slice(at + 1).map((c) => c.uid)
+}
+
+// Builds the 200 seeded programs, each as played, as shoved, and with a saved strike() and greyed lines, as full Python sources: stubs, then the program inside a one-pass loop.
 function buildSources(): string[] {
   const rng = createRng('compile')
   const ids = Object.keys(CARD_DEFS) as CardId[]
+  // Draws a random card from every card the game has.
+  const randomCard = (uid: string) => makeCard(rng.pick(ids), uid, { upgraded: rng.next() < 0.5, condition: rng.pick(CONDITIONS) })
   const sources: string[] = []
   for (let p = 0; p < 200; p++) {
     const count = rng.int(1, 5)
-    const cards = Array.from({ length: count }, (_, i) =>
-      makeCard(rng.pick(ids), `p${p}c${i}`, { upgraded: rng.next() < 0.5, condition: rng.pick(CONDITIONS) }),
-    )
-    for (const shove of [false, true]) {
-      const body = programToPython(cards, { shove })
+    const cards = Array.from({ length: count }, (_, i) => randomCard(`p${p}c${i}`))
+    const strike = Array.from({ length: rng.int(0, 2) }, (_, i) => randomCard(`strike:p${p}s${i}`))
+    const variants: ProgramOptions[] = [{ shove: false }, { shove: true }, { strike, unreached: afterRaise(cards) }]
+    for (const opts of variants) {
+      const body = programToPython(cards, opts)
         .split('\n')
         .map((line) => '    ' + line)
         .join('\n')
@@ -49,10 +59,13 @@ function buildSources(): string[] {
   return sources
 }
 
-// Checks that every one of the 400 generated programs compiles with no SyntaxError.
-test('200 random programs compile, as played and as shoved', () => {
+// Checks that every one of the 600 generated programs compiles with no SyntaxError.
+test('200 random programs compile, as played, as shoved and with a strike() and a raise', () => {
   const sources = buildSources()
-  expect(sources).toHaveLength(400)
+  expect(sources).toHaveLength(600)
+  for (const code of ['raise KeyboardInterrupt', 'for h in hits:', 'def strike():', '\n    strike()\n']) {
+    expect(sources.some((src) => src.includes(code))).toBe(true)
+  }
   const failures = py.runPython(
     [
       'import json',

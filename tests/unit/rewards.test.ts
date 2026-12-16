@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: Checks the card rewards after a fight and everything the shop can do to a deck.
+ * Version: 1.1
+ * Intent: Checks the card rewards after a fight and everything the shop can do to a deck, and that only floor 2 offers the three floor 2 cards.
  * Decision: Every shop action returns a new run and a reason when it refuses, so the shop screen can show the reason in words and never has to guess.
  */
 import { expect, test } from 'vitest'
@@ -11,6 +11,7 @@ import { createRng } from '../../src/core/rng.ts'
 import { newRun } from '../../src/core/run.ts'
 import type { RunState } from '../../src/core/run.ts'
 import {
+  CARD_POOL,
   SHOP_PRICES,
   addCard,
   applyUpgrade,
@@ -110,4 +111,40 @@ test('addCard and applyUpgrade are free and do not change the run they are given
   expect(upgraded.deck.find((c) => c.uid === 'starter-6')).toMatchObject({ upgraded: true, repeat: 4 })
   expect(run.deck).toHaveLength(10)
   expect(run.deck.find((c) => c.uid === 'starter-6')?.upgraded).toBe(false)
+})
+
+/** The three cards only floor 2 offers. */
+const FLOOR_2_IDS = ['forHits', 'defStrike', 'raiseInterrupt']
+
+// Checks floor 1 offers are exactly what the pool gave before floor 2 existed, for the same rng, and never hold a floor 2 card.
+test('floor1OffersHaveNoNewCards', () => {
+  for (let n = 0; n < 60; n++) {
+    const rng = () => createRng(`floor1-${n}`).fork('room:r2')
+    const before = rng()
+      .shuffle(CARD_POOL)
+      .slice(0, 3)
+      .map((e, i) => makeCard(e.id, `reward-r2-${i}`, e.condition ? { condition: e.condition } : {}))
+    const offers = rewardOffers(rng(), 'r2', 1)
+    expect(offers).toEqual(before)
+    expect(rewardOffers(rng(), 'r2')).toEqual(before)
+    expect(offers.some((c) => FLOOR_2_IDS.includes(c.id))).toBe(false)
+  }
+})
+
+// Checks floor 2 offers can hold each of the three new cards, stay three different cards and replay the same for the same seed.
+test('floor2OffersCanHaveThem', () => {
+  const seen = new Set<string>()
+  for (let n = 0; n < 60; n++) {
+    const offers = rewardOffers(createRng(`floor2-${n}`).fork('room:f2-r1a'), 'f2-r1a', 2)
+    expect(offers).toEqual(rewardOffers(createRng(`floor2-${n}`).fork('room:f2-r1a'), 'f2-r1a', 2))
+    expect(new Set(offers.map((c) => `${c.id}:${JSON.stringify(c.condition ?? null)}`)).size).toBe(3)
+    offers.forEach((c) => seen.add(c.id))
+  }
+  expect(FLOOR_2_IDS.every((id) => seen.has(id))).toBe(true)
+})
+
+// Checks the two floor 2 headers can be upgraded and raise cannot.
+test('forHitsAndDefStrikeAreUpgradeable', () => {
+  const deck = [makeCard('forHits', 'a'), makeCard('defStrike', 'b'), makeCard('raiseInterrupt', 'c')]
+  expect(upgradeable(deck).map((c) => c.uid)).toEqual(['a', 'b'])
 })

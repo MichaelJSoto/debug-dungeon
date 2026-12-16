@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The one card face shared by the hand, rewards, the shop and the deck list: cost, the card's code, its effect, and an optional line under it such as a price or what the card needs.
- * Decision: A card that can be pressed is a real button whose name is built from its own words (code, a hidden "costs N Compute", then the effect and any extra line), so what a screen reader says always matches what is printed. A card that can't be used now stays focusable with aria-disabled and says why in words, so the reason is never color or a greyed look alone. A card with nothing to press is a plain block for lists. An upgraded card says so in a word on its top line, so the upgrade is seen, not only heard. In an upgrade list the card also says what it will do after the upgrade, right under what it does now, so nobody has to buy one to find out.
+ * Decision: A card that can be pressed is a real button whose name is built from its own words (code, a hidden "costs N Compute", then the effect and any extra line), so what a screen reader says always matches what is printed. A card that can't be used now stays focusable with aria-disabled and says why in words, so the reason is never color or a greyed look alone. A card with nothing to press is a plain block for lists. An upgraded card says so in a word on its top line, so the upgrade is seen, not only heard. In an upgrade list the card also says what it will do after the upgrade, right under what it does now, so nobody has to buy one to find out. In a fight the card can print values that change as it goes, such as how many items hits has.
  */
 import type { ReactNode } from 'react'
 import type { Card } from '../core/cards.ts'
@@ -27,6 +27,8 @@ export interface CardFaceProps {
   pressed?: boolean
   /** Words that replace the effect, such as a jumbled card's. */
   effectText?: string
+  /** How many items hits has this turn, so for h in hits prints the current count; left out outside a fight. */
+  hits?: number
   /** A key hint shown in the corner, such as the hand's number keys. */
   keyHint?: string
   /** Extra data attributes and classes the hand uses. */
@@ -35,8 +37,8 @@ export interface CardFaceProps {
 }
 
 // Renders the words of a card: its cost and key hint on top, then code, spoken cost, effect, what an upgrade changes, and any note or reason.
-function Face({ card, effectText, keyHint, upgradeTo, reason, note }: Pick<CardFaceProps, 'card' | 'effectText' | 'keyHint' | 'upgradeTo' | 'reason' | 'note'>) {
-  const face = cardFace(card)
+function Face({ card, effectText, keyHint, upgradeTo, reason, note, hits }: Pick<CardFaceProps, 'card' | 'effectText' | 'keyHint' | 'upgradeTo' | 'reason' | 'note' | 'hits'>) {
+  const face = cardFace(card, { hits })
   const extra: ReactNode = reason ?? note
   return (
     <>
