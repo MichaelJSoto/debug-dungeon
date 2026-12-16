@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: The floor map: where the player has been, which rooms they can enter next, their HP, Bug Bounty and deck.
- * Decision: The lines are a picture, but every room is a real button placed over it, named in words with "next" or "done", so keyboard, touch and screen readers get the same map. Only the rooms ahead are enabled and they form one tab stop; the arrow keys move between them and the focused one is the single accent, so the thing to press next is always the thing in focus. On the tutorial's first map the senior dev note sits under the header.
+ * Version: 1.3
+ * Intent: The floor map: which floor it is, where the player has been, which rooms they can enter next, their HP, Bug Bounty and deck.
+ * Decision: The lines are a picture, but every room is a real button placed over it, named in words with "next" or "done", so keyboard, touch and screen readers get the same map. Only the rooms ahead are enabled and they form one tab stop; the arrow keys move between them and the focused one is the single accent, so the thing to press next is always the thing in focus. On the tutorial's first map the senior dev note sits under the header. Floor 1 keeps its heading, "The floor map", and floor 2's heading says "Floor 2 map", so the floor is the first thing a screen reader hears when focus lands there after the walk down.
  */
 import { useId, useMemo, useState } from 'react'
 import type { KeyboardEvent } from 'react'
@@ -121,7 +121,7 @@ export function MapScreen() {
     <div className="map-screen">
       <header className="map-header">
         <h1 id="screen-heading" tabIndex={-1}>
-          The floor map
+          {run.floor === 2 ? 'Floor 2 map' : 'The floor map'}
         </h1>
         <p className="lede">
           {state.tutorial ? 'Your first day. Each room leads to the next one.' : 'Pick your next room. The lines show where each room leads.'}

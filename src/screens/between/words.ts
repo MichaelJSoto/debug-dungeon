@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The words the screens between rooms share: any bug's name, the concept tier names, bonus lines, a list joined with "and", and the banking percent said out loud.
  * Decision: Kept apart from the screens so the report, reward, shop, rest and run end all say the same thing the same way, and the wording can be checked in one place against the voice rules (no dashes, no mocking, plain words).
  */
@@ -10,8 +10,8 @@ import type { AnyBugId } from '../../core/bugs.ts'
 import type { Difficulty, FightBonuses, RunState } from '../../core/run.ts'
 import { BANK_BASE_PERCENT, BANK_PERCENT_PER_FLOOR } from '../../core/run.ts'
 
-/** The concept tiers by number: 1 basics, 2 decisions, 3 loops. */
-export const TIER_NAMES: Record<number, string> = { 1: 'Basics', 2: 'Decisions', 3: 'Loops' }
+/** The concept tiers by number: floor 1's 1 basics, 2 decisions, 3 loops, and floor 2's 4 lists, 5 functions, 6 errors. */
+export const TIER_NAMES: Record<number, string> = { 1: 'Basics', 2: 'Decisions', 3: 'Loops', 4: 'Lists', 5: 'Functions', 6: 'Errors' }
 
 /** How each paid bonus reads on the bug report. */
 export const BONUS_WORDS: Record<keyof FightBonuses, string> = { noHints: '+5 no hints', firstTry: '+5 first try', fast: '+5 speed bonus' }

@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: Shows the screen the game flow is on, the save-failed note when the browser would not keep progress, the new version note when one is online, and the live region; moves focus to each new screen's heading.
  * Decision: Moving focus to the heading on every screen change tells keyboard and screen reader users where they are, the way a page load would. Every screen in the game flow has its own component. While the new version note shows, its Reload takes the accent and the screen's own accent steps down to plain.
  */
@@ -21,6 +21,7 @@ import { RestScreen } from '../screens/RestScreen.tsx'
 import { RewardScreen } from '../screens/RewardScreen.tsx'
 import { RunEndScreen } from '../screens/RunEndScreen.tsx'
 import { ShopScreen } from '../screens/ShopScreen.tsx'
+import { BetweenFloorsScreen } from '../screens/BetweenFloorsScreen.tsx'
 import type { ArenaHandle } from '../arena/types.ts'
 import { useGame } from './GameProvider.tsx'
 
@@ -47,6 +48,8 @@ function CurrentScreen({ arena }: { arena: (el: HTMLElement) => Promise<ArenaHan
       return <ShopScreen />
     case 'rest':
       return <RestScreen />
+    case 'betweenFloors':
+      return <BetweenFloorsScreen />
     case 'runEnd':
       return <RunEndScreen />
   }

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: Keeps a run in progress as its list of actions, so a reload, a closed tab or a new version of the site can carry on the same run.
- * Decision: The game reducer is pure, so the actions are the whole run and replaying them rebuilds it exactly; each log also stores where the run stood (screen, room, HP, Bug Bounty) and the bank when it started, and a replay that ends anywhere else, or a save that has banked since, is refused, so a stale or finished run is dropped rather than shown wrong or banked twice.
+ * Version: 1.1
+ * Intent: Keeps a run in progress as its list of actions, so a reload, a closed tab or a new version of the site can carry on the same run, on either floor.
+ * Decision: The game reducer is pure, so the actions are the whole run and replaying them rebuilds it exactly; each log also stores where the run stood (screen, room, HP, Bug Bounty, floor) and the bank when it started, and a replay that ends anywhere else, or a save that has banked since, is refused, so a stale or finished run is dropped rather than shown wrong or banked twice. The floor was added to the checkpoint for floor 2 and is optional: a log written by v0.3.0 has none and is read as floor 1, which is the only floor v0.3.0 had, so a run in progress on floor 1 replays and goes on. The log keeps version 1, since its shape only grew.
  */
 import type { SaveData } from '../core/save.ts'
 import type { GameAction } from './actions.ts'
@@ -19,7 +19,8 @@ export interface RunLog {
   build: string
   bankedAtStart: number
   actions: GameAction[]
-  check: { screen: Screen; roomId: string | null; hp: number; bounty: number }
+  /** Where the run stood after the last action; floor is missing in logs from v0.3.0, which means floor 1. */
+  check: { screen: Screen; roomId: string | null; hp: number; bounty: number; floor?: 1 | 2 }
 }
 
 /** Action types the log may hold: every action that changes the run. */
@@ -37,10 +38,11 @@ const LOGGED_TYPES: ReadonlySet<string> = new Set([
   'chooseReward',
   'shop',
   'rest',
+  'descend',
 ])
 
 /** Screens a run can be continued on. */
-const SCREENS: ReadonlySet<string> = new Set(['map', 'fight', 'typed', 'report', 'reward', 'shop', 'rest'])
+const SCREENS: ReadonlySet<string> = new Set(['map', 'fight', 'typed', 'report', 'reward', 'shop', 'rest', 'betweenFloors'])
 
 // Says whether an action belongs in the run log; settings and save results are about the app, and going to the title keeps the run for later.
 export function shouldLog(action: GameAction): boolean {
@@ -49,7 +51,7 @@ export function shouldLog(action: GameAction): boolean {
 
 // Takes where the game stands now, for the log's checkpoint.
 function checkpoint(state: GameState): RunLog['check'] {
-  return { screen: state.screen, roomId: state.roomId, hp: state.run?.hp ?? 0, bounty: state.run?.bounty ?? 0 }
+  return { screen: state.screen, roomId: state.roomId, hp: state.run?.hp ?? 0, bounty: state.run?.bounty ?? 0, floor: state.run?.floor ?? 1 }
 }
 
 // Starts a new log from the action that began the run and the state just after it.
@@ -76,7 +78,11 @@ export function replayRun(save: SaveData, log: RunLog): GameState | null {
   if (state.run === null || !SCREENS.has(state.screen)) return null
   const check = checkpoint(state)
   const same =
-    check.screen === log.check.screen && check.roomId === log.check.roomId && check.hp === log.check.hp && check.bounty === log.check.bounty
+    check.screen === log.check.screen &&
+    check.roomId === log.check.roomId &&
+    check.hp === log.check.hp &&
+    check.bounty === log.check.bounty &&
+    check.floor === (log.check.floor ?? 1)
   return same ? state : null
 }
 
@@ -96,6 +102,7 @@ function isRunLog(value: unknown): value is RunLog {
     typeof check.screen === 'string' &&
     typeof check.hp === 'number' &&
     typeof check.bounty === 'number' &&
+    (check.floor === undefined || check.floor === 1 || check.floor === 2) &&
     (check.roomId === null || typeof check.roomId === 'string')
   )
 }

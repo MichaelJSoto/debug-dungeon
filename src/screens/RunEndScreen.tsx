@@ -1,15 +1,21 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The end of a run, won or lost: what happened in kind words, the Bug Bounty banked and why, the concepts proved, and New run or Title.
- * Decision: A loss is said plainly and kindly ("A bug got you this time."), never as a failure of the player, and the banked share is spelled out in words so the reward for trying is clear. New run starts a fresh shuffled run straight away on the player's last difficulty, so trying again is one press; the save-failed note shows here from the screen frame like everywhere else. After the tutorial the senior dev note says what New run leads to.
+ * Decision: A loss is said plainly and kindly ("A bug got you this time."), never as a failure of the player, and the banked share is spelled out in words so the reward for trying is clear. New run starts a fresh shuffled run straight away on the player's last difficulty, so trying again is one press; the save-failed note shows here from the screen frame like everywhere else. After the tutorial the senior dev note says what New run leads to. A won run names the boss it beat in that boss's own words: the Logic Bomb is defused, the Hydra is untangled.
  */
 import { useGame } from '../app/GameProvider.tsx'
 import { newSeed } from '../app/browser.ts'
 import { Button } from '../ui/Button.tsx'
 import { DevNote } from './tutorial/DevNote.tsx'
 import { bankedInWords, bugName, tiersInWords } from './between/words.ts'
+import type { AnyBugId } from '../core/bugs.ts'
+
+// Says what a won run did to its boss: a bomb is defused, a Hydra untangled.
+function bossBeaten(boss: AnyBugId): string {
+  return `The ${bugName(boss)} is ${boss === 'spaghettiHydra' ? 'untangled' : 'defused'}.`
+}
 
 // Renders the end of the run.
 export function RunEndScreen() {
@@ -30,7 +36,7 @@ export function RunEndScreen() {
         <h1 id="screen-heading" tabIndex={-1}>
           {won ? 'Run won' : 'Run over'}
         </h1>
-        <p className="lede">{won ? `The ${bugName(boss ?? 'logicBomb')} is defused.` : 'A bug got you this time.'}</p>
+        <p className="lede">{won ? bossBeaten(boss ?? 'logicBomb') : 'A bug got you this time.'}</p>
       </header>
       {state.tutorial && <DevNote roomId="run-end-first" />}
       <p className="run-end-bank">{bankedInWords(run, state.banked)}</p>

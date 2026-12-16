@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.7
+ * Version: 1.8
  * Intent: The card fight screen: the bug and its next move, the arena, your HP and Compute, this turn's program, and the hand with End turn.
- * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons. In the tutorial the senior dev's note sits under the bug's header, above the arena, so it never covers the hand; the moth's note changes once the first card is played. An arena that fails to load leaves the fight playable without it and asks whether a newer version is online. Either way the screen tells the runner the fight is up, so Python starts loading only once the fight is on screen. The same after-turn fight also previews this turn's program: the lines a raise would keep from running are greyed as the player builds it, and the bug's header says it is interrupted when the program will make it skip its move. A saved strike() shows as the program's first line. An armed shove, like an armed null pointer, is read out when the turn it hits starts, because by then the header has moved on to the Imp's next move.
+ * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons. In the tutorial the senior dev's note sits under the bug's header, above the arena, so it never covers the hand; the moth's note changes once the first card is played. An arena that fails to load leaves the fight playable without it and asks whether a newer version is online. Either way the screen tells the runner the fight is up, so Python starts loading only once the fight is on screen. The same after-turn fight also previews this turn's program: the lines a raise would keep from running are greyed as the player builds it, and the bug's header says it is interrupted when the program will make it skip its move. A saved strike() shows as the program's first line. An armed shove, like an armed null pointer, is read out when the turn it hits starts, because by then the header has moved on to the Imp's next move. The bug's name and intent words come from bugForFight, the same bug the fight was started with, so a tough floor 2 room shows its tougher damage numbers, never floor 1's.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { systemReducedMotion } from '../app/browser.ts'
@@ -18,7 +18,7 @@ import type { Card } from '../core/cards.ts'
 import { COMPUTE_PER_TURN } from '../core/fight.ts'
 import { cardFace } from '../core/cardText.ts'
 import { programLines } from '../core/program.ts'
-import { fightAfterTurn } from '../game/flow.ts'
+import { bugForFight, fightAfterTurn } from '../game/flow.ts'
 import { announce } from '../ui/LiveRegion.tsx'
 import { StickyNote } from '../ui/StickyNote.tsx'
 import { paletteFor } from '../ui/tokens.ts'
@@ -53,7 +53,7 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
   const shownRef = useRef(fightShown)
   shownRef.current = fightShown
   const fight = state.fight!
-  const bug = BUGS[fight.bug.id as BugId]
+  const bug = bugForFight(state) ?? BUGS[fight.bug.id as BugId]
   const settings = state.save.settings
   const reducedMotion = settings.reducedMotion || systemReducedMotion()
   const palette = paletteFor(settings)

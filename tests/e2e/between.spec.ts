@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: Checks the screens between rooms in a real browser on laptop, tablet and phone sizes: each fits with no sideways scroll, shows at most one accent, passes an axe check in both themes, keeps every button and card big enough to tap, and a screenshot is kept of each.
+ * Version: 1.1
+ * Intent: Checks the screens between rooms in a real browser on laptop, tablet and phone sizes: each fits with no sideways scroll, shows at most one accent, passes an axe check in both themes, keeps every button and card big enough to tap, and a screenshot is kept of each. The between floors screen is also checked at 360 px wide with the largest text and high contrast, where the senior dev's longest line must wrap inside its note.
  * Decision: The between rooms test page opens each screen from the same fixed-seed run, so every device sees the same state. Buying in the shop is checked here too, since it is the one screen where a press changes the page in place and the layout must still hold afterwards.
  */
 import AxeBuilder from '@axe-core/playwright'
@@ -16,6 +16,7 @@ const SCREENS = [
   { screen: 'reward', heading: 'Pick a card' },
   { screen: 'shop', heading: 'Shop' },
   { screen: 'rest', heading: 'Rest' },
+  { screen: 'betweenFloors', heading: 'Floor 1 cleared' },
   { screen: 'runEnd', heading: 'Run over' },
   { screen: 'runEnd&won', heading: 'Run won' },
 ] as const
@@ -84,4 +85,24 @@ test('picking a reward card makes Add to deck the one accent', async ({ page }) 
   await expect(page.locator('[data-variant="accent"]')).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'Add to deck' })).toHaveAttribute('data-variant', 'accent')
   await saveShot(page, 'between-reward-picked')
+})
+
+// Checks the between floors screen at 360 px wide with the largest text and high contrast: no sideways scroll, every note line wraps inside the note, one accent, and axe passes.
+test('the between floors screen fits 360 px at the largest text in high contrast', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await open(page, 'betweenFloors&scale=1.5&contrast=high', 'Floor 1 cleared')
+  await expectNoSidewaysScroll(page)
+  await expectTappable(page)
+  const note = page.getByRole('complementary', { name: 'Note from the senior dev' })
+  const box = (await note.boundingBox())!
+  for (const line of await note.locator('p').all()) {
+    const lineBox = (await line.boundingBox())!
+    expect(lineBox.x).toBeGreaterThanOrEqual(box.x)
+    expect(lineBox.x + lineBox.width).toBeLessThanOrEqual(box.x + box.width + 0.5)
+    expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  }
+  expect(box.x + box.width).toBeLessThanOrEqual(360)
+  await expect(page.locator('[data-variant="accent"]')).toHaveCount(1)
+  expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([])
+  await saveShot(page, 'between-floors-360-large-contrast')
 })

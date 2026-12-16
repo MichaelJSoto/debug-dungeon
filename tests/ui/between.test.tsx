@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest and the end of a run.
+ * Version: 1.2
+ * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run.
  * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring.
  */
 import { render, screen, within } from '@testing-library/react'
@@ -11,6 +11,9 @@ import { expect, test } from 'vitest'
 import App from '../../src/App.tsx'
 import type { ArenaHandle } from '../../src/arena/types.ts'
 import { BUG_REPORTS } from '../../src/content/bugReports.ts'
+import { SENIOR_DEV_NOTES } from '../../src/content/seniorDevNotes.ts'
+import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
+import { TIER_NAMES } from '../../src/screens/between/words.ts'
 import { rewardOffers } from '../../src/core/rewards.ts'
 import { createRng } from '../../src/core/rng.ts'
 import { bankOnEnd } from '../../src/core/run.ts'
@@ -59,6 +62,13 @@ function onRunEnd(bounty: number, opts: { saveFailed?: boolean } = {}): GameStat
   const run = { ...s.run!, bounty, hp: 0 }
   const banked = bankOnEnd(run)
   return { ...s, screen: 'runEnd', run, outcome: 'lost', banked, saveFailed: opts.saveFailed ?? false, save: { ...s.save, bankedBounty: banked } }
+}
+
+// Stands the player on the between floors screen after the floor 1 boss, with the given HP.
+function onBetweenFloors(hp: number): GameState {
+  const s = newRun()
+  const visited = ['start', 'r1a', 'r2a', 'r3a', 'boss']
+  return { ...s, screen: 'betweenFloors', roomId: 'boss', visited, run: { ...s.run!, hp, bounty: 80, floorsCleared: 1 } }
 }
 
 // Renders the app on the given state with a fake arena.
@@ -236,4 +246,60 @@ test('a won run names the boss and Title goes back to the title', async () => {
   expect(screen.getByText('Concepts proved this run: Decisions and Loops', { ignore: NOT_SHOWN })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Title' }))
   expect(await screen.findByRole('button', { name: 'Start your first day' })).toBeInTheDocument()
+})
+
+// Checks the between floors screen shows the senior dev's note in full, the heal in words, and one accent button that goes down.
+test('the between floors screen shows the note, the heal and one accent button', async () => {
+  renderAt(onBetweenFloors(10))
+  const user = userEvent.setup()
+  expect(screen.getByRole('heading', { level: 1, name: 'Floor 1 cleared' })).toBeInTheDocument()
+  const note = screen.getByRole('complementary', { name: 'Note from the senior dev' })
+  for (const line of SENIOR_DEV_NOTES['between-floors'].lines) expect(within(note).getByText(line)).toBeInTheDocument()
+  expect(within(note).queryByRole('button')).toBeNull()
+  expect(screen.getByText('HP 10 of 40', { ignore: NOT_SHOWN })).toBeInTheDocument()
+  expect(screen.getByText("The walk down heals 30% of your max HP: 12 HP, so you'll start floor 2 with 22 of 40.", { ignore: NOT_SHOWN })).toBeInTheDocument()
+  const accents = document.querySelectorAll('[data-variant="accent"]')
+  expect(accents).toHaveLength(1)
+  expect(screen.getAllByRole('button')).toHaveLength(1)
+  const down = screen.getByRole('button', { name: 'Go down to floor 2' })
+  expect(accents[0]).toBe(down)
+  await user.click(down)
+  const heading = await screen.findByRole('heading', { level: 1, name: 'Floor 2 map' })
+  expect(heading).toHaveFocus()
+  expect(screen.getByText('HP 22 of 40', { ignore: NOT_SHOWN })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Fight room, next' })).toBeInTheDocument()
+})
+
+// Checks the between floors screen at full HP says the walk down heals nothing and still goes down.
+test('the between floors screen at full HP says so', async () => {
+  renderAt(onBetweenFloors(40))
+  const user = userEvent.setup()
+  expect(screen.getByText("You're at full health, so you'll start floor 2 with 40 of 40.", { ignore: NOT_SHOWN })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Go down to floor 2' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 2 map' })).toBeInTheDocument()
+})
+
+// Checks every concept tier a challenge proves has a name in the same style, so no report ever says Tier 4.
+test('every tier a challenge proves has a plain name', () => {
+  const tiers = new Set(Object.values(PYTHON_CHALLENGES).map((c) => c.tier))
+  for (const tier of tiers) expect(TIER_NAMES[tier], `tier ${tier}`).toMatch(/^[A-Z][a-z]+$/)
+  expect([TIER_NAMES[4], TIER_NAMES[5], TIER_NAMES[6]]).toEqual(['Lists', 'Functions', 'Errors'])
+})
+
+// Checks the Hydra's report names the three floor 2 concepts in words.
+test("the Hydra's report names lists, functions and errors", () => {
+  renderAt(onReport({ bugId: 'spaghettiHydra', bounty: 45, provedTiers: [4, 5, 6] }))
+  expect(screen.getByRole('heading', { level: 1, name: 'Spaghetti Code Hydra' })).toBeInTheDocument()
+  expect(screen.getByText('Concepts proved: Lists, Functions and Errors', { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Checks a run won at the Hydra says the Hydra is untangled and banks the base plus 20% for two floors.
+test('a run won at the Hydra names it and banks 20% for two floors', () => {
+  const lost = onRunEnd(100)
+  const run = { ...lost.run!, hp: 20, floor: 2 as const, floorsCleared: 2, provedTiers: [2, 3, 4, 5, 6] }
+  const floor = { ...lost.floor!, bossId: 'f2-boss', rooms: [{ id: 'f2-boss', kind: 'boss' as const, bugId: 'spaghettiHydra' as const, next: [] }] }
+  renderAt({ ...lost, outcome: 'won', run, floor, banked: 45 })
+  expect(screen.getByText('The Spaghetti Code Hydra is untangled.')).toBeInTheDocument()
+  expect(screen.getByText('You banked 45 Bug Bounty: 25% on Student, plus 20% for 2 floors cleared.', { ignore: NOT_SHOWN })).toBeInTheDocument()
+  expect(screen.getByText('Concepts proved this run: Decisions, Loops, Lists, Functions and Errors', { ignore: NOT_SHOWN })).toBeInTheDocument()
 })

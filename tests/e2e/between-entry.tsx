@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Script for the between rooms test page: starts a fixed-seed run and stands the player on the screen named by ?screen= (report, reward, shop, rest or runEnd). ?bounty= and ?hp= set those numbers, ?won ends the run won, ?theme=afterHours picks the after hours colors, ?contrast=high high contrast and ?scale=1.5 the largest text size.
+ * Version: 1.2
+ * Intent: Script for the between rooms test page: starts a fixed-seed run and stands the player on the screen named by ?screen= (report, reward, shop, rest, betweenFloors or runEnd). ?bounty= and ?hp= set those numbers, ?won ends the run won, ?theme=afterHours picks the after hours colors, ?contrast=high high contrast and ?scale=1.5 the largest text size.
  * Decision: Each screen is reached from the real game flow with only the numbers under test set by hand, the same way the screen tests do it, so every device sees the same state and screenshots can be compared.
  */
 import { StrictMode } from 'react'
@@ -45,6 +45,9 @@ function stateFor(screen: string | null): GameState {
     const room = base.floor!.rooms.find((r) => r.kind === screen)!
     const offers = screen === 'shop' ? rewardOffers(createRng('shop'), room.id) : base.offers
     return { ...base, screen, roomId: room.id, visited: ['start', room.id], offers, run }
+  }
+  if (screen === 'betweenFloors') {
+    return { ...base, screen: 'betweenFloors' as const, roomId: 'boss', visited: ['start', 'r1a', 'r2a', 'r3a', 'boss'], run: { ...run, floorsCleared: 1 } }
   }
   const ended = { ...run, hp: params.has('won') ? hp : 0, floorsCleared: params.has('won') ? 1 : 0, provedTiers: [2, 3] }
   const banked = bankOnEnd(ended)

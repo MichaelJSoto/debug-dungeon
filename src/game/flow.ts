@@ -1,12 +1,12 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: The game flow: one reducer that takes the player from the title through a run's rooms, fights, typed rounds, reports, rewards, shop and rest to the end of the run, and keeps the save up to date.
- * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it.
+ * Version: 1.4
+ * Intent: The game flow: one reducer that takes the player from the title through a run's rooms, fights, typed rounds, reports, rewards, shop and rest, down the stairs between floors, to the end of the run, and keeps the save up to date.
+ * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it. A shuffled run is two floors long: Continue from the Logic Bomb's report counts floor 1 as cleared and opens the between floors screen (nothing is banked yet, so a run is banked once, at its end), and descend heals 30% of max HP and builds floor 2 from the run's seed forked with floor:2, so it replays exactly. The tutorial stays one floor long and ends at its Logic Bomb. A tough room fights toughen() of its bug, and bugForFight gives the fight screen that same bug, so the words it shows always match the numbers the fight uses. Rewards and the shop pass the run's floor, so floor 2 offers the floor 2 cards while floor 1 offers stay as they were.
  */
-import { BUGS } from '../core/bugs.ts'
-import type { AnyBugId, BugId } from '../core/bugs.ts'
+import { BUGS, toughen } from '../core/bugs.ts'
+import type { AnyBugId, BugDef, BugId } from '../core/bugs.ts'
 import type { Card } from '../core/cards.ts'
 import { endTurn, playCard, startFight, takeBack } from '../core/fight.ts'
 import type { FightState } from '../core/fight.ts'
@@ -16,7 +16,7 @@ import { addCard, applyUpgrade, buyCard, removeCard, rewardOffers, tutorialOffer
 import type { ShopResult } from '../core/rewards.ts'
 import { createRng } from '../core/rng.ts'
 import type { Rng } from '../core/rng.ts'
-import { bankOnEnd, fightReward, newRun, proveTiers, rest } from '../core/run.ts'
+import { bankOnEnd, fightReward, healBetweenFloors, newRun, proveTiers, rest } from '../core/run.ts'
 import type { FightBonuses, FightKind, RunState } from '../core/run.ts'
 import type { SaveData } from '../core/save.ts'
 import { FULL_HINT_COST, applyRound, startTypedFight, typedBonuses, useHint } from '../core/typedFight.ts'
@@ -25,7 +25,7 @@ import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
 import type { GameAction } from './actions.ts'
 
 /** Which screen is showing. */
-export type Screen = 'title' | 'map' | 'fight' | 'typed' | 'report' | 'reward' | 'shop' | 'rest' | 'runEnd'
+export type Screen = 'title' | 'map' | 'fight' | 'typed' | 'report' | 'reward' | 'shop' | 'rest' | 'betweenFloors' | 'runEnd'
 
 /** The tutorial's fixed seed, so it plays the same for everyone. */
 export const TUTORIAL_SEED = 'first-day'
@@ -104,6 +104,18 @@ function isCardBug(id: AnyBugId | undefined): id is BugId {
   return id !== undefined && id in BUGS
 }
 
+// Gives the bug a card room is fought against: its tougher copy in a tough room, the bug as it is anywhere else.
+function roomBug(room: Room, id: BugId): BugDef {
+  return room.tough ? toughen(BUGS[id]) : BUGS[id]
+}
+
+// Gives the bug the current card fight is against, tougher copy included, so the screen shows the same words and numbers the fight uses; null when no card fight is on.
+export function bugForFight(state: GameState): BugDef | null {
+  const room = currentRoom(state)
+  if (state.fight === null || room === undefined || !isCardBug(room.bugId)) return null
+  return roomBug(room, room.bugId)
+}
+
 // Says what kind of fight a room is for Bug Bounty: elite and boss pay more, everything else is normal.
 function fightKind(room: Room): FightKind {
   if (room.kind === 'elite') return 'elite'
@@ -133,11 +145,11 @@ function enterRoom(state: GameState, roomId: string): GameState {
     return { ...entered, screen: 'typed', typed: startTypedFight(room, player, 0), fight: null }
   }
   if (isCardBug(room.bugId)) {
-    const fight = startFight(BUGS[room.bugId], run.deck, player, roomRng(run, `room:${roomId}`))
+    const fight = startFight(roomBug(room, room.bugId), run.deck, player, roomRng(run, `room:${roomId}`))
     return { ...entered, screen: 'fight', fight, typed: null }
   }
   if (room.kind === 'shop') {
-    return { ...entered, screen: 'shop', offers: rewardOffers(roomRng(run, `room:${roomId}`), roomId) }
+    return { ...entered, screen: 'shop', offers: rewardOffers(roomRng(run, `room:${roomId}`), roomId, run.floor) }
   }
   if (room.kind === 'rest') return { ...entered, screen: 'rest' }
   return { ...entered, screen: 'map' }
@@ -206,11 +218,15 @@ function hint(state: GameState, kind: 'syntax' | 'full'): GameState {
   return { ...state, typed: useHint(typed, 'full'), run: { ...run, bounty: run.bounty - FULL_HINT_COST }, notes: [] }
 }
 
-// Moves on from the report: the boss ends the run won; other rooms show their card rewards, or the map if there are none.
+// Moves on from the report: the floor 1 boss of a shuffled run opens the between floors screen with the floor counted as cleared; any other boss ends the run won; other rooms show their card rewards, or the map if there are none.
 function continueFromReport(state: GameState): GameState {
   const room = currentRoom(state)!
+  const run = state.run!
+  if (room.kind === 'boss' && !state.tutorial && run.floor === 1) {
+    return { ...state, screen: 'betweenFloors', run: { ...run, floorsCleared: run.floorsCleared + 1 }, fight: null, typed: null, report: null, offers: [], notes: [] }
+  }
   if (room.kind === 'boss') return endRun(state, 'won')
-  const offers = state.tutorial ? tutorialOffers(room.id) : rewardOffers(roomRng(state.run!, `room:${room.id}`), room.id)
+  const offers = state.tutorial ? tutorialOffers(room.id) : rewardOffers(roomRng(run, `room:${room.id}`), room.id, run.floor)
   const cleared: GameState = { ...state, fight: null, typed: null, report: null, notes: [] }
   if (offers.length === 0) return { ...cleared, screen: 'map' }
   return { ...cleared, screen: 'reward', offers }
@@ -247,6 +263,13 @@ function shop(state: GameState, buy: Extract<GameAction, { type: 'shop' }>['buy'
   }
   if (!result.ok) return result.reason === 'not_enough_bounty' ? { ...state, notes: ['notEnoughBounty'] } : state
   return { ...state, run: result.run, offers, notes: [] }
+}
+
+// Goes down to floor 2: heals for the walk, builds floor 2 from the run's seed forked with floor:2, and opens its map with no room entered yet.
+function descend(state: GameState): GameState {
+  const run = healBetweenFloors({ ...state.run!, floor: 2 })
+  const floor = generateFloor(createRng(run.seed).fork('floor:2'), { rooms: 8, floor: 2 })
+  return { ...state, screen: 'map', run, floor, roomId: null, visited: [], fight: null, typed: null, report: null, offers: [], notes: [] }
 }
 
 // Answers Continue on each screen that has one; anywhere else it does nothing.
@@ -296,6 +319,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return state.screen === 'shop' ? shop(state, action.buy) : state
     case 'rest':
       return state.screen === 'rest' ? { ...state, run: rest(state.run!), screen: 'map', notes: [] } : state
+    case 'descend':
+      return state.screen === 'betweenFloors' && state.run !== null ? descend(state) : state
     case 'toTitle':
       return initialGame(state.save, state.saveFailed)
     case 'settings':

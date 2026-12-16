@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
- * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule, and how a raise and for h in hits show.
+ * Version: 1.6
+ * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule, how a raise and for h in hits show, and a tougher floor 2 bug's own numbers and words.
  * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules.
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -10,7 +10,7 @@ import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import App from '../../src/App.tsx'
 import type { ArenaCommand, ArenaHandle } from '../../src/arena/types.ts'
-import { BUGS, INTERRUPTED_TEXT } from '../../src/core/bugs.ts'
+import { BUGS, INTERRUPTED_TEXT, toughen } from '../../src/core/bugs.ts'
 import type { BugId } from '../../src/core/bugs.ts'
 import { makeCard } from '../../src/core/cards.ts'
 import type { CardId } from '../../src/core/cards.ts'
@@ -286,4 +286,19 @@ test('a played raise greys the lines after it and the header says the bug is int
 test('for h in hits in the hand shows the current hits count', () => {
   renderFight(fightWith(['forHits', 'print', 'print', 'print', 'print']))
   expect(within(screen.getByRole('group', { name: 'Your hand' })).getByText(/hits has 1 item,/)).toBeInTheDocument()
+})
+
+// Checks a tough room on floor 2 shows the tougher bug everywhere the fight shows it: name, HP and the damage in its intent words.
+test("a tough room shows the tougher bug's HP and damage words", async () => {
+  let state = gameReducer(initialGame(structuredClone(DEFAULT_SAVE), false), { type: 'startRun', seed: 'tough-ui', difficulty: 'student' })
+  state = gameReducer({ ...state, screen: 'betweenFloors' }, { type: 'descend' })
+  const rooms = state.floor!.rooms.map((r) => (r.id === 'f2-start' ? { ...r, bugId: 'nullPointerBeetle' as const, tough: true } : r))
+  state = gameReducer({ ...state, floor: { ...state.floor!, rooms } }, { type: 'enterRoom', roomId: 'f2-start' })
+  const tough = toughen(BUGS.nullPointerBeetle)
+  renderFight(state)
+  expect(screen.getByRole('heading', { level: 1, name: 'Null Pointer Beetle' })).toBeInTheDocument()
+  expect(screen.getByText('HP 30 of 30')).toBeInTheDocument()
+  expect(screen.getByText(tough.intentText.attack!)).toBeInTheDocument()
+  expect(tough.intentText.attack).toBe('Chomps for 8 damage.')
+  expect(screen.queryByText(BUGS.nullPointerBeetle.intentText.attack!)).toBeNull()
 })
