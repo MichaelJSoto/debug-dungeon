@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 2.0
+ * Version: 2.1
  * Intent: Unit tests for the browser save: loading, validating and writing the player's progress and settings, and moving a version 1 save to version 2.
  * Decision: A small hand-written fake Storage stands in for localStorage, so each failure mode (missing, corrupt, wrong shape, throwing storage) and each mix of version 1 and version 2 values is set up exactly and runs in Node.
  */
@@ -280,7 +280,7 @@ test('ignoresAnUnchangedV1', () => {
 test('oddV1ValuesKeepWhatIsValid', () => {
   const odd = { version: 1, provedTiers: [1, 2, 3], bankedBounty: -5 }
   expect(migrateV1(odd)).toEqual({ ...structuredClone(DEFAULT_SAVE), provedTiers: [1, 2, 3], bankedBounty: 0, v1BankSeen: 0 })
-  const oddTheme = { ...v1Save(140, [1, 2.5, 3, -1, 'x']), settings: { difficulty: 'student', textScale: 3, reducedMotion: true, highContrast: 'no', theme: 'neon' } }
+  const oddTheme = { ...v1Save(140, []), provedTiers: [1, 2.5, 3, -1, 'x'], settings: { difficulty: 'student', textScale: 3, reducedMotion: true, highContrast: 'no', theme: 'neon' } }
   const migrated = migrateV1(oddTheme)!
   expect(migrated.provedTiers).toEqual([1, 3])
   expect(migrated.bankedBounty).toBe(140)
