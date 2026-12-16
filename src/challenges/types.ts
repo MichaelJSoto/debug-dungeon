@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.0
+ * Version: 1.1
  * Intent: The language-neutral shape of a typed challenge: what the player is asked, how an answer is tested, and the hints and wrong answers that go with it.
  * Decision: Types say nothing about Python; each language's runner decides how to call an entry and how to check a behavior, so later languages reuse this format unchanged.
  */
@@ -9,8 +9,14 @@
 /** One value test: call the entry with these args and compare to expected, or run the program and compare its printed output. */
 export type ValueTest = { args: unknown[]; expected: unknown } | { stdout: string }
 
-/** A rule about how the answer is written, checked per language by walking the code. */
-export type BehaviorCheck = { kind: 'usesLoop' } | { kind: 'usesIf' } | { kind: 'noLibraryCall'; name: string }
+/** A rule about how the answer is written, checked per language by walking the code: callsFunction asks that caller's own body calls callee. */
+export type BehaviorCheck =
+  | { kind: 'usesLoop' }
+  | { kind: 'usesIf' }
+  | { kind: 'noLibraryCall'; name: string }
+  | { kind: 'usesTry' }
+  | { kind: 'noGlobal' }
+  | { kind: 'callsFunction'; caller: string; callee: string }
 
 /** Where the runner looks for the answer: a named function to call, or the whole program's printed output. */
 export type ChallengeEntry = { kind: 'function'; name: string } | { kind: 'stdout' }

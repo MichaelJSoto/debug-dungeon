@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Proves every Python challenge in real Python: its reference passes and every listed wrong answer fails or errors.
- * Decision: One Pyodide instance is loaded for the whole file and every challenge runs through runChallenge, the same path the game uses, so a weak test set shows up here and is fixed in the challenge data.
+ * Version: 1.2
+ * Intent: Proves every Python challenge in real Python: its reference passes and every listed wrong answer fails or errors, and floor 2's wrong answers fail for the reason their why line names.
+ * Decision: One Pyodide instance is loaded for the whole file and every challenge runs through runChallenge, the same path the game uses, so a weak test set shows up here and is fixed in the challenge data. The reasons live in this file, by challenge id and wrong answer position, so the challenge data stays the shape the game reads.
  */
 import { beforeAll, describe, expect, test } from 'vitest'
 import { loadPyodide } from 'pyodide'
@@ -12,6 +12,19 @@ import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 import { runChallenge } from '../../src/runner/harness.ts'
 
 let py: PyodideInterface
+
+/** How a wrong answer must be caught: a named Python error, a value test that fails, or one behavior check that fails while every value test passes. */
+type Reason = { error: string } | { failsTest: true } | { failsBehavior: string }
+
+/** The reason each floor 2 wrong answer names in its why line, in wrong answer order. */
+const REASONS: Record<string, Reason[]> = {
+  'toad-flies': [{ error: 'TypeError' }, { error: 'ValueError' }, { failsTest: true }],
+  'creep-grow': [{ failsTest: true }, { failsBehavior: 'noGlobal' }],
+  'spider-eggs': [{ error: 'IndexError' }, { error: 'IndexError' }],
+  'hydra-1': [{ failsTest: true }, { failsTest: true }],
+  'hydra-2': [{ failsBehavior: 'callsFunction' }, { failsTest: true }],
+  'hydra-3': [{ error: 'ValueError' }, { failsTest: true }],
+}
 
 // Loads Pyodide once from node_modules before any challenge runs.
 beforeAll(async () => {
@@ -33,6 +46,33 @@ describe.each(Object.values(PYTHON_CHALLENGES))('$id', (challenge) => {
   test.each(challenge.wrongAnswers.map((w, i) => ({ i, code: w.code })))('wrong answer $i is caught', async ({ code }) => {
     const result = await runChallenge(py, challenge, code)
     expect(['failed', 'error']).toContain(result.status)
+  })
+})
+
+describe.each(Object.entries(REASONS))('%s wrong answers', (id, reasons) => {
+  // Checks the reasons table lists one reason for every wrong answer the challenge has.
+  test('every wrong answer has a reason', () => {
+    expect(PYTHON_CHALLENGES[id].wrongAnswers).toHaveLength(reasons.length)
+  })
+
+  // Checks each wrong answer is caught for the reason its why line names, not by some other accident.
+  test.each(reasons.map((reason, i) => ({ i, reason })))('wrong answer $i fails for its named reason', async ({ i, reason }) => {
+    const challenge = PYTHON_CHALLENGES[id]
+    const result = await runChallenge(py, challenge, challenge.wrongAnswers[i].code)
+    if ('error' in reason) {
+      expect(result.status).toBe('error')
+      expect(result.error?.name).toBe(reason.error)
+    } else if ('failsTest' in reason) {
+      expect(result.error).toBeUndefined()
+      expect(result.status).toBe('failed')
+      expect(result.tests.some((t) => !t.passed)).toBe(true)
+    } else {
+      expect(result.error).toBeUndefined()
+      expect(result.status).toBe('failed')
+      expect(result.tests.length).toBe(challenge.valueTests.length)
+      expect(result.tests.every((t) => t.passed)).toBe(true)
+      expect(result.behavior.filter((b) => !b.passed).map((b) => b.kind)).toEqual([reason.failsBehavior])
+    }
   })
 })
 

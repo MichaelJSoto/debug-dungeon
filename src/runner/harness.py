@@ -1,8 +1,8 @@
 # Programmer: Michael Soto
 # Date: 2026-12-15
-# Version: 1.1
+# Version: 1.2
 # Intent: Runs a player's Python answer against one typed challenge and reports the tests, behavior checks, output and any error as JSON.
-# Decision: Everything crosses the JS boundary as JSON text, and the player's code is compiled as "<your code>" so error lines come only from the player's own frames (or the def line when calling the entry fails), never from this file. Values are shown with repr, but printed text is shown as the lines the player would see, unless it holds something the eye would miss.
+# Decision: Everything crosses the JS boundary as JSON text, and the player's code is compiled as "<your code>" so error lines come only from the player's own frames (or the def line when calling the entry fails), never from this file. Values are shown with repr, but printed text is shown as the lines the player would see, unless it holds something the eye would miss. Behavior checks read the parsed tree, never the text, so a word in a comment or a string can't pass or fail one; callsFunction looks only inside the last top-level def of the caller, the one Python keeps.
 
 import ast
 import json
@@ -13,6 +13,7 @@ PLAYER_FILE = "<your code>"
 OUTPUT_CAP = 10_000
 REPR_CAP = 300
 PRINTED_LINE_CAP = 10
+TRY_NODES = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
 
 
 class TooMuchOutput(BaseException):
@@ -89,7 +90,22 @@ def check_behavior(tree, check):
                 if (isinstance(f, ast.Name) and f.id == name) or (isinstance(f, ast.Attribute) and f.attr == name):
                     return False
         return True
+    if kind == "usesTry":
+        return any(isinstance(n, TRY_NODES) for n in nodes)
+    if kind == "noGlobal":
+        return not any(isinstance(n, (ast.Global, ast.Nonlocal)) for n in nodes)
+    if kind == "callsFunction":
+        return calls_function(tree, check["caller"], check["callee"])
     return False
+
+
+# Says whether the last top-level def named caller calls callee by name anywhere in its body, nested blocks included.
+def calls_function(tree, caller, callee):
+    defs = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == caller]
+    if not defs:
+        return False
+    body = [n for stmt in defs[-1].body for n in ast.walk(stmt)]
+    return any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == callee for n in body)
 
 
 # Finds the player's line for an exception: a SyntaxError in the player's file uses its own lineno, anything else the last player frame.
