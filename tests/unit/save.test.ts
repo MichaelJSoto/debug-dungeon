@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 2.1
+ * Date: 2026-12-16
+ * Version: 2.2
  * Intent: Unit tests for the browser save: loading, validating and writing the player's progress and settings, and moving a version 1 save to version 2.
  * Decision: A small hand-written fake Storage stands in for localStorage, so each failure mode (missing, corrupt, wrong shape, throwing storage) and each mix of version 1 and version 2 values is set up exactly and runs in Node.
  */
@@ -303,9 +303,14 @@ test('corruptV2FallsBackWithNote', () => {
   expect(loadSave(fakeStorage(undefined, '{not json'))).toEqual({ data: DEFAULT_SAVE, saveFailed: true })
 })
 
-// Checks a version 2 save naming a perk the game does not have, or one perk twice, is not trusted.
-test('rejectsUnknownPerkIds', () => {
-  expect(loadWith((raw) => { raw.perks = ['extraRam', 'godMode'] })).toEqual({ data: DEFAULT_SAVE, saveFailed: true })
+// Checks a version 2 save naming a perk this build does not have (one a later stage added, after a rollback) keeps everything else: the unknown id is skipped, the bank and proved tiers stay, and no save failed note shows.
+test('skipsUnknownPerkIds', () => {
+  expect(loadWith((raw) => { raw.perks = ['extraRam', 'godMode'] })).toEqual({ data: { ...sampleSave(), perks: ['extraRam'] }, saveFailed: false })
+  expect(loadWith((raw) => { raw.perks = ['godMode', 7, null] })).toEqual({ data: { ...sampleSave(), perks: [] }, saveFailed: false })
+})
+
+// Checks a version 2 save whose perks are not a list, or name one perk twice, is not trusted.
+test('rejectsBadPerkLists', () => {
   expect(loadWith((raw) => { raw.perks = 'extraRam' })).toEqual({ data: DEFAULT_SAVE, saveFailed: true })
   expect(loadWith((raw) => { raw.perks = ['linter', 'linter'] })).toEqual({ data: DEFAULT_SAVE, saveFailed: true })
   expect(loadWith((raw) => { raw.perks = ['extraRam', 'warmCache', 'cleanBuild', 'linter'] }).saveFailed).toBe(false)

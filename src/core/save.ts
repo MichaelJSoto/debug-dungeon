@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 2.0
+ * Date: 2026-12-16
+ * Version: 2.1
  * Intent: The browser save, version 2: proved tiers, banked Bug Bounty, owned perks and settings, read from and written to a Storage such as localStorage, with a move from the version 1 save.
- * Decision: Stored data is untrusted, so a version 2 value is checked field by field and rebuilt from known fields only, and anything wrong in it gives the defaults with the save failed note. A version 1 value is never written or removed, so an older tab open during a deploy loses nothing; it is moved over leniently instead, keeping every valid field and filling defaults for the rest, because throwing away a returning player's bank over one odd setting would be worse than a default. Version 2 remembers the version 1 bank it has already taken in (v1BankSeen), so a bank an old tab adds later is picked up once and never counted twice. Every storage error is caught so a broken save never stops the game.
+ * Decision: Stored data is untrusted, so a version 2 value is checked field by field and rebuilt from known fields only, and anything wrong in it gives the defaults with the save failed note, except a perk id this build does not know, which is skipped: a rollback after a later stage adds a perk must not wipe the bank and proved tiers over one name. A version 1 value is never written or removed, so an older tab open during a deploy loses nothing; it is moved over leniently instead, keeping every valid field and filling defaults for the rest, because throwing away a returning player's bank over one odd setting would be worse than a default. Version 2 remembers the version 1 bank it has already taken in (v1BankSeen), so a bank an old tab adds later is picked up once and never counted twice. Every storage error is caught so a broken save never stops the game.
  */
 import type { PerkId } from './perks.ts'
 import { PERK_IDS } from './perks.ts'
@@ -92,9 +92,11 @@ function isOneOf<T>(value: unknown, choices: readonly T[]): value is T {
   return choices.includes(value as T)
 }
 
-// Tells whether a value is a list of known perk ids with none twice.
-function isPerkList(value: unknown): value is PerkId[] {
-  return Array.isArray(value) && value.every((p) => isOneOf(p, PERK_IDS)) && new Set(value).size === value.length
+// Keeps the known perk ids of an untrusted list, skipping any this build does not have; null when it is not a list or names a perk twice.
+function cleanPerks(value: unknown): PerkId[] | null {
+  if (!Array.isArray(value)) return null
+  const known = value.filter((p): p is PerkId => isOneOf(p, PERK_IDS))
+  return new Set(known).size === known.length ? known : null
 }
 
 // Checks an untrusted parsed value and returns a clean version 2 save with only the known fields, or null if any field is wrong.
@@ -102,7 +104,8 @@ function parseSave(value: unknown): SaveData | null {
   if (!isRecord(value) || value.version !== 2) return null
   const { provedTiers, bankedBounty, perks, v1BankSeen, settings } = value
   if (!Array.isArray(provedTiers) || !provedTiers.every(isTier)) return null
-  if (!isAmount(bankedBounty) || !isAmount(v1BankSeen) || !isPerkList(perks)) return null
+  const owned = cleanPerks(perks)
+  if (!isAmount(bankedBounty) || !isAmount(v1BankSeen) || owned === null) return null
   if (!isRecord(settings)) return null
   const { difficulty, textScale, reducedMotion, highContrast, theme, sound, volume } = settings
   if (!isOneOf(difficulty, DIFFICULTIES) || !isOneOf(textScale, TEXT_SCALES) || !isOneOf(theme, THEMES)) return null
@@ -112,7 +115,7 @@ function parseSave(value: unknown): SaveData | null {
     version: 2,
     provedTiers: [...provedTiers],
     bankedBounty,
-    perks: [...perks],
+    perks: owned,
     v1BankSeen,
     settings: {
       difficulty,
