@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.2
- * Intent: Checks the screens between rooms in a real browser on laptop, tablet and phone sizes: each fits with no sideways scroll, shows at most one accent, passes an axe check in both themes, keeps every button and card big enough to tap, and a screenshot is kept of each. The between floors screen is also checked at 360 px wide with the largest text and high contrast, where the senior dev's longest line must wrap inside its note, and The Repo's code examples are checked at 360 px with the largest text, where a wrapped line must carry on right of its own code and never read as a dedent.
+ * Version: 1.3
+ * Intent: Checks the screens between rooms in a real browser on laptop, tablet and phone sizes: each fits with no sideways scroll, shows at most one accent, passes an axe check in both themes, keeps every button and card big enough to tap, and a screenshot is kept of each. The between floors screen is also checked at 360 px wide with the largest text and high contrast, where the senior dev's longest line must wrap inside its note, and The Repo's code examples are checked at 360 px with the largest text, where each line's code must start on that line's first row and a wrapped line must carry on right of its own code and never read as a dedent.
  * Decision: The between rooms test page opens each screen from the same fixed-seed run, so every device sees the same state. Buying in the shop is checked here too, since it is the one screen where a press changes the page in place and the layout must still hold afterwards.
  */
 import AxeBuilder from '@axe-core/playwright'
@@ -107,7 +107,7 @@ test('the between floors screen fits 360 px at the largest text in high contrast
   await saveShot(page, 'between-floors-360-large-contrast')
 })
 
-// Checks The Repo's code examples at 360 px with the largest text: lines do wrap there, and every wrapped piece starts right of where its own line's code starts, so no wrap reads as a dedent.
+// Checks The Repo's code examples at 360 px with the largest text: lines do wrap there, every line's code starts on that line's first row (never after a row of bare indent), and every wrapped piece starts right of where its own line's code starts, so no wrap reads as a dedent.
 test("The Repo's code examples keep their indent when they wrap at 360 px and the largest text", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await page.goto('/tests/e2e/between.html?screen=repo&proved=1,2,3,4,5,6&scale=1.5')
@@ -115,22 +115,23 @@ test("The Repo's code examples keep their indent when they wrap at 360 px and th
   await expectNoSidewaysScroll(page)
   const lines = await page.locator('.ref-line').evaluateAll((els) =>
     els.map((el) => {
-      const text = el.firstChild
-      if (!(text instanceof Text)) return { text: '', wrapped: false, codeLeft: 0, pieceLefts: [] as number[] }
-      const indent = text.data.length - text.data.trimStart().length
+      const code = el.querySelector('.ref-code')?.firstChild
+      if (!(code instanceof Text)) return { text: '', wrapped: false, onFirstRow: true, codeLeft: 0, pieceLefts: [] as number[] }
       const range = document.createRange()
-      range.setStart(text, indent)
-      range.setEnd(text, indent + 1)
-      const codeLeft = range.getBoundingClientRect().left
-      range.setStart(text, 0)
-      range.setEnd(text, text.data.length)
+      range.setStart(code, 0)
+      range.setEnd(code, 1)
+      const first = range.getBoundingClientRect()
+      const rowBottom = el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).lineHeight)
+      range.setEnd(code, code.data.length)
       const rects = [...range.getClientRects()].filter((r) => r.width > 0)
-      const firstTop = rects[0]?.top ?? 0
-      const pieceLefts = rects.filter((r) => r.top > firstTop + 1).map((r) => r.left)
-      return { text: text.data, wrapped: pieceLefts.length > 0, codeLeft, pieceLefts }
+      const pieceLefts = rects.filter((r) => r.top > first.top + 1).map((r) => r.left)
+      return { text: el.textContent!, wrapped: pieceLefts.length > 0, onFirstRow: first.top < rowBottom - 1, codeLeft: first.left, pieceLefts }
     }),
   )
   expect(lines.some((line) => line.wrapped)).toBe(true)
-  for (const line of lines) for (const left of line.pieceLefts) expect(left, line.text).toBeGreaterThan(line.codeLeft + 1)
+  for (const line of lines) {
+    expect(line.onFirstRow, line.text).toBe(true)
+    for (const left of line.pieceLefts) expect(left, line.text).toBeGreaterThan(line.codeLeft + 1)
+  }
   await saveShot(page, 'repo-examples-360-large')
 })
