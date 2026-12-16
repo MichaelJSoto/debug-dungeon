@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.3
+ * Date: 2026-12-16
+ * Version: 1.4
  * Intent: Card data for the fight deck: the seven base cards and the three floor 2 cards (for h in hits, def strike, raise KeyboardInterrupt), their Compute costs and values, and how a card instance is built.
  * Decision: Costs and values live in one CARD_DEFS table so balance changes are data edits, and makeCard copies them so no card ever shares an object with the table. The floor 2 cards teach the concept tiers 4 (lists), 5 (functions) and 6 (errors), one each. for h in hits keeps how many items hits starts with on the card (items), because its upgrade changes that start and nothing else. The strike() line a def adds belongs to no card, so it gets its own fixed uid that no card can have. A print saved by def strike() keeps whether its program wrote it as print(x) (readsX), because the saved copy no longer has the assign that came before it.
  */
@@ -46,9 +46,6 @@ export const CARD_DEFS: Record<CardId, Omit<Card, 'uid' | 'upgraded'>> = {
   defStrike: { id: 'defStrike', cost: 2 },
   raiseInterrupt: { id: 'raiseInterrupt', cost: 1 },
 }
-
-/** The concept tier each floor 2 card teaches: lists, functions and errors. */
-export const CARD_TIERS: Partial<Record<CardId, 4 | 5 | 6>> = { forHits: 4, defStrike: 5, raiseInterrupt: 6 }
 
 /** The uid the strike() line at the top of a program and its run go by; no card has it. */
 export const STRIKE_UID = 'strike()'

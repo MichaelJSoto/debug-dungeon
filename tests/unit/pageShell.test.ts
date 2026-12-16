@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.1
+ * Date: 2026-12-16
+ * Version: 1.2
  * Intent: Checks the files a visitor or a link preview sees before the game runs: the page's sharing tags, theme colors and no-JavaScript note, the favicon, the sharing card image, the 404 page and robots.txt.
  * Decision: These are plain files, so they are read straight from the repo; the browser test checks that the built site serves them with the right types.
  */
@@ -72,7 +72,7 @@ test('404.html is a plain page with a link home', () => {
   expect(html).toContain('<a class="home" href="/">Back to Debug Dungeon</a>')
   expect(html).toContain('#F6F1E7')
   expect(html).not.toMatch(/<script/i)
-  expect(html).not.toContain('—')
+  expect(html).not.toContain('\u2014')
 })
 
 // Checks robots.txt lets every crawler in.
