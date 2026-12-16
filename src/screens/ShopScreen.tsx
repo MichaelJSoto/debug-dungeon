@@ -1,12 +1,13 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The shop: three cards for sale, upgrading a deck card, removing a deck card, and Leave.
- * Decision: Everything for sale stays in view even when the player can't afford it; those cards stay focusable with aria-disabled and say "Needs 20 Bug Bounty", so the price and the gap are read, not guessed from a grey look. Upgrade and remove open one list at a time, and each card in it says its price. The last card can't be removed, and the shop says why in words. Leave is the one accent, since buying is optional.
+ * Decision: Everything for sale stays in view even when the player can't afford it; those cards stay focusable with aria-disabled and say "Needs 20 Bug Bounty", so the price and the gap are read, not guessed from a grey look. Upgrade and remove open one list at a time, and each card in it says its price. The last card can't be removed, and the shop says why in words. Leave is the one accent, since buying is optional. A purchase plays the coin tick once, where the Bug Bounty is spent; a refused one plays nothing.
  */
 import { useState } from 'react'
 import { useGame } from '../app/GameProvider.tsx'
+import { useSound } from '../app/SoundProvider.tsx'
 import type { Card } from '../core/cards.ts'
 import { cardFace, upgradedEffect } from '../core/cardText.ts'
 import { SHOP_PRICES, upgradeable } from '../core/rewards.ts'
@@ -28,6 +29,7 @@ function priceWords(verb: string, price: number, bounty: number): { note?: strin
 // Renders the shop.
 export function ShopScreen() {
   const { state, dispatch } = useGame()
+  const sound = useSound()
   const run = state.run!
   const [panel, setPanel] = useState<Panel>(null)
   const canUpgrade = upgradeable(run.deck)
@@ -44,6 +46,7 @@ export function ShopScreen() {
       return
     }
     dispatch({ type: 'shop', buy })
+    sound('spend')
     announce(`${done} ${cardFace(card).code}. Bug Bounty ${run.bounty - price}.`)
   }
 

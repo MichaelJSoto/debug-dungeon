@@ -1,12 +1,13 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.0
+ * Version: 1.1
  * Intent: The Repo, the office between runs: the bank, the perk shelf (each perk's name, words, price and Buy, or Owned) and a reference card for every concept tier, proved ones with a short Python example and the rest as dashed outlines naming the bug that proves them.
- * Decision: Two sections on one page, laid straight on the page with no sheet around them, so a reference card is never a card inside a card; the shelf is a list of rows split by dashed rules rather than boxes for the same reason. Back is the one accent, as Leave is in the shop, since buying is optional, and every Buy is plain. An owned perk shows only Owned, since its price no longer matters, and the reference section says how many of the six tiers are proved, so progress reads at a glance. While a run is on the go every Buy is off and the fixed note says why, because the run log only replays while the bank is what it was when the run started (spec call 13). A short bank is refused with the fixed note under the row that was pressed, where the eye already is, and the note is a status so it is read out. After a buy, focus moves to the row's Owned, since the Buy that had it is gone. Opened from a report's concept link, focus lands on that tier's card heading, which the browser scrolls into view; otherwise on The Repo's heading. The screen focuses its own target when its part finishes loading, and marks the tier heading data-focus-first so the app's own focus on a screen change picks the same place when the part was already loaded. This file and its words load as their own part, only when The Repo opens.
+ * Decision: Two sections on one page, laid straight on the page with no sheet around them, so a reference card is never a card inside a card; the shelf is a list of rows split by dashed rules rather than boxes for the same reason. Back is the one accent, as Leave is in the shop, since buying is optional, and every Buy is plain. An owned perk shows only Owned, since its price no longer matters, and the reference section says how many of the six tiers are proved, so progress reads at a glance. While a run is on the go every Buy is off and the fixed note says why, because the run log only replays while the bank is what it was when the run started (spec call 13). A short bank is refused with the fixed note under the row that was pressed, where the eye already is, and the note is a status so it is read out. After a buy, focus moves to the row's Owned, since the Buy that had it is gone. Opened from a report's concept link, focus lands on that tier's card heading, which the browser scrolls into view; otherwise on The Repo's heading. The screen focuses its own target when its part finishes loading, and marks the tier heading data-focus-first so the app's own focus on a screen change picks the same place when the part was already loaded. This file and its words load as their own part, only when The Repo opens. A perk the bank covers plays the coin tick once as it is bought, the same sound as spending in the shop.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useGame } from '../app/GameProvider.tsx'
+import { useSound } from '../app/SoundProvider.tsx'
 import { PERKS, PERKS_AFTER_RUN_NOTE, PERK_SHORT_NOTE } from '../content/perkWords.ts'
 import { REFERENCE_CARDS, TIERS, TIER_PROVER } from '../content/reference.ts'
 import type { Tier } from '../content/reference.ts'
@@ -90,6 +91,7 @@ function ReferenceCard({ tier, proved, first, headingRef }: { tier: Tier; proved
 // Renders The Repo.
 export default function RepoScreen() {
   const { state, dispatch, runSaved } = useGame()
+  const sound = useSound()
   const save = state.save
   const from = state.repo?.from ?? 'title'
   const openAt = state.repo?.tier ?? null
@@ -117,6 +119,7 @@ export default function RepoScreen() {
     dispatch({ type: 'buyPerk', perk: id })
     if (save.bankedBounty < PERKS[id].price) return
     setBought(id)
+    sound('spend')
     announce(`Bought ${PERKS[id].name}. ${save.bankedBounty - PERKS[id].price} Bug Bounty left in the bank.`)
   }
 

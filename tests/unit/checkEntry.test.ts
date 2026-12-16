@@ -1,12 +1,12 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: Tests the build check that keeps Phaser, CodeMirror and The Repo out of the first screen's download.
+ * Version: 1.3
+ * Intent: Tests the build check that keeps Phaser, CodeMirror, The Repo and the sound recipes out of the first screen's download.
  * Decision: Feeds the check small made-up build manifests, so each rule is proven without running a build; CI runs the same check on the real build. The size budgets are checked the same way, with sizes passed in.
  */
 import { expect, test } from 'vitest'
-import { BUDGETS, REPO_ONLY_WORDS, entryFiles, heavyInEntry, overBudget, repoChunkProblems, wordsInEntry, type Manifest } from '../../scripts/check-entry.ts'
+import { BUDGETS, REPO_ONLY_WORDS, entryFiles, heavyInEntry, overBudget, repoChunkProblems, soundChunkProblems, wordsInEntry, type Manifest } from '../../scripts/check-entry.ts'
 import { PERK_WORDS } from '../../src/content/perkWords.ts'
 import { REFERENCE_CARDS } from '../../src/content/reference.ts'
 
@@ -93,6 +93,18 @@ test('repoChunkProblems names a Repo the first screen imports up front', () => {
   const eager: Manifest = { ...withRepo, 'index.html': { ...withRepo['index.html'], imports: ['_shared.js', REPO] } }
   expect(repoChunkProblems(eager, 'index.html')).toEqual(['The first screen loads The Repo up front.'])
   expect(heavyInEntry(eager, 'index.html')).toEqual([REPO])
+})
+
+/** The sound recipes and player, as the manifest keys them. */
+const SOUND = 'src/sound/sfx.ts'
+
+// Checks the sound module passes with a lazy chunk of its own, and fails when it has none or loads up front.
+test('soundChunkProblems wants the sound module in a lazy chunk of its own', () => {
+  const withSound: Manifest = { ...lazy, [SOUND]: { file: 'assets/sfx.js', isDynamicEntry: true, imports: ['index.html'] } }
+  expect(soundChunkProblems(withSound, 'index.html')).toEqual([])
+  expect(soundChunkProblems(lazy, 'index.html')).toEqual(['The sound module has no lazy chunk of its own.'])
+  const eager: Manifest = { ...withSound, 'index.html': { ...withSound['index.html'], imports: ['_shared.js', SOUND] } }
+  expect(soundChunkProblems(eager, 'index.html')).toEqual(['The first screen loads the sound module up front.'])
 })
 
 // Checks the words only The Repo shows are listed for the check: every perk's words and every reference card's concepts.

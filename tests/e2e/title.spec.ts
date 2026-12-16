@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Checks the title and settings screens in a real browser on laptop, tablet and phone sizes, and keeps a screenshot of each; and that Go to The Repo loads The Repo's own lazy part under the site's real policy and comes back.
+ * Version: 1.2
+ * Intent: Checks the title and settings screens in a real browser on laptop, tablet and phone sizes, and keeps a screenshot of each; that Go to The Repo loads The Repo's own lazy part under the site's real policy and comes back; and that sound loads its own lazy part on the first press with no errors and keeps its controls in view at 360 px and the largest text.
  * Decision: A setting is changed through the screen, then the page is reloaded, so the test covers the whole path from a tap to the save and back.
  */
 import AxeBuilder from '@axe-core/playwright'
@@ -64,4 +64,44 @@ test('Go to The Repo opens The Repo and Back returns to the title', async ({ pag
   await expect(page.locator('[data-variant="accent"]')).toHaveCount(1)
   await page.getByRole('button', { name: 'Back to the title' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Debug Dungeon' })).toBeVisible()
+})
+
+// Checks the first press fetches the sound part under the site's real policy, and turning sound off and on and changing the volume raise no errors.
+test('sound loads on the first press and its settings raise no errors', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto('/')
+  const sound = page.waitForResponse((response) => /\/assets\/sfx-[^/]+\.js$/.test(new URL(response.url()).pathname))
+  await page.getByRole('button', { name: 'Settings' }).click()
+  expect((await sound).status()).toBe(200)
+  await page.getByRole('radio', { name: 'Loud' }).check()
+  await page.getByRole('checkbox', { name: /Sound effects/ }).uncheck()
+  await page.getByRole('checkbox', { name: /Sound effects/ }).check()
+  await expect(page.getByRole('radio', { name: 'Loud' })).toBeChecked()
+  expect(errors).toEqual([])
+})
+
+// Checks the sound and volume controls fit a 360 px screen at the largest text size in high contrast, with no sideways scroll and nothing axe can find.
+test('settings at 360 px and the largest text keep Sound and Volume in view', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('checkbox', { name: /High contrast/ }).check()
+  await page.getByRole('radio', { name: 'Largest' }).check()
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('27px')
+  for (const name of ['Sound', 'Volume']) {
+    const group = page.getByRole('group', { name })
+    await group.scrollIntoViewIfNeeded()
+    const box = await group.boundingBox()
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360)
+  }
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+  const results = await new AxeBuilder({ page }).analyze()
+  expect(results.violations.map((v) => v.id)).toEqual([])
+  await saveShot(page, 'title-settings-sound-360')
 })

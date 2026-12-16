@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: The typed round screen: the challenge in the speaker's voice, the Python editor, Run code, the test list with what went in, what was expected and what came out, hints, and every state the design asks for (booting, running, loop stopped, Python error, failed to load, long output).
- * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. The cost of a miss sits beside Run code, taken from the challenge itself, so the player knows it before pressing and the number can't drift from the rules. Checks left counts a pass as soon as it shows, even though the game flow only hears of it on Continue. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code. When the runner failed because a newer version is online, the new version note above the screen takes the place of the failed-to-load note. In a browser that can't run Python the unsupported note shows instead of booting, and Run code stays disabled and costs nothing; Pass on this room takes the accent there (Run code goes plain beside it), with a line saying a pass pays and proves nothing, in place of the miss cost. A runner that failed to load is not that browser: it keeps Try again and never offers the pass.
+ * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. The cost of a miss sits beside Run code, taken from the challenge itself, so the player knows it before pressing and the number can't drift from the rules. Checks left counts a pass as soon as it shows, even though the game flow only hears of it on Continue. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code. When the runner failed because a newer version is online, the new version note above the screen takes the place of the failed-to-load note. In a browser that can't run Python the unsupported note shows instead of booting, and Run code stays disabled and costs nothing; Pass on this room takes the accent there (Run code goes plain beside it), with a line saying a pass pays and proves nothing, in place of the miss cost. A runner that failed to load is not that browser: it keeps Try again and never offers the pass. Each test row plays a pass or fail sound as it ticks in, one sound for each tick (with reduced motion every row shows at once, so one sound says whether they all passed).
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
@@ -14,6 +14,7 @@ import { useGame } from '../app/GameProvider.tsx'
 import { useUpdateCheck } from '../app/useUpdateCheck.ts'
 import { UNSUPPORTED_NOTE } from '../app/support.ts'
 import { useRunner } from '../app/RunnerProvider.tsx'
+import { useSound } from '../app/SoundProvider.tsx'
 import type { RoundResult } from '../runner/types.ts'
 import { Button } from '../ui/Button.tsx'
 import { announce } from '../ui/LiveRegion.tsx'
@@ -112,6 +113,8 @@ export function TypedScreen() {
   const [code, setCode] = useState(() => starterCode(challenge))
   const [phase, setPhase] = useState<Phase>({ kind: 'editing' })
   const busy = useRef(false)
+  const sound = useSound()
+  const heard = useRef(0)
   const editorRef = useRef<EditorHandle | null>(null)
   const challengeHeading = useRef<HTMLHeadingElement>(null)
   const shownChallenge = useRef(challengeId)
@@ -144,10 +147,16 @@ export function TypedScreen() {
     [dispatch],
   )
 
-  // Ticks the tests in one by one, then settles a failed round or waits on the player for a pass.
+  // Ticks the tests in one by one with a pass or fail sound, then settles a failed round or waits on the player for a pass.
   useEffect(() => {
     if (phase.kind !== 'revealing') return
     const rows = rowCount(phase.result)
+    if (phase.shown === 0) heard.current = 0
+    if (phase.shown > heard.current) {
+      const passes = [...phase.result.tests, ...phase.result.behavior].slice(heard.current, phase.shown)
+      heard.current = phase.shown
+      sound(passes.every((row) => row.passed) ? 'testPass' : 'testFail')
+    }
     if (phase.shown >= rows) {
       announce(summary(phase.result))
       if (phase.result.status === 'passed') setPhase({ kind: 'passed', result: phase.result, at: phase.at })
@@ -157,7 +166,7 @@ export function TypedScreen() {
     const step = reducedMotion() ? rows : phase.shown + 1
     const timer = window.setTimeout(() => setPhase({ ...phase, shown: step }), reducedMotion() ? 0 : TICK_MS)
     return () => window.clearTimeout(timer)
-  }, [phase, settle])
+  }, [phase, settle, sound])
 
   // Sends the code to the runner; a second press while it runs does nothing.
   const runCode = useCallback(() => {

@@ -1,11 +1,12 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: The end of a run, won or lost: what happened in kind words, the Bug Bounty banked and why, the concepts proved, and New run, Go to The Repo or Title.
- * Decision: A loss is said plainly and kindly ("A bug got you this time."), never as a failure of the player, and the banked share is spelled out in words so the reward for trying is clear. New run starts a fresh shuffled run straight away on the player's last difficulty, so trying again is one press; the save-failed note shows here from the screen frame like everywhere else. After the tutorial the senior dev note says what New run leads to. A won run names the boss it beat in that boss's own words: the Logic Bomb is defused, the Hydra is untangled. New run passes the perks the save owns, as the title does. Go to The Repo is plain, beside Title, since spending the bank is the next thing a player may want after seeing it grow; the bank line says when Warm cache's starting Bug Bounty was left out of it. A run that passed a typed room never claims a boss was beaten: a won run's lede then says the player made it past the boss, which is true whether that boss was passed or beaten, and a tutorial with a pass says in words, under the bank line, that the first day proved no concepts while its card fights still count.
+ * Decision: A loss is said plainly and kindly ("A bug got you this time."), never as a failure of the player, and the banked share is spelled out in words so the reward for trying is clear. New run starts a fresh shuffled run straight away on the player's last difficulty, so trying again is one press; the save-failed note shows here from the screen frame like everywhere else. After the tutorial the senior dev note says what New run leads to. A won run names the boss it beat in that boss's own words: the Logic Bomb is defused, the Hydra is untangled. New run passes the perks the save owns, as the title does. Go to The Repo is plain, beside Title, since spending the bank is the next thing a player may want after seeing it grow; the bank line says when Warm cache's starting Bug Bounty was left out of it. A run that passed a typed room never claims a boss was beaten: a won run's lede then says the player made it past the boss, which is true whether that boss was passed or beaten, and a tutorial with a pass says in words, under the bank line, that the first day proved no concepts while its card fights still count. Arriving plays one sound: the slow fall for a lost run, the flourish for a won one; the words above say the same.
  */
 import { useGame } from '../app/GameProvider.tsx'
+import { useSoundOnArrive } from '../app/SoundProvider.tsx'
 import { newSeed } from '../app/browser.ts'
 import { Button } from '../ui/Button.tsx'
 import { DevNote } from './tutorial/DevNote.tsx'
@@ -27,6 +28,7 @@ export function RunEndScreen() {
   const run = state.run!
   const won = state.outcome === 'won'
   const boss = state.floor?.rooms.find((r) => r.id === state.floor?.bossId)?.bugId
+  useSoundOnArrive(won ? 'fightWon' : 'runLost')
 
   // Goes back through the title and starts a fresh run on the last difficulty picked.
   function newRun() {

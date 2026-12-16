@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view, where focus goes, the plain Go to The Repo button, and that a new run starts with the owned perks while the first day never does.
+ * Version: 1.4
+ * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view, where focus goes, the plain Go to The Repo button, the sound and volume controls, and that a new run starts with the owned perks while the first day never does.
  * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here.
  */
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -85,9 +85,9 @@ test('every settings control has a label', async () => {
   await user.click(screen.getByRole('button', { name: 'Settings' }))
   const view = screen.getByRole('heading', { name: 'Settings' }).parentElement!
   const controls = [...within(view).getAllByRole('radio'), ...within(view).getAllByRole('checkbox')]
-  expect(controls).toHaveLength(7)
+  expect(controls).toHaveLength(11)
   for (const control of controls) expect(control).toHaveAccessibleName()
-  for (const legend of ['Text size', 'Theme', 'Comfort']) expect(within(view).getByRole('group', { name: legend })).toBeInTheDocument()
+  for (const legend of ['Text size', 'Theme', 'Comfort', 'Sound', 'Volume']) expect(within(view).getByRole('group', { name: legend })).toBeInTheDocument()
   expect(accentButtons()).toEqual(['Done'])
 })
 
