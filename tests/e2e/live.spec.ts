@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Checks the live site right after a deploy: the security headers and isolation the Python worker needs, the deployed version, how Pyodide and missing files are served, and that the first day reaches the first fight.
- * Decision: Runs only in the live project, which the smoke job turns on with LIVE_URL. It first waits up to 60 seconds for /version.json to name this commit, since a new version takes a moment to reach every Cloudflare location, so every later check sees the build that was just deployed. The expected version is read from package.json and GITHUB_SHA, the same way the build stamps it. A repeat request answered 304 must keep COOP and COEP, since Safari checks them when it loads the same worker again.
+ * Decision: Runs only in the live project, which the smoke job turns on with LIVE_URL. It first waits up to 60 seconds for /version.json to name this commit, since a new version takes a moment to reach every Cloudflare location, so every later check sees the build that was just deployed. The expected version is read from package.json and GITHUB_SHA, the same way the build stamps it. A repeat request answered 304 must keep COOP and COEP, since Safari checks them when it loads the same worker again. The page must also arrive without Cloudflare's analytics script, which the game's policy would block.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
@@ -47,6 +47,13 @@ test('the home page sends COOP, COEP and the exact Content Security Policy', asy
   expect(headers['cross-origin-opener-policy']).toBe('same-origin')
   expect(headers['cross-origin-embedder-policy']).toBe('require-corp')
   expect(headers['content-security-policy']).toBe(CSP)
+})
+
+// Checks Cloudflare left the page as built: no-transform is sent and no analytics script was added.
+test('the home page arrives without an added analytics script', async ({ request }) => {
+  const response = await request.get('/')
+  expect(response.headers()['cache-control']).toContain('no-transform')
+  expect(await response.text()).not.toContain('cloudflareinsights')
 })
 
 // Checks the page is cross-origin isolated, which the Python interrupt depends on.
