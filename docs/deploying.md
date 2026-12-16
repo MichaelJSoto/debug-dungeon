@@ -1,8 +1,8 @@
 <!--
 Programmer: Michael Soto
 Date: 2026-12-15
-Version: 1.0
-Intent: How Debug Dungeon goes live at dungeon.michaeljsoto.com, and the one-time setup that turns deploys on.
+Version: 1.1
+Intent: How Debug Dungeon goes live at dungeon.michaeljsoto.com, the one-time setup that turns deploys on, and the two Cloudflare settings the live site depends on.
 Decision: Plain steps a reader can follow once, in order, with what success looks like and what to do if the custom domain or a deploy goes wrong.
 -->
 
@@ -29,9 +29,19 @@ Until these steps are done, the `deploy` job finishes with the notice "Deploy sk
 2. **Find the account ID.** On the michaeljsoto.com overview page, the **API** box on the right shows the account ID. Copy it.
 3. **Make the production environment.** In the debug-dungeon repository on GitHub, open **Settings > Environments > New environment** and name it `production`. Under **Deployment branches and tags**, choose **Selected branches and tags** and add `main`, so no other branch can use the secrets.
 4. **Add the two secrets to that environment.** In the `production` environment, under **Environment secrets**, add `CLOUDFLARE_API_TOKEN` (the token) and `CLOUDFLARE_ACCOUNT_ID` (the account ID).
-5. **Run it.** The next merge to `main` deploys. To deploy without a new merge, open the latest CI run on `main` in the **Actions** tab and select **Re-run all jobs**.
+5. **Turn on the two Cloudflare settings** in [the next section](#two-cloudflare-settings-this-repository-doesnt-hold). Without the first one, the smoke job fails.
+6. **Run it.** The next merge to `main` deploys. To deploy without a new merge, open the latest CI run on `main` in the **Actions** tab and select **Re-run all jobs**.
 
 The first deploy creates the `debug-dungeon` Worker, the DNS record for `dungeon` and its certificate. The certificate can take a few minutes, so if the smoke job fails on the first deploy only because the site isn't answering yet, re-run it once.
+
+## Two Cloudflare settings this repository doesn't hold
+
+Both are set by hand for michaeljsoto.com in the Cloudflare dashboard. A deploy never creates or changes them, so set them again if the domain ever moves to another Cloudflare account.
+
+1. **Keep the analytics script off the game.** Open **Rules > Overview** and, beside **Configuration Rules**, select **Create rule**. Name it `No analytics script on Debug Dungeon`, set it to match when **Hostname** equals `dungeon.michaeljsoto.com`, add **Disable Real User Monitoring (RUM)**, and deploy the rule. Cloudflare Web Analytics is on for michaeljsoto.com and would add its script to the game's pages too. The game's Content Security Policy blocks that script, which logs a console error and fails the smoke job.
+2. **Send http to https.** Open **SSL/TLS > Edge Certificates** and turn on **Always Use HTTPS**. Typed rounds need cross-origin isolation, which browsers allow only on a secure page, so on plain http the game says they won't work. This setting covers the whole domain, so it applies to the main site as well. No test checks it: after a change, open http://dungeon.michaeljsoto.com and make sure the address turns into https.
+
+If the smoke job fails on a console error that names `cloudflareinsights`, check that the rule is still there and active before changing any code.
 
 ## If the custom domain isn't created
 
