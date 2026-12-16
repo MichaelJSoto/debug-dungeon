@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
+ * Date: 2026-12-16
  * Version: 1.6
  * Intent: The typed round screen: the challenge in the speaker's voice, the Python editor, Run code, the test list with what went in, what was expected and what came out, hints, and every state the design asks for (booting, running, loop stopped, Python error, failed to load, long output).
- * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. The cost of a miss sits beside Run code, taken from the challenge itself, so the player knows it before pressing and the number can't drift from the rules. Checks left counts a pass as soon as it shows, even though the game flow only hears of it on Continue. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code. When the runner failed because a newer version is online, the new version note above the screen takes the place of the failed-to-load note. In a browser that can't run Python the unsupported note shows instead of booting, and Run code stays disabled and costs nothing; Pass on this room takes the accent there (Run code goes plain beside it), with a line saying a pass pays and proves nothing, in place of the miss cost. A runner that failed to load is not that browser: it keeps Try again and never offers the pass. Each test row plays a pass or fail sound as it ticks in, one sound for each tick (with reduced motion every row shows at once, so one sound says whether they all passed).
+ * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. The cost of a miss sits beside Run code, taken from the challenge itself, so the player knows it before pressing and the number can't drift from the rules. Checks left counts a pass as soon as it shows, even though the game flow only hears of it on Continue. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code. When the runner failed because a newer version is online, the new version note above the screen takes the place of the failed-to-load note. In a browser that can't run Python the unsupported note shows instead of booting, and Run code stays disabled and costs nothing; Pass on this room takes the accent there (Run code goes plain beside it), with a line saying a pass pays and proves nothing, in place of the miss cost, and Run code is described by the unsupported note so a screen reader hears why it does nothing. A runner that failed to load is not that browser: it keeps Try again and never offers the pass. Each test row plays a pass or fail sound as it ticks in, one sound for each tick (with reduced motion every row shows at once, so one sound says whether they all passed).
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
@@ -120,6 +120,7 @@ export function TypedScreen() {
   const shownChallenge = useRef(challengeId)
   const tipId = useId()
   const missId = `${tipId}-miss`
+  const unsupportedId = `${tipId}-unsupported`
   const coarse = useCoarsePointer()
   const speakerName = typed.speaker === 'seniorDev' ? 'Note from the senior dev' : TYPED_BUGS[typed.speaker as keyof typeof TYPED_BUGS].name
   const intro = typed.speaker === 'seniorDev' ? null : TYPED_BUGS[typed.speaker as keyof typeof TYPED_BUGS].intro
@@ -272,7 +273,11 @@ export function TypedScreen() {
       </section>
 
       {runner.status === 'loading' && !failedToLoad && <StickyNote tone="info">{BOOTING_NOTE}</StickyNote>}
-      {unsupported && <StickyNote tone="warn">{UNSUPPORTED_NOTE}</StickyNote>}
+      {unsupported && (
+        <StickyNote tone="warn" id={unsupportedId}>
+          {UNSUPPORTED_NOTE}
+        </StickyNote>
+      )}
       {failedToLoad && update.status !== 'newer' && (
         <StickyNote tone="warn">
           {FAILED_NOTE}{' '}
@@ -303,7 +308,7 @@ export function TypedScreen() {
           <Button
             variant={unsupported ? 'plain' : 'accent'}
             aria-disabled={locked || unsupported || undefined}
-            aria-describedby={unsupported ? undefined : missId}
+            aria-describedby={unsupported ? unsupportedId : missId}
             onClick={runCode}
           >
             Run code

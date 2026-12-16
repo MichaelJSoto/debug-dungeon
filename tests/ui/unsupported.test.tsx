@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.1
- * Intent: Checks a browser that can't run Python: the runner is never made, the title and the typed screen show the unsupported browser note, Run code costs nothing, Pass on this room takes the accent and clears the room, a runner that failed to load keeps Try again with no pass, and the tutorial's run end says a passed first day proved nothing.
+ * Date: 2026-12-16
+ * Version: 1.2
+ * Intent: Checks a browser that can't run Python: the runner is never made, the title and the typed screen show the unsupported browser note, Run code costs nothing, Pass on this room takes the accent and clears the room, a runner that failed to load keeps Try again with no pass, the tutorial's run end says a passed first day proved nothing, the unsupported note is a status on a div (never an aside, which axe forbids), and Run code is described by that note.
  * Decision: The app is told the browser has no Python through its python prop, the same switch the page sets from browserSupport, so the test needs no fake browser; a failed load is a runner factory that throws, which reads as failed, not unsupported.
  */
 import { render, screen } from '@testing-library/react'
@@ -77,6 +77,20 @@ test('Pass on this room takes the accent and clears the room', async () => {
   await userEvent.setup().click(pass)
   expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
   expect(document.querySelector('.room[data-room="tut-t1"]')).toHaveAttribute('data-state', 'done')
+})
+
+// Checks the unsupported note is a status on a plain div, since axe's aria-allowed-role forbids role status on an aside.
+test('the unsupported note is a status on an element that allows it', () => {
+  render(<App storage={memoryStorage()} initial={typedRoom()} arena={quietArena} editor="plain" python={false} />)
+  const note = screen.getAllByRole('status').find((el) => el.textContent?.includes(UNSUPPORTED_NOTE))!
+  expect(note.tagName).toBe('DIV')
+  expect(document.querySelector('aside[role="status"]')).toBeNull()
+})
+
+// Checks Run code in a browser that can't run Python is described by the unsupported note, so a screen reader hears why it does nothing.
+test('Run code points at the unsupported note', () => {
+  render(<App storage={memoryStorage()} initial={typedRoom()} arena={quietArena} editor="plain" python={false} />)
+  expect(screen.getByRole('button', { name: 'Run code' })).toHaveAccessibleDescription(expect.stringContaining(UNSUPPORTED_NOTE))
 })
 
 // Checks a supported browser never offers the pass, while Python boots or once it is ready.
