@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: Layout and look of the card fight screen: the Bug's header, the arena, the player's numbers, the program panel and the hand.
- * Decision: One grid that changes shape by width. A laptop shows the arena and the program side by side; a phone stacks everything in one column, folds the program to its newest line and lets the hand scroll sideways so cards keep a readable width. The only accent on screen is End turn when nothing else can be played, so cards use ink borders and the current program line uses a tinted marker, never the accent. The arena is the one part that gives way on a short window: it is capped by what the rest of the screen needs, so the cards and End turn stay in view, and a phone pins End turn to the bottom edge. The caps use svh, so the arena does not change size as a phone's browser bars slide away. The Linter's second move takes its own row in the header, its words wrapping under the After that: label, and the arena gives that height back (down to a smaller floor), so the hand and End turn stay where they were.
+ * Decision: One grid that changes shape by width. A laptop shows the arena and the program side by side; a phone stacks everything in one column, folds the program to its newest line and lets the hand scroll sideways so cards keep a readable width. The only accent on screen is End turn when nothing else can be played, so cards use ink borders and the current program line uses a tinted marker, never the accent. The arena is the one part that gives way on a short window: it is capped by what the rest of the screen needs, so the cards and End turn stay in view, and a phone pins End turn to the bottom edge. The caps use svh, so the arena does not change size as a phone's browser bars slide away. The Linter's second move takes its own row in the header, its words wrapping under the After that: label in smaller type with a smaller icon, and the arena gives that height back (down to a smaller floor). On a short phone the arena is already at that floor, so there the fight's rows also sit closer together, which keeps a card and End turn in view under the taller header.
  */
 .fight {
   width: min(100%, 72rem);
@@ -46,6 +46,13 @@
 /* The Linter's second move adds a row or two to the header, so the arena gives that height back. */
 .fight:has(.intent-after) .arena {
   max-height: max(3rem, 100svh - 35rem);
+}
+
+/* A short phone with the Linter's two moves: the arena is already at its floor, so the fight's rows sit closer to keep a card in view. */
+@media (max-width: 47.99rem) and (max-height: 45rem) {
+  .fight:has(.intent-after) {
+    row-gap: 0.5rem;
+  }
 }
 
 /* A wide window needs less room around the arena, except while a senior dev note is open above it. */
@@ -153,10 +160,18 @@
   color: var(--ink);
 }
 
-/* The Linter's second move: always its own row, with a quieter label so the next move stays the one that reads first. */
+/* The Linter's second move: always its own row, in smaller type with a quieter label, so the next move stays the one that reads first and the row takes less height. */
 .intent-after {
   flex: 1 1 100%;
   align-items: flex-start;
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+/* The icon matches one line of the smaller type. */
+.intent-after .intent-icon {
+  width: 1.15rem;
+  height: 1.15rem;
 }
 
 .intent-label {
