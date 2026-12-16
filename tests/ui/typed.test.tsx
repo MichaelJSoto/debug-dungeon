@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.5
- * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, and a failed behavior row's why line.
- * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test.
+ * Date: 2026-12-16
+ * Version: 1.6
+ * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, a failed behavior row's why line, and the Logic Bomb played by touch from its first wire to Continue.
+ * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue.
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -185,6 +185,36 @@ test('the boss shows 3 challenges in order', async () => {
   await user.click(await screen.findByRole('button', { name: 'Next challenge' }, RUN_WAIT))
   expect(screen.getByRole('heading', { level: 2, name: 'Challenge 3 of 3' })).toBeInTheDocument()
   expect(editor().value).toMatch(/^def cut_until_red\(/)
+})
+
+// Makes a passing result for a challenge with one passed row for each of its value tests and behavior checks, as Pyodide answers.
+function passedRows(id: string): RoundResult {
+  const challenge = PYTHON_CHALLENGES[id]
+  return {
+    status: 'passed',
+    tests: challenge.valueTests.map((_, i) => ({ label: `test ${i + 1}`, passed: true, expected: 'ok', got: 'ok' })),
+    behavior: challenge.behaviorChecks.map((check) => ({ kind: check.kind, passed: true })) as RoundResult['behavior'],
+    stdout: '',
+  }
+}
+
+// Checks the phone path through the Logic Bomb: with the code keys showing, touch presses on Run code and Next challenge reach Continue on the last wire and then the report.
+test('touch presses on a phone take the Logic Bomb from wire 1 to Continue and the report', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener: () => {}, removeEventListener: () => {} }))
+  const user = userEvent.setup()
+  // Presses an element with a finger: touch down and up, as a phone does.
+  const tap = (target: Element) => user.pointer([{ keys: '[TouchA]', target }])
+  const wires = ['bomb-1', 'bomb-2', 'bomb-3']
+  const fake = fakeRunner(wires.map(passedRows))
+  renderTyped(typedRoom('boss'), fake)
+  expect(screen.getByRole('group', { name: 'Code keys' })).toBeInTheDocument()
+  for (const i of wires.keys()) {
+    expect(screen.getByRole('heading', { level: 2, name: `Challenge ${i + 1} of 3` })).toBeInTheDocument()
+    await tap(screen.getByRole('button', { name: 'Run code' }))
+    await tap(await screen.findByRole('button', { name: i + 1 < wires.length ? 'Next challenge' : 'Continue' }, RUN_WAIT))
+  }
+  expect(fake.calls.map((call) => call.id)).toEqual(wires)
+  expect(screen.getByRole('heading', { level: 2, name: 'What it did' })).toBeInTheDocument()
 })
 
 // Checks the count reaches 0 as soon as the only challenge passes, before Continue is pressed.
