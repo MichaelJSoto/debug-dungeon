@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.1
+ * Date: 2026-12-16
+ * Version: 1.2
  * Intent: Checks public/_headers: the Content Security Policy matches the preview server's, the cache rules are right, and the file stays inside Cloudflare's limits.
- * Decision: The policy is written once in vite.config.ts and once in _headers (which cannot import code), so this test is what stops the two drifting apart; hashed and versioned files are cached for a year and the page and version file are checked on every visit, so a new version shows up straight away.
+ * Decision: The policy is written once in vite.config.ts and once in _headers (which cannot import code), so this test is what stops the two drifting apart; hashed and versioned files are cached for a year and the page and version file are checked on every visit, so a new version shows up straight away. The game page also says no-transform, so Cloudflare cannot add its analytics script to it on the way out.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -64,5 +64,11 @@ test('hashed assets and Pyodide are cached for a year', () => {
 
 // Checks the page and the version file are checked with the server on every visit.
 test('the page and version file are never served stale', () => {
-  for (const path of ['/', '/index.html', '/version.json']) expect(headersFor(path)).toContain('Cache-Control: no-cache')
+  for (const path of ['/', '/index.html']) expect(headersFor(path)).toContain('Cache-Control: no-cache, no-transform')
+  expect(headersFor('/version.json')).toContain('Cache-Control: no-cache')
+})
+
+// Checks the game page tells Cloudflare not to change it, which keeps its analytics script out of the page.
+test('the game page may not be changed on the way to the player', () => {
+  for (const path of ['/', '/index.html']) expect(headersFor(path).join('\n')).toMatch(/Cache-Control: .*no-transform/)
 })
