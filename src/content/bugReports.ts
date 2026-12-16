@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.2
+ * Date: 2026-12-16
+ * Version: 1.3
  * Intent: The bug report card shown after every fight: what the bug did, the one-line fix in real Python, and the concept it teaches.
- * Decision: The design doc calls this card "where the learning sticks", so each fix is a real line of Python a player would write, not a game term, and each concept names the idea in plain words. Tiers match the concept tiers in the design doc: 1 basics, 2 decisions, 3 loops on floor 1, then 4 collections, 5 functions, 6 errors on floor 2. The Race Condition Rats' report is played as a light joke, as the design asks, and its fix is the line real Python uses to make threads take turns. The floor 2 spider has its own list-version card at tier 4 (spec call 15). Like the Logic Bomb, the Hydra tests several tiers but its card names the one its joke is about: copied code is how spaghetti starts, so its fix calls a function and its tier is 5.
+ * Decision: The design doc calls this card "where the learning sticks", so each fix is a real line of Python a player would write, not a game term, and each concept names the idea in plain words. Tiers match the concept tiers in the design doc: 1 basics, 2 decisions, 3 loops on floor 1, then 4 collections, 5 functions, 6 errors on floor 2. The Race Condition Rats' report is played as a light joke, as the design asks, and its fix is the line real Python uses to make threads take turns. The floor 2 spider has its own list-version card at tier 4 (spec call 15). Like the Logic Bomb, the Hydra tests several tiers but its card names the one its joke is about: copied code is how spaghetti starts (head 2 copies bite's doubling instead of calling it), so its fix calls a function and its tier is 5.
  */
 import type { AnyBugId } from '../core/bugs.ts'
 
@@ -88,8 +88,8 @@ export const BUG_REPORTS: Record<AnyBugId, BugReport> = {
     tier: 4,
   },
   spaghettiHydra: {
-    whatItDid: 'Its three heads were knotted together: a list full of knots, the same sum copied into two places, and text that was not always a number. Each head came loose once one idea sat in one place.',
-    fix: 'total += bite(power)  # call it, do not copy it',
+    whatItDid: "Its three heads were knotted together: a list full of knots, a doubling copied instead of called, and text that wasn't always a number. Each head came loose once one idea sat in one place.",
+    fix: "total += bite(power)  # call it, don't copy it",
     concept: 'Lists, functions and errors working together',
     tier: 5,
   },

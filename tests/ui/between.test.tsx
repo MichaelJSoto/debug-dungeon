@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.4
+ * Date: 2026-12-16
+ * Version: 1.5
  * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run, whose New run starts with the owned perks and whose bank line says Warm cache's starting Bug Bounty isn't banked.
  * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring.
  */
@@ -114,7 +114,7 @@ test('Add to deck appears only after a card is picked', async () => {
   await user.click(offers[1])
   expect(offers[1]).toHaveAttribute('aria-pressed', 'true')
   await user.click(screen.getByRole('button', { name: 'Add to deck' }))
-  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Deck, 11 cards' })).toBeInTheDocument()
 })
 
@@ -150,7 +150,7 @@ test('Skip returns to the map with the deck unchanged', async () => {
   renderAt(onReward())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Skip' }))
-  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Deck, 10 cards' })).toBeInTheDocument()
 })
 
@@ -213,7 +213,7 @@ test('rest at 20 of 40 says it heals 12 and shows 32 after', async () => {
   const restButton = screen.getByRole('button', { name: 'Rest (heal 12 HP)' })
   expect(restButton).toHaveAttribute('data-variant', 'accent')
   await user.click(restButton)
-  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeInTheDocument()
   expect(screen.getByText('HP 32 of 40', { ignore: NOT_SHOWN })).toBeInTheDocument()
 })
 
@@ -232,7 +232,7 @@ test('run end with a failed save shows the note and New run still works', async 
   const user = userEvent.setup()
   expect(screen.getByText('Your progress may not be kept on this browser.', { exact: false, ignore: NOT_SHOWN })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'New run' }))
-  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeInTheDocument()
   expect(screen.getByText('HP 40 of 40', { ignore: NOT_SHOWN })).toBeInTheDocument()
   expect(screen.getByText('Bug Bounty 0', { ignore: NOT_SHOWN })).toBeInTheDocument()
 })
@@ -311,7 +311,7 @@ test('New run from the run end starts with the owned perks', async () => {
   renderAt({ ...ended, save: { ...ended.save, perks: ['extraRam', 'warmCache'] } })
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'New run' }))
-  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeInTheDocument()
   expect(screen.getByText('HP 45 of 45', { ignore: NOT_SHOWN })).toBeInTheDocument()
   expect(screen.getByText('Bug Bounty 15', { ignore: NOT_SHOWN })).toBeInTheDocument()
 })

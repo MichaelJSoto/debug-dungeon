@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.2
+ * Date: 2026-12-16
+ * Version: 1.3
  * Intent: The list of every game screen the browser checks visit, and how to open each one in a chosen look, shared by the accessibility and screen-size specs.
  * Decision: Screens the game reaches from a run open on the real game page through the test-only address parameters; the report, reward, run end and The Repo open on the between rooms page, which builds them from the same game flow. Each opener waits for the screen's own heading (and the arena canvas for a fight, and a heading only the loaded screen has for a lazy one like The Repo, whose loading stand-in shares its title), so a check never runs on a half-drawn page. The fight opens twice, plain and with the Linter perk, so the checks cover the bug header as most players see it and at its tallest, with two moves. The Repo opens in its three states: nothing proved, some proved with a perk owned, and with a run saved so Buy is off.
  */
@@ -34,7 +34,7 @@ export interface GameScreen {
 export const SCREENS: GameScreen[] = [
   { name: 'title', path: '/?', heading: 'Debug Dungeon' },
   { name: 'settings', path: '/?', heading: 'Settings' },
-  { name: 'map', path: '/?seed=e2e-screens', heading: 'The floor map' },
+  { name: 'map', path: '/?seed=e2e-screens', heading: 'Floor 1 map' },
   { name: 'fight', path: '/?seed=e2e-screens&room=start', heading: null },
   { name: 'fight-linter', path: '/?seed=e2e-screens&room=start&perks=linter', heading: null },
   { name: 'typed', path: '/?seed=e2e-screens&room=boss', heading: 'Logic Bomb' },

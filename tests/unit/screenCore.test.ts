@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.2
+ * Date: 2026-12-16
+ * Version: 1.3
  * Intent: Checks the rule additions the screens need: turn playback events, program lines tagged by card, nested loop names, card text, typed bugs and bug reports.
  * Decision: The playback events are new kinds added beside the stage 1 events, so these tests also run the old fight and bug suites unchanged; card text is checked word for word because it is what the player reads.
  */
@@ -176,6 +176,14 @@ describe('typed bugs and bug reports', () => {
     const text = `${report.whatItDid} ${report.concept}`
     expect(text).not.toMatch(/[\u2013\u2014]/)
     expect(text).not.toMatch(/\b(wrong|invalid)\b/i)
+  })
+
+  // Checks the Hydra's report names what head 2 really copies, the doubling bite(power) should hand back, and its fix comment uses a contraction like the rest of the voice.
+  test('the Hydra report names the copied doubling in the house voice', () => {
+    const report = BUG_REPORTS.spaghettiHydra
+    expect(report.whatItDid).toMatch(/doubling/)
+    expect(report.whatItDid).not.toMatch(/same sum/)
+    expect(report.fix).toBe("total += bite(power)  # call it, don't copy it")
   })
 
   // Checks no intent text or typed bug intro uses an em dash.

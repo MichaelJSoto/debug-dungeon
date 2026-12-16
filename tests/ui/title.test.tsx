@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.4
+ * Date: 2026-12-16
+ * Version: 1.5
  * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view, where focus goes, the plain Go to The Repo button, the sound and volume controls, and that a new run starts with the owned perks while the first day never does.
  * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here.
  */
@@ -56,7 +56,7 @@ test('Start run begins a run on the picked difficulty', async () => {
   await user.click(screen.getByRole('button', { name: 'Skip the tutorial' }))
   await user.click(screen.getByRole('radio', { name: /Student/ }))
   await user.click(screen.getByRole('button', { name: 'Start run' }))
-  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeInTheDocument()
   expect(JSON.parse(storage.getItem('debug-dungeon:save:v2')!).settings.difficulty).toBe('student')
 })
 
@@ -111,7 +111,7 @@ test('Start run passes the owned perks and the first day ignores them', async ()
   const { unmount } = render(<App storage={memoryStorage({ initial: stored })} />)
   await user.click(screen.getByRole('button', { name: 'New run' }))
   await user.click(screen.getByRole('button', { name: 'Start run' }))
-  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeInTheDocument()
   expect(screen.getByText('HP 45 of 45')).toBeInTheDocument()
   expect(screen.getByText('Bug Bounty 15')).toBeInTheDocument()
   unmount()
