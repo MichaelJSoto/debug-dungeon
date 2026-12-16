@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.3
- * Intent: Moves a browser test makes the way a player does: pressing a control by keyboard or tap, collecting console problems, beating the first day's card fights (the moth and the beetle), and hiding Python from the page to play as a browser that can't run it.
- * Decision: Shared by the first-day play test and the Continue run test so both play the fight the same way. Laptop projects (Chrome and Firefox) press with the keyboard and touch projects tap, read from the device's touch setting so a new browser project needs no change here. After each skipped turn the test waits out the game's short pause, because the new turn shows before the game takes input again and a fast test would lose every press. Select all uses the key the focused box expects: the plain text box follows the test machine, CodeMirror follows the device it thinks it is on, so an iPhone gets Meta even on a Linux runner. Hiding Python takes WebAssembly off the page before any script runs, which is one of the three things the game checks, and turns away any request for Pyodide, so the test also proves nothing tries to download it.
+ * Date: 2026-12-16
+ * Version: 1.4
+ * Intent: Moves a browser test makes the way a player does: pressing a control by keyboard or tap, collecting console problems, beating the first day's card fights (the moth and the beetle), hiding Python from the page to play as a browser that can't run it, and checking Run code sits clear of the code keys row on a touch screen.
+ * Decision: Shared by the first-day play test and the Continue run test so both play the fight the same way. Laptop projects (Chrome and Firefox) press with the keyboard and touch projects tap, read from the device's touch setting so a new browser project needs no change here. After each skipped turn the test waits out the game's short pause, because the new turn shows before the game takes input again and a fast test would lose every press. Select all uses the key the focused box expects: the plain text box follows the test machine, CodeMirror follows the device it thinks it is on, so an iPhone gets Meta even on a Linux runner. Hiding Python takes WebAssembly off the page before any script runs, which is one of the three things the game checks, and turns away any request for Pyodide, so the test also proves nothing tries to download it. The Run code check measures in one step in the page, so the boxes and the hit tests all describe the same moment, and it asks the page what is under Run code's center and just above its bottom edge, since a tap goes to whatever is on top there, not to the button a locator names.
  */
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -89,4 +89,21 @@ export async function beatCardFight(page: Page, bug: string): Promise<void> {
     await page.waitForTimeout(AFTER_SKIP)
   }
   throw new Error(`The ${bug} was still standing after ${MAX_TURNS} turns`)
+}
+
+// Checks Run code sits wholly above the code keys row: the row starts at or below Run code's bottom, and the page finds Run code on top at its center and 2 px above its bottom edge, where a finger lands.
+export async function expectRunCodeClear(page: Page): Promise<void> {
+  const seen = await page.getByRole('button', { name: 'Run code' }).evaluate((run) => {
+    const box = run.getBoundingClientRect()
+    const keys = document.querySelector('.code-keys')!.getBoundingClientRect()
+    const x = box.left + box.width / 2
+    // Says whether Run code (or its own text) is what a tap at this height on its middle would hit.
+    const onTop = (y: number) => {
+      const hit = document.elementFromPoint(x, y)
+      return hit !== null && run.contains(hit)
+    }
+    return { gap: keys.top - box.bottom, center: onTop(box.top + box.height / 2), bottomEdge: onTop(box.bottom - 2) }
+  })
+  expect(seen.gap, `Run code overlaps the code keys row by ${-seen.gap} px`).toBeGreaterThanOrEqual(0)
+  expect(seen).toMatchObject({ center: true, bottomEdge: true })
 }

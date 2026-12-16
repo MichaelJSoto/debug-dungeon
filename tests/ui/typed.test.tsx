@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.6
- * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, a failed behavior row's why line, and the Logic Bomb played by touch from its first wire to Continue.
- * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue.
+ * Version: 1.7
+ * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, a failed behavior row's why line, the Logic Bomb played by touch from its first wire to Continue, and on touch screens the layout that keeps Run code above the code keys row.
+ * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue. jsdom draws nothing, so the code keys layout is checked in two parts: the DOM shape its rules depend on (the run row and the keys row as children of the screen marked has-keys, only on a touch screen), and the stylesheet's rules themselves, read as text; the browser test measures the drawn boxes.
  */
+import { readFileSync } from 'node:fs'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -402,6 +403,42 @@ test('code keys insert a colon at the cursor and Tab inserts four spaces', async
   box.setSelectionRange(box.value.length, box.value.length)
   await user.click(within(keys).getByRole('button', { name: 'Tab' }))
   expect(box.value).toBe('def: add_bonus(text):\n        ')
+})
+
+// Returns the declarations of one rule in the typed screen's stylesheet, found by its exact selector, or an empty string when there is no such rule.
+function typedRule(selector: string): string {
+  const css = readFileSync('src/screens/typed/typed.css', 'utf8')
+  const start = css.indexOf(`\n${selector} {`)
+  return start === -1 ? '' : css.slice(start, css.indexOf('}', start))
+}
+
+// Checks that on a touch screen the run row and the code keys row are both direct children of the screen marked has-keys, the shape the phone layout's rules depend on.
+test('on a touch screen the run row and the code keys sit in the screen that leaves room for the keys', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener: () => {}, removeEventListener: () => {} }))
+  renderTyped(typedRoom('boss'), fakeRunner([]))
+  const row = screen.getByRole('button', { name: 'Run code' }).parentElement!
+  expect(row).toHaveClass('run-row')
+  expect(row.parentElement).toHaveClass('typed', 'has-keys')
+  expect(screen.getByRole('group', { name: 'Code keys' }).parentElement).toBe(row.parentElement)
+})
+
+// Checks that without a touch screen there is no code keys row and the screen leaves no room for one.
+test('with a mouse there are no code keys and no room kept for them', () => {
+  renderTyped(typedRoom('boss'), fakeRunner([]))
+  expect(screen.queryByRole('group', { name: 'Code keys' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Run code' }).closest('.typed')).not.toHaveClass('has-keys')
+})
+
+// Checks the stylesheet keeps Run code clear of the fixed code keys row: the row has one set height, the screen keeps that much room under it and in scroll padding, and the run row sticks just above the row on a paper background.
+test('the typed stylesheet keeps the run row above the code keys row', () => {
+  expect(typedRule(':root')).toContain('--code-keys-height:')
+  expect(typedRule('.code-keys')).toContain('height: var(--code-keys-height);')
+  expect(typedRule('.typed.has-keys')).toContain('padding-bottom: calc(var(--code-keys-height)')
+  expect(typedRule('html:has(.typed.has-keys)')).toContain('scroll-padding-bottom: calc(var(--code-keys-height)')
+  const run = typedRule('.typed.has-keys .run-row')
+  expect(run).toContain('position: sticky;')
+  expect(run).toContain('bottom: var(--code-keys-height);')
+  expect(run).toContain('background: var(--paper);')
 })
 
 // Checks Tab in the plain editor indents, and Escape then Tab moves on to the next control.
