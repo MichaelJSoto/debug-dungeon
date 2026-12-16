@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: Checks the title and settings screens in a real browser on laptop, tablet and phone sizes, and keeps a screenshot of each.
+ * Version: 1.1
+ * Intent: Checks the title and settings screens in a real browser on laptop, tablet and phone sizes, and keeps a screenshot of each; and that Go to The Repo loads The Repo's own lazy part under the site's real policy and comes back.
  * Decision: A setting is changed through the screen, then the page is reloaded, so the test covers the whole path from a tap to the save and back.
  */
 import AxeBuilder from '@axe-core/playwright'
@@ -53,4 +53,15 @@ test('the difficulty pick opens on Beginner', async ({ page }) => {
   await expect(page.getByRole('radio', { name: /Beginner/ })).toBeChecked()
   await expect(page.locator('[data-variant="accent"]')).toHaveText(['Start run'])
   await saveShot(page, 'title-difficulty')
+})
+
+// Checks Go to The Repo loads The Repo's lazy part on the real page, with its policy on, and Back to the title returns.
+test('Go to The Repo opens The Repo and Back returns to the title', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Go to The Repo' }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Perks' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'The Repo' })).toBeFocused()
+  await expect(page.locator('[data-variant="accent"]')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Back to the title' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Debug Dungeon' })).toBeVisible()
 })

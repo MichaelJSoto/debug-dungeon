@@ -1,14 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The bug report card after a won fight: what the bug did, the one-line fix in real Python, the concept, the Bug Bounty earned with any bonuses, and the concepts proved.
- * Decision: The design doc calls this "where the learning sticks", so the fix is a real code block the player can read and copy, not game words, and the card looks like a bug report pinned to a sticky note. Bonuses are listed in words, never only as a bigger number. Continue is the one accent.
+ * Decision: The design doc calls this "where the learning sticks", so the fix is a real code block the player can read and copy, not game words, and the card looks like a bug report pinned to a sticky note. Bonuses are listed in words, never only as a bigger number. Continue is the one accent. The concept ends with a quiet link to that tier's reference card in The Repo, which keeps the run and comes back to this report.
  */
 import { useGame } from '../app/GameProvider.tsx'
 import { BUG_REPORTS } from '../content/bugReports.ts'
 import { Button } from '../ui/Button.tsx'
-import { BONUS_WORDS, bugName, tiersInWords } from './between/words.ts'
+import { BONUS_WORDS, TIER_NAMES, bugName, tiersInWords } from './between/words.ts'
 
 // Renders the bug report for the room just won.
 export function ReportScreen() {
@@ -35,6 +35,9 @@ export function ReportScreen() {
       <section className="report-part">
         <h2>Concept</h2>
         <p>{content.concept}</p>
+        <Button variant="quiet" className="report-concept-link" onClick={() => dispatch({ type: 'openRepo', tier: content.tier })}>
+          See the {TIER_NAMES[content.tier]} card in The Repo
+        </Button>
       </section>
       <section className="report-part report-pay">
         <p className="report-bounty">Bug Bounty earned: {report.bounty}</p>

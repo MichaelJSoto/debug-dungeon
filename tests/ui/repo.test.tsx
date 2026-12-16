@@ -1,0 +1,237 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-16
+ * Version: 1.0
+ * Intent: Checks The Repo: the perk shelf (name, words, price and Buy, or Owned), buying and the refusal note, Buy off with the fixed note while a run is saved (Review Focus 3), the reference cards in tier order with unproved ones dashed and pointing at their bug, the empty state, the one accent, where focus goes, and the ways in from the title, a bug report and the end of a run.
+ * Decision: The Repo is a lazy part of the app, so every test waits for its Perks heading before looking, the way a player waits for it to draw. Saves and run logs are made through the same pure reducers the page uses and handed to the app as stored data, which is what a reload does.
+ */
+import { render, screen, waitFor, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { expect, test } from 'vitest'
+import App from '../../src/App.tsx'
+import { appReducer } from '../../src/app/appState.ts'
+import type { ArenaHandle } from '../../src/arena/types.ts'
+import { BUG_REPORTS } from '../../src/content/bugReports.ts'
+import { PERKS, PERKS_AFTER_RUN_NOTE, PERK_SHORT_NOTE } from '../../src/content/perkWords.ts'
+import { REFERENCE_CARDS, TIER_PROVER } from '../../src/content/reference.ts'
+import { PERK_IDS } from '../../src/core/perks.ts'
+import type { PerkId } from '../../src/core/perks.ts'
+import { DEFAULT_SAVE } from '../../src/core/save.ts'
+import type { SaveData } from '../../src/core/save.ts'
+import { gameReducer, initialGame } from '../../src/game/flow.ts'
+import type { GameState } from '../../src/game/flow.ts'
+import { writeRunLog } from '../../src/game/runLog.ts'
+import { TIER_NAMES, bugName } from '../../src/screens/between/words.ts'
+import { memoryStorage, storedSave } from './support/memoryStorage.ts'
+
+/** The fixed empty state words from the spec. */
+const EMPTY_NOTE = 'Nothing proved yet. Start your first day, and the concepts you prove will show up here.'
+
+/** Text matchers skip the live region, which repeats lines for screen readers. */
+const NOT_SHOWN = '.visually-hidden, script, style'
+
+// Builds the stored save of a returning player with these proved tiers, this bank and these perks.
+function stored(provedTiers: number[], bankedBounty: number, perks: PerkId[] = []): Record<string, string> {
+  const base = storedSave(provedTiers)
+  const save = JSON.parse(base['debug-dungeon:save:v2']) as SaveData
+  return { 'debug-dungeon:save:v2': JSON.stringify({ ...save, bankedBounty, perks }) }
+}
+
+// Reads the save the app last wrote.
+function savedData(storage: Storage): SaveData {
+  return JSON.parse(storage.getItem('debug-dungeon:save:v2')!) as SaveData
+}
+
+// Lists the accent buttons on the page by their names.
+function accentButtons(): string[] {
+  return screen
+    .getAllByRole('button')
+    .filter((b) => b.dataset.variant === 'accent')
+    .map((b) => b.textContent ?? '')
+}
+
+// Opens The Repo from the title and waits for its shelf to draw.
+async function openFromTitle(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(screen.getByRole('button', { name: 'Go to The Repo' }))
+  await screen.findByRole('heading', { level: 2, name: 'Perks' })
+}
+
+// Finds a perk's row on the shelf by the perk's name.
+function perkRow(name: string): HTMLElement {
+  return screen.getByRole('heading', { level: 3, name }).closest('li')!
+}
+
+// Finds a reference card by its tier's name.
+function referenceCard(tier: keyof typeof REFERENCE_CARDS): HTMLElement {
+  const list = screen.getByRole('list', { name: 'Reference cards' })
+  return within(list).getByRole('heading', { level: 3, name: TIER_NAMES[tier] }).closest('li')!
+}
+
+// Stands the player on the bug report after the start fight of a seeded run, with the given bank.
+function onReport(bankedBounty = 0): GameState {
+  const save = { ...structuredClone(DEFAULT_SAVE), provedTiers: [], perks: [], bankedBounty }
+  const s = gameReducer(gameReducer(initialGame(save, false), { type: 'startRun', seed: 'repo-ui', difficulty: 'student' }), {
+    type: 'enterRoom',
+    roomId: 'start',
+  })
+  const bugId = s.floor!.rooms.find((r) => r.id === 'start')!.bugId!
+  return { ...s, screen: 'report', fight: null, report: { bugId, bounty: 10, provedTiers: [], bonuses: [] } }
+}
+
+// Stands in for the Phaser arena.
+const arena = async (): Promise<ArenaHandle> => ({ send: () => undefined, destroy: () => undefined })
+
+// Checks the shelf lists every perk with its name, words and price, and Buy, or Owned for a perk the save has.
+test('the perk shelf shows name, words, price and Buy, or Owned', async () => {
+  const user = userEvent.setup()
+  render(<App storage={memoryStorage({ initial: stored([1, 2, 3], 100, ['warmCache']) })} />)
+  await openFromTitle(user)
+  for (const id of PERK_IDS) {
+    const row = perkRow(PERKS[id].name)
+    expect(within(row).getByText(PERKS[id].text)).toBeInTheDocument()
+    if (id === 'warmCache') {
+      expect(within(row).getByText('Owned')).toBeInTheDocument()
+      expect(within(row).queryByRole('button')).toBeNull()
+      expect(within(row).queryByText(/Bug Bounty$/)).toBeNull()
+    } else {
+      const buy = within(row).getByRole('button', { name: `Buy ${PERKS[id].name}` })
+      expect(buy).toBeEnabled()
+      expect(buy).toHaveAccessibleDescription(`${PERKS[id].price} Bug Bounty`)
+    }
+  }
+  expect(screen.getByText('Bug Bounty banked: 100', { ignore: NOT_SHOWN })).toBeInTheDocument()
+  expect(screen.queryByText(PERKS_AFTER_RUN_NOTE)).toBeNull()
+})
+
+// Checks Buy spends the bank, marks the perk Owned with focus on it, and keeps it in the save.
+test('Buy spends banked Bug Bounty and the perk shows Owned', async () => {
+  const user = userEvent.setup()
+  const storage = memoryStorage({ initial: stored([1, 2, 3], 100) })
+  render(<App storage={storage} />)
+  await openFromTitle(user)
+  await user.click(screen.getByRole('button', { name: 'Buy Extra RAM' }))
+  const owned = within(perkRow('Extra RAM')).getByText('Owned')
+  await waitFor(() => expect(owned).toHaveFocus())
+  expect(screen.getByText('Bug Bounty banked: 40', { ignore: NOT_SHOWN })).toBeInTheDocument()
+  expect(savedData(storage)).toMatchObject({ bankedBounty: 40, perks: ['extraRam'] })
+})
+
+// Checks a perk the bank can't cover is refused with the fixed note beside it, and nothing is spent.
+test('too little banked Bug Bounty shows the refusal note', async () => {
+  const user = userEvent.setup()
+  const storage = memoryStorage({ initial: stored([1, 2, 3], 10) })
+  render(<App storage={storage} />)
+  await openFromTitle(user)
+  expect(screen.queryByText(PERK_SHORT_NOTE)).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Buy Linter' }))
+  const note = within(perkRow('Linter')).getByRole('status')
+  expect(note).toHaveTextContent(PERK_SHORT_NOTE)
+  expect(note.textContent).not.toMatch(/\u2014/)
+  expect(screen.getByText('Bug Bounty banked: 10', { ignore: NOT_SHOWN })).toBeInTheDocument()
+  expect(savedData(storage)).toMatchObject({ bankedBounty: 10, perks: [] })
+})
+
+// Checks Review Focus 3: with a run saved for Continue, every Buy is off with the fixed note, nothing is spent, and Continue run still takes the player back into the run.
+test('with a run saved, Buy is off with the fixed note and the run still continues', async () => {
+  const user = userEvent.setup()
+  const initial = stored([1, 2, 3], 200)
+  const save = JSON.parse(initial['debug-dungeon:save:v2']) as SaveData
+  let app = appReducer({ game: initialGame(save, false), log: null }, { type: 'startRun', seed: 'repo-saved', difficulty: 'student', perks: [] })
+  app = appReducer(app, { type: 'enterRoom', roomId: 'start' })
+  const storage = memoryStorage({ initial })
+  writeRunLog(storage, appReducer(app, { type: 'toTitle' }).log!)
+  render(<App storage={storage} arena={arena} />)
+  await openFromTitle(user)
+  expect(screen.getByText(PERKS_AFTER_RUN_NOTE)).toBeInTheDocument()
+  for (const id of PERK_IDS) expect(screen.getByRole('button', { name: `Buy ${PERKS[id].name}` })).toBeDisabled()
+  expect(screen.queryByText(PERK_SHORT_NOTE)).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Back to the title' }))
+  await user.click(await screen.findByRole('button', { name: 'Continue run' }))
+  const bugId = app.game.floor!.rooms.find((r) => r.id === 'start')!.bugId!
+  expect(await screen.findByRole('heading', { level: 1, name: bugName(bugId) })).toBeInTheDocument()
+  expect(savedData(storage)).toMatchObject({ bankedBounty: 200, perks: [] })
+})
+
+// Checks the reference cards come in tier order: proved ones with their words and example, the rest dashed and naming the bug that proves them.
+test('reference cards in tier order, unproved ones dashed with their bug', async () => {
+  const user = userEvent.setup()
+  render(<App storage={memoryStorage({ initial: stored([1, 2, 4], 0) })} />)
+  await openFromTitle(user)
+  const list = screen.getByRole('list', { name: 'Reference cards' })
+  const names = within(list)
+    .getAllByRole('heading', { level: 3 })
+    .map((h) => h.textContent)
+  expect(names).toEqual(['Basics', 'Decisions', 'Loops', 'Lists', 'Functions', 'Errors'])
+  expect(screen.getByText('3 of 6 concepts proved')).toBeInTheDocument()
+  for (const tier of [1, 2, 4] as const) {
+    const card = referenceCard(tier)
+    expect(card).toHaveAttribute('data-proved', 'true')
+    expect(within(card).getByText(REFERENCE_CARDS[tier].concepts)).toBeInTheDocument()
+    expect(card.querySelector('pre code')?.textContent).toBe(REFERENCE_CARDS[tier].example)
+    expect(within(card).queryByText(/Prove this by beating/)).toBeNull()
+  }
+  for (const tier of [3, 5, 6] as const) {
+    const card = referenceCard(tier)
+    expect(card).toHaveAttribute('data-proved', 'false')
+    expect(within(card).getByText(`Prove this by beating ${TIER_PROVER[tier]}.`)).toBeInTheDocument()
+    expect(card.querySelector('pre')).toBeNull()
+  }
+  expect(screen.queryByText(EMPTY_NOTE)).toBeNull()
+})
+
+// Checks a player with nothing proved sees the empty state's fixed words and every card still says where to prove it.
+test('the empty state shows its fixed words', async () => {
+  const user = userEvent.setup()
+  render(<App storage={memoryStorage()} />)
+  await openFromTitle(user)
+  expect(screen.getByText(EMPTY_NOTE)).toBeInTheDocument()
+  expect(screen.getByText('0 of 6 concepts proved')).toBeInTheDocument()
+  expect(screen.getByText('Bug Bounty banked: 0', { ignore: NOT_SHOWN })).toBeInTheDocument()
+  const list = screen.getByRole('list', { name: 'Reference cards' })
+  expect(within(list).getAllByText(/^Prove this by beating /)).toHaveLength(6)
+})
+
+// Checks The Repo has one accent, Back to the title, with focus on its heading, and Back returns to the title.
+test('The Repo has one accent and Back returns to the title', async () => {
+  const user = userEvent.setup()
+  render(<App storage={memoryStorage({ initial: stored([1, 2, 3], 100) })} />)
+  await openFromTitle(user)
+  const heading = screen.getByRole('heading', { level: 1, name: 'The Repo' })
+  await waitFor(() => expect(heading).toHaveFocus())
+  expect(accentButtons()).toEqual(['Back to the title'])
+  await user.click(screen.getByRole('button', { name: 'Back to the title' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Debug Dungeon' })).toBeInTheDocument()
+})
+
+// Checks a report's concept link opens The Repo at that tier's card with focus on it, Buy off mid-run, and Back returns to the report.
+test("a report's concept link opens The Repo at that tier", async () => {
+  const user = userEvent.setup()
+  const state = onReport(500)
+  const tier = BUG_REPORTS[state.report!.bugId].tier
+  render(<App storage={memoryStorage()} initial={state} arena={arena} />)
+  await user.click(screen.getByRole('button', { name: `See the ${TIER_NAMES[tier]} card in The Repo` }))
+  await screen.findByRole('heading', { level: 2, name: 'Perks' })
+  const cardHeading = within(referenceCard(tier)).getByRole('heading', { level: 3 })
+  await waitFor(() => expect(cardHeading).toHaveFocus())
+  expect(screen.getByText(PERKS_AFTER_RUN_NOTE)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Buy Extra RAM' })).toBeDisabled()
+  expect(accentButtons()).toEqual(['Back to the bug report'])
+  await user.click(screen.getByRole('button', { name: 'Back to the bug report' }))
+  expect(await screen.findByRole('heading', { level: 2, name: 'The fix' })).toBeInTheDocument()
+})
+
+// Checks the end of a run offers The Repo as a plain button, and The Repo goes back to the title, not the finished run.
+test('the run end opens The Repo and Back goes to the title', async () => {
+  const user = userEvent.setup()
+  const s = onReport()
+  const ended: GameState = { ...s, screen: 'runEnd', run: { ...s.run!, hp: 0 }, outcome: 'lost', banked: 0 }
+  render(<App storage={memoryStorage()} initial={ended} arena={arena} />)
+  const go = screen.getByRole('button', { name: 'Go to The Repo' })
+  expect(go).toHaveAttribute('data-variant', 'plain')
+  expect(accentButtons()).toEqual(['New run'])
+  await user.click(go)
+  await screen.findByRole('heading', { level: 2, name: 'Perks' })
+  expect(screen.queryByText(PERKS_AFTER_RUN_NOTE)).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Back to the title' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Debug Dungeon' })).toBeInTheDocument()
+})

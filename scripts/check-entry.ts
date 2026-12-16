@@ -1,14 +1,16 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Build check that keeps Phaser and CodeMirror out of the first screen's download, prints the gzip size of each part and fails when a part is over its budget.
- * Decision: Reads Vite's build manifest and follows only static imports from the game's entry, so a stray import anywhere in the first screen's chunks fails CI with the module named; Node runs this file directly by stripping its types. The budgets come from the Stage 3 design and sit a little above today's sizes, so a real jump fails CI while normal drift does not.
+ * Version: 1.2
+ * Intent: Build check that keeps Phaser, CodeMirror and The Repo out of the first screen's download, prints the gzip size of each part and fails when a part is over its budget.
+ * Decision: Reads Vite's build manifest and follows only static imports from the game's entry, so a stray import anywhere in the first screen's chunks fails CI with the module named; Node runs this file directly by stripping its types. The budgets come from the Stage 3 design and sit a little above today's sizes, so a real jump fails CI while normal drift does not. The Repo must have a lazy chunk of its own (a module bundled into another chunk has no manifest entry, so a missing chunk means it was pulled in), and the words only The Repo shows (perk words, reference concepts) must not appear in the first screen's code, which catches a stray import of its content that the manifest can't show.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
+import { PERK_WORDS } from '../src/content/perkWords.ts'
+import { REFERENCE_CARDS } from '../src/content/reference.ts'
 
 /** One chunk in Vite's build manifest. */
 export interface ManifestChunk {
@@ -25,6 +27,16 @@ export type Manifest = Record<string, ManifestChunk>
 
 /** Modules too heavy for the first screen: they load when a fight or a typed round opens. */
 const HEAVY = /phaser|codemirror/i
+
+/** The Repo's screen, which loads only when The Repo opens. */
+const REPO = 'src/screens/RepoScreen.tsx'
+
+/** Words only The Repo shows: every perk's words, every reference card's concepts and the dashed card's lead. */
+export const REPO_ONLY_WORDS: readonly string[] = [
+  ...Object.values(PERK_WORDS).map((perk) => perk.text),
+  ...Object.values(REFERENCE_CARDS).map((card) => card.concepts),
+  'Prove this by beating',
+]
 
 // Returns the manifest keys the entry loads before the first screen shows: the entry and its static imports, all the way down.
 function entryKeys(manifest: Manifest, entry: string): string[] {
@@ -47,7 +59,19 @@ export function entryFiles(manifest: Manifest, entry: string): string[] {
 
 /** Returns the heavy modules the first screen would download; empty means the split holds. */
 export function heavyInEntry(manifest: Manifest, entry: string): string[] {
-  return entryKeys(manifest, entry).filter((key) => key !== entry && HEAVY.test(key))
+  return entryKeys(manifest, entry).filter((key) => key !== entry && (HEAVY.test(key) || key === REPO))
+}
+
+/** Returns what is wrong with The Repo's chunk: none of its own, or one the first screen loads up front; empty means it loads later. */
+export function repoChunkProblems(manifest: Manifest, entry: string): string[] {
+  if (!manifest[REPO]?.isDynamicEntry) return ['The Repo has no lazy chunk of its own.']
+  if (entryKeys(manifest, entry).includes(REPO)) return ['The first screen loads The Repo up front.']
+  return []
+}
+
+/** Returns the words from the list that appear in any of the given file contents. */
+export function wordsInEntry(contents: readonly string[], words: readonly string[]): string[] {
+  return words.filter((word) => contents.some((text) => text.includes(word)))
 }
 
 /** Gzip budgets in kB: the first screen's JavaScript and CSS, and the two parts that load later. */
@@ -85,7 +109,20 @@ function main(): void {
     console.error(`The first screen loads heavy modules it should load later: ${heavy.join(', ')}`)
     process.exit(1)
   }
+  const repoProblems = repoChunkProblems(manifest, 'index.html')
+  if (repoProblems.length > 0) {
+    for (const line of repoProblems) console.error(line)
+    process.exit(1)
+  }
   const first = entryFiles(manifest, 'index.html').filter((file) => file.endsWith('.js'))
+  const stray = wordsInEntry(
+    first.map((file) => readFileSync(join(dist, file), 'utf8')),
+    REPO_ONLY_WORDS,
+  )
+  if (stray.length > 0) {
+    console.error(`The first screen carries words only The Repo shows: ${stray.join(' | ')}`)
+    process.exit(1)
+  }
   const total = Math.round(first.reduce((sum, file) => sum + gzipKb(dist, file), 0) * 10) / 10
   console.log(`First screen JavaScript: ${total} kB gzip (${first.join(', ')})`)
   const css = [...new Set(entryKeys(manifest, 'index.html').flatMap((key) => manifest[key].css ?? []))]
@@ -98,6 +135,7 @@ function main(): void {
     console.log(`Loads later: ${chunk.file} ${size} kB gzip`)
     later[/phaser/i.test(key) ? 'phaser' : 'codemirror'] = size
   }
+  console.log(`Loads later: ${manifest[REPO].file} ${gzipKb(dist, manifest[REPO].file)} kB gzip (The Repo)`)
   const over = overBudget({ entryJs: total, entryCss: cssTotal, ...later })
   if (over.length > 0) {
     for (const line of over) console.error(line)

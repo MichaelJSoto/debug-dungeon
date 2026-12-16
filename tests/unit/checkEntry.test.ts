@@ -1,12 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Tests the build check that keeps Phaser and CodeMirror out of the first screen's download.
+ * Version: 1.2
+ * Intent: Tests the build check that keeps Phaser, CodeMirror and The Repo out of the first screen's download.
  * Decision: Feeds the check small made-up build manifests, so each rule is proven without running a build; CI runs the same check on the real build. The size budgets are checked the same way, with sizes passed in.
  */
 import { expect, test } from 'vitest'
-import { BUDGETS, entryFiles, heavyInEntry, overBudget, type Manifest } from '../../scripts/check-entry.ts'
+import { BUDGETS, REPO_ONLY_WORDS, entryFiles, heavyInEntry, overBudget, repoChunkProblems, wordsInEntry, type Manifest } from '../../scripts/check-entry.ts'
+import { PERK_WORDS } from '../../src/content/perkWords.ts'
+import { REFERENCE_CARDS } from '../../src/content/reference.ts'
 
 // A build where Phaser and CodeMirror are only reached through dynamic imports, as the game ships.
 const lazy: Manifest = {
@@ -63,4 +65,46 @@ test('overBudget names each part over its budget with both numbers', () => {
     'CodeMirror is 140.5 kB gzip, over its 130 kB budget.',
   ])
   expect(overBudget({ entryJs: 1, entryCss: 7, phaser: 1, codemirror: 1 })).toEqual(['First screen CSS is 7 kB gzip, over its 6 kB budget.'])
+})
+
+/** The Repo's screen module, as the manifest keys it. */
+const REPO = 'src/screens/RepoScreen.tsx'
+
+// A build where The Repo is reached only through a dynamic import and has its own chunk, as the game ships.
+const withRepo: Manifest = {
+  ...lazy,
+  'index.html': { ...lazy['index.html'], dynamicImports: [...(lazy['index.html'].dynamicImports ?? []), REPO] },
+  [REPO]: { file: 'assets/RepoScreen.js', isDynamicEntry: true, imports: ['index.html'] },
+}
+
+// Checks a build with The Repo in its own lazy chunk passes.
+test('repoChunkProblems finds nothing when The Repo loads later', () => {
+  expect(repoChunkProblems(withRepo, 'index.html')).toEqual([])
+  expect(heavyInEntry(withRepo, 'index.html')).toEqual([])
+})
+
+// Checks a build with no chunk for The Repo fails, since that means the screen was bundled into the first screen.
+test('repoChunkProblems names a Repo with no chunk of its own', () => {
+  expect(repoChunkProblems(lazy, 'index.html')).toEqual(['The Repo has no lazy chunk of its own.'])
+})
+
+// Checks a static import of The Repo from the first screen is caught, by the chunk check and the heavy check.
+test('repoChunkProblems names a Repo the first screen imports up front', () => {
+  const eager: Manifest = { ...withRepo, 'index.html': { ...withRepo['index.html'], imports: ['_shared.js', REPO] } }
+  expect(repoChunkProblems(eager, 'index.html')).toEqual(['The first screen loads The Repo up front.'])
+  expect(heavyInEntry(eager, 'index.html')).toEqual([REPO])
+})
+
+// Checks the words only The Repo shows are listed for the check: every perk's words and every reference card's concepts.
+test('REPO_ONLY_WORDS lists the perk words and the reference concepts', () => {
+  for (const words of Object.values(PERK_WORDS)) expect(REPO_ONLY_WORDS).toContain(words.text)
+  for (const card of Object.values(REFERENCE_CARDS)) expect(REPO_ONLY_WORDS).toContain(card.concepts)
+  expect(REPO_ONLY_WORDS).toContain('Prove this by beating')
+})
+
+// Checks words that belong to The Repo are found when the first screen's code carries them, and only those are named.
+test('wordsInEntry names Repo-only words found in the first screen', () => {
+  const words = ['Start every run with 5 more max HP.', 'Prove this by beating']
+  expect(wordsInEntry(['const a = "Debug Dungeon"', 'let b = 1'], words)).toEqual([])
+  expect(wordsInEntry(['const a = "Debug Dungeon"', 'x("Start every run with 5 more max HP.")'], words)).toEqual(['Start every run with 5 more max HP.'])
 })

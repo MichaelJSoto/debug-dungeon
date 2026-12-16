@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: The game flow: one reducer that takes the player from the title through a run's rooms, fights, typed rounds, reports, rewards, shop and rest, down the stairs between floors, to the end of the run, and keeps the save up to date.
- * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it. A shuffled run is two floors long: Continue from the Logic Bomb's report counts floor 1 as cleared and opens the between floors screen (nothing is banked yet, so a run is banked once, at its end), and descend heals 30% of max HP and builds floor 2 from the run's seed forked with floor:2, so it replays exactly. The tutorial stays one floor long and ends at its Logic Bomb. A tough room fights toughen() of its bug, and bugForFight gives the fight screen that same bug, so the words it shows always match the numbers the fight uses. Rewards and the shop pass the run's floor, so floor 2 offers the floor 2 cards while floor 1 offers stay as they were. startRun builds the run with the perks the action carries, never the save's, so a replay builds the same run whatever the save owns later; the tutorial never takes perks. buyPerk is handled here only between runs (the title, or a run that has ended): mid-run it is refused with a note, and the app refuses it too while a run is saved for Continue, which only the app can see.
+ * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it. A shuffled run is two floors long: Continue from the Logic Bomb's report counts floor 1 as cleared and opens the between floors screen (nothing is banked yet, so a run is banked once, at its end), and descend heals 30% of max HP and builds floor 2 from the run's seed forked with floor:2, so it replays exactly. The tutorial stays one floor long and ends at its Logic Bomb. A tough room fights toughen() of its bug, and bugForFight gives the fight screen that same bug, so the words it shows always match the numbers the fight uses. Rewards and the shop pass the run's floor, so floor 2 offers the floor 2 cards while floor 1 offers stay as they were. startRun builds the run with the perks the action carries, never the save's, so a replay builds the same run whatever the save owns later; the tutorial never takes perks. buyPerk is handled here only between runs (the title, or a run that has ended): mid-run it is refused with a note, and the app refuses it too while a run is saved for Continue, which only the app can see. The Repo is a screen of its own: it opens from the title, from the end of a run (which leaves the finished run behind, since it is banked) or from a bug report's concept link (which keeps the run and comes back to the same report), at a tier when one is named; it never opens in the middle of a room, and opening or closing it changes nothing but the screen, so it is never logged and a reload there resumes where the run was.
  */
 import { BUGS, toughen } from '../core/bugs.ts'
 import type { AnyBugId, BugDef, BugId } from '../core/bugs.ts'
@@ -27,7 +27,13 @@ import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
 import type { GameAction } from './actions.ts'
 
 /** Which screen is showing. */
-export type Screen = 'title' | 'map' | 'fight' | 'typed' | 'report' | 'reward' | 'shop' | 'rest' | 'betweenFloors' | 'runEnd'
+export type Screen = 'title' | 'map' | 'fight' | 'typed' | 'report' | 'reward' | 'shop' | 'rest' | 'betweenFloors' | 'runEnd' | 'repo'
+
+/** Where The Repo is open: the tier card it opened at, if any, and the screen Back returns to. */
+export interface RepoView {
+  tier: number | null
+  from: 'title' | 'report'
+}
 
 /** The tutorial's fixed seed, so it plays the same for everyone. */
 export const TUTORIAL_SEED = 'first-day'
@@ -61,6 +67,7 @@ export interface GameState {
   outcome: 'won' | 'lost' | null
   banked: number
   notes: ('reshuffled' | 'notEnoughBounty' | 'runDropped' | 'perksAfterRun')[]
+  repo: RepoView | null
 }
 
 // Builds the title screen state around a loaded save.
@@ -81,6 +88,7 @@ export function initialGame(save: SaveData, saveFailed: boolean): GameState {
     outcome: null,
     banked: 0,
     notes: [],
+    repo: null,
   }
 }
 
@@ -283,6 +291,27 @@ function perk(state: GameState, id: PerkId): GameState {
   return { ...state, notes: [result.reason === 'run_in_progress' ? 'perksAfterRun' : 'notEnoughBounty'] }
 }
 
+// Keeps a tier The Repo is asked to open at only when it is one of the six concept tiers.
+function repoTier(tier: number | undefined): number | null {
+  return tier !== undefined && Number.isInteger(tier) && tier >= 1 && tier <= 6 ? tier : null
+}
+
+// Opens The Repo: from the title, from the end of a run (leaving the banked run behind, so Back goes to the title), or from a bug report (keeping the run, so Back returns to it).
+function openRepo(state: GameState, tier: number | undefined): GameState {
+  const at = repoTier(tier)
+  if (state.screen === 'title' || state.screen === 'report') {
+    return { ...state, screen: 'repo', repo: { tier: at, from: state.screen }, notes: [] }
+  }
+  if (state.screen === 'runEnd') return { ...initialGame(state.save, state.saveFailed), screen: 'repo', repo: { tier: at, from: 'title' } }
+  return state
+}
+
+// Closes The Repo and goes back to the screen it was opened from.
+function closeRepo(state: GameState): GameState {
+  if (state.screen !== 'repo' || state.repo === null) return state
+  return { ...state, screen: state.repo.from, repo: null, notes: [] }
+}
+
 // Answers Continue on each screen that has one; anywhere else it does nothing.
 function continueOn(state: GameState): GameState {
   if (state.screen === 'report') return continueFromReport(state)
@@ -342,5 +371,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return state
     case 'buyPerk':
       return perk(state, action.perk)
+    case 'openRepo':
+      return openRepo(state, action.tier)
+    case 'closeRepo':
+      return closeRepo(state)
   }
 }

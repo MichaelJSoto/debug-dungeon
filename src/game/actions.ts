@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: Every action a screen can send to the game flow, in one list, so each screen only ever speaks this small vocabulary.
- * Decision: Actions carry plain data only (uids, seeds, times, runner results); anything random or time based is chosen by the caller and passed in, so the reducer stays pure and every run can be replayed from its actions. startRun carries the perks the run starts with, so a replay never reads them from the save; a startRun with no perks (every log from before The Repo) means none. buyPerk changes the save between runs and is never logged.
+ * Decision: Actions carry plain data only (uids, seeds, times, runner results); anything random or time based is chosen by the caller and passed in, so the reducer stays pure and every run can be replayed from its actions. startRun carries the perks the run starts with, so a replay never reads them from the save; a startRun with no perks (every log from before The Repo) means none. buyPerk changes the save between runs and is never logged. openRepo and closeRepo only change which screen shows, so they are never logged either; openRepo may name a tier, so a report's concept link opens The Repo at that tier's reference card.
  */
 import type { PerkId } from '../core/perks.ts'
 import type { Difficulty } from '../core/run.ts'
@@ -31,3 +31,5 @@ export type GameAction =
   | { type: 'saveResult'; ok: boolean }
   | { type: 'continueRun' }
   | { type: 'buyPerk'; perk: PerkId }
+  | { type: 'openRepo'; tier?: number }
+  | { type: 'closeRepo' }

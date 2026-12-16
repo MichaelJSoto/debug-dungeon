@@ -571,3 +571,57 @@ test('buyPerk refusals in the game flow', () => {
   const bogus = initialGame({ ...freshSave(), bankedBounty: 500 }, false)
   expect(send(bogus, { type: 'buyPerk', perk: 'bogus' as SaveData['perks'][number] })).toBe(bogus)
 })
+
+// Checks The Repo opens from the title and goes back to it, with a tier only when a real one is asked for.
+test('openRepo from the title and closeRepo back', () => {
+  const title = initialGame(freshSave(), false)
+  const repo = send(title, { type: 'openRepo' })
+  expect(repo.screen).toBe('repo')
+  expect(repo.repo).toEqual({ tier: null, from: 'title' })
+  expect(send(title, { type: 'openRepo', tier: 4 }).repo).toEqual({ tier: 4, from: 'title' })
+  for (const tier of [0, 7, 2.5, Number.NaN]) expect(send(title, { type: 'openRepo', tier }).repo?.tier).toBeNull()
+  const back = send(repo, { type: 'closeRepo' })
+  expect(back.screen).toBe('title')
+  expect(back.repo).toBeNull()
+  expect(send(title, { type: 'closeRepo' })).toBe(title)
+})
+
+// Checks a report's concept link opens The Repo mid-run with the run kept, buying is refused there, and Back returns to the same report.
+test('openRepo from a report keeps the run and closeRepo returns to it', () => {
+  const start = send(initialGame({ ...freshSave(), bankedBounty: 500 }, false), { type: 'startRun', seed: 'repo-report', difficulty: 'student' })
+  const onReport = playCardFight(send(start, { type: 'enterRoom', roomId: 'start' }))
+  expect(onReport.screen).toBe('report')
+  const repo = send(onReport, { type: 'openRepo', tier: 2 })
+  expect(repo).toMatchObject({ screen: 'repo', repo: { tier: 2, from: 'report' } })
+  expect(repo.run).toBe(onReport.run)
+  expect(repo.report).toBe(onReport.report)
+  const refused = send(repo, { type: 'buyPerk', perk: 'extraRam' })
+  expect(refused.notes).toEqual(['perksAfterRun'])
+  expect(refused.save).toBe(repo.save)
+  const back = send(refused, { type: 'closeRepo' })
+  expect({ ...back, notes: onReport.notes }).toEqual(onReport)
+})
+
+// Checks The Repo from the run end leaves the finished run behind, keeps what it banked, and Back goes to the title.
+test('openRepo from the run end leaves the finished run behind', () => {
+  let ended = send(beforeBoss('repo-end', { hp: 5, bounty: 40 }), { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
+  ended = send(ended, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  expect(ended.screen).toBe('runEnd')
+  const repo = send(ended, { type: 'openRepo' })
+  expect(repo).toMatchObject({ screen: 'repo', run: null, floor: null, repo: { tier: null, from: 'title' } })
+  expect(repo.save).toBe(ended.save)
+  const bought = send({ ...repo, save: { ...repo.save, bankedBounty: 50 } }, { type: 'buyPerk', perk: 'warmCache' })
+  expect(bought.save).toMatchObject({ bankedBounty: 0, perks: ['warmCache'] })
+  expect(send(repo, { type: 'closeRepo' }).screen).toBe('title')
+})
+
+// Checks The Repo can't be opened from a screen in the middle of a room, where leaving would lose the moment.
+test('openRepo does nothing on the map, in a fight or a typed round', () => {
+  const onMap = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'repo-map', difficulty: 'student' })
+  expect(send(onMap, { type: 'openRepo' })).toBe(onMap)
+  const inFight = send(onMap, { type: 'enterRoom', roomId: 'start' })
+  expect(send(inFight, { type: 'openRepo', tier: 1 })).toBe(inFight)
+  const typed = send(beforeBoss('repo-typed'), { type: 'enterRoom', roomId: 'boss' })
+  expect(typed.screen).toBe('typed')
+  expect(send(typed, { type: 'openRepo' })).toBe(typed)
+})

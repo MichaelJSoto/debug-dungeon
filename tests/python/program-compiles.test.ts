@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.2
- * Intent: Proves that the program panel's Python text always compiles, for 200 seeded random programs of 1 to 5 cards drawn from every card, each shown as played, as shoved by the Indentation Imp, and with a saved strike() at the top and the lines after a raise greyed.
+ * Version: 1.3
+ * Intent: Proves that the program panel's Python text always compiles, for 200 seeded random programs of 1 to 5 cards drawn from every card, each shown as played, as shoved by the Indentation Imp, and with a saved strike() at the top and the lines after a raise greyed; and that every reference card example in The Repo runs as real Python and prints what its comments say.
  * Decision: Each program is wrapped in a one-pass loop after the stubs, as the pre-flight ruling says, so a top-level break is valid, and all 600 compile in a single Python call to keep the suite fast. The stubs give hits and strike, so the floor 2 cards read as they would in a fight. Greying changes no text, but the greyed variant still compiles so the check covers exactly what the panel shows.
  */
 import { beforeAll, expect, test } from 'vitest'
@@ -13,6 +13,7 @@ import type { Card, CardId, Condition } from '../../src/core/cards.ts'
 import { programToPython } from '../../src/core/program.ts'
 import type { ProgramOptions } from '../../src/core/program.ts'
 import { createRng } from '../../src/core/rng.ts'
+import { REFERENCE_CARDS } from '../../src/content/reference.ts'
 
 const STUBS =
   'bug = type("B", (), {"hp": 5})(); moth = type("M", (), {"laps": 3})(); x = 5; squash = lambda: None; hits = [1, 2, 3]; strike = lambda: None'
@@ -80,4 +81,29 @@ test('200 random programs compile, as played, as shoved and with a strike() and 
     { globals: py.toPy({ sources_json: JSON.stringify(sources) }) },
   ) as string
   expect(JSON.parse(failures)).toEqual([])
+})
+
+// Lists what an example's comments say it prints: the text after "# " on each line that calls print, split on ", " for a print in a loop, one entry per printed line.
+function promisedOutput(example: string): string[] {
+  return example
+    .split('\n')
+    .filter((line) => line.trimStart().startsWith('print(') && line.includes('# '))
+    .flatMap((line) => line.slice(line.indexOf('# ') + 2).split(', '))
+}
+
+// Checks every reference card example compiles and runs in real Python, and prints exactly what its comments promise.
+test('every reference card example runs and prints what it says', () => {
+  for (const [tier, card] of Object.entries(REFERENCE_CARDS)) {
+    const printed = py.runPython(
+      [
+        'import contextlib, io, json',
+        'out = io.StringIO()',
+        'with contextlib.redirect_stdout(out):',
+        '    exec(compile(example, "<reference>", "exec"), {})',
+        'json.dumps(out.getvalue().splitlines())',
+      ].join('\n'),
+      { globals: py.toPy({ example: card.example }) },
+    ) as string
+    expect(JSON.parse(printed), `tier ${tier}`).toEqual(promisedOutput(card.example))
+  }
 })

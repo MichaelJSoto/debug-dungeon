@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: The end of a run, won or lost: what happened in kind words, the Bug Bounty banked and why, the concepts proved, and New run or Title.
- * Decision: A loss is said plainly and kindly ("A bug got you this time."), never as a failure of the player, and the banked share is spelled out in words so the reward for trying is clear. New run starts a fresh shuffled run straight away on the player's last difficulty, so trying again is one press; the save-failed note shows here from the screen frame like everywhere else. After the tutorial the senior dev note says what New run leads to. A won run names the boss it beat in that boss's own words: the Logic Bomb is defused, the Hydra is untangled. New run passes the perks the save owns, as the title does.
+ * Version: 1.4
+ * Intent: The end of a run, won or lost: what happened in kind words, the Bug Bounty banked and why, the concepts proved, and New run, Go to The Repo or Title.
+ * Decision: A loss is said plainly and kindly ("A bug got you this time."), never as a failure of the player, and the banked share is spelled out in words so the reward for trying is clear. New run starts a fresh shuffled run straight away on the player's last difficulty, so trying again is one press; the save-failed note shows here from the screen frame like everywhere else. After the tutorial the senior dev note says what New run leads to. A won run names the boss it beat in that boss's own words: the Logic Bomb is defused, the Hydra is untangled. New run passes the perks the save owns, as the title does. Go to The Repo is plain, beside Title, since spending the bank is the next thing a player may want after seeing it grow; the bank line says when Warm cache's starting Bug Bounty was left out of it.
  */
 import { useGame } from '../app/GameProvider.tsx'
 import { newSeed } from '../app/browser.ts'
@@ -46,6 +46,9 @@ export function RunEndScreen() {
       <div className="actions">
         <Button variant="accent" onClick={newRun}>
           New run
+        </Button>
+        <Button variant="plain" onClick={() => dispatch({ type: 'openRepo' })}>
+          Go to The Repo
         </Button>
         <Button variant="plain" onClick={() => dispatch({ type: 'toTitle' })}>
           Title

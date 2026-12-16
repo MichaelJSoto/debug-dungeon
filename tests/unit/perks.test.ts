@@ -1,12 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.0
- * Intent: Checks the perk rules: the four perks' names, words and prices, what each does to a new run, buying one with banked Bug Bounty and every refusal, and the Linter's look ahead at a bug's next two moves.
+ * Version: 1.1
+ * Intent: Checks the perk rules: the four perks' names, words and prices (prices in core, words in The Repo's own content so the first screen never loads them), what each does to a new run, buying one with banked Bug Bounty and every refusal, and the Linter's look ahead at a bug's next two moves.
  * Decision: Perks are pure data and pure functions, so these tests build runs, saves and fights directly and compare exact numbers from the plan; the Linter's look ahead is checked against the moves the fight engine really makes, including a turn a raise skips.
  */
 import { expect, test } from 'vitest'
-import { PERKS, PERK_IDS, PERKS_AFTER_RUN_NOTE, PERK_SHORT_NOTE, buyPerk } from '../../src/core/perks.ts'
+import * as corePerks from '../../src/core/perks.ts'
+import { PERK_IDS, PERK_PRICES, buyPerk } from '../../src/core/perks.ts'
+import { PERKS, PERKS_AFTER_RUN_NOTE, PERK_SHORT_NOTE, PERK_WORDS } from '../../src/content/perkWords.ts'
 import type { PerkId } from '../../src/core/perks.ts'
 import { newRun } from '../../src/core/run.ts'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
@@ -44,6 +46,15 @@ test('the four perks have their names, words and prices', () => {
   for (const words of [...Object.values(PERKS).flatMap((p) => [p.name, p.text]), PERK_SHORT_NOTE, PERKS_AFTER_RUN_NOTE]) {
     expect(words).not.toMatch(/\u2014/)
   }
+})
+
+// Checks the rules in core carry only the prices, so the first screen never downloads a perk's name or words.
+test('core keeps the prices and the words live with The Repo', () => {
+  expect(PERK_PRICES).toEqual({ extraRam: 60, warmCache: 50, cleanBuild: 70, linter: 80 })
+  expect('PERKS' in corePerks).toBe(false)
+  expect('PERK_SHORT_NOTE' in corePerks).toBe(false)
+  expect(Object.keys(PERK_WORDS)).toEqual([...PERK_IDS])
+  for (const id of PERK_IDS) expect(PERKS[id]).toEqual({ ...PERK_WORDS[id], price: PERK_PRICES[id] })
 })
 
 // Checks a run with no perks is the plain starter run, and the default is no perks.

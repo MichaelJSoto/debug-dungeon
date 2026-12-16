@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Layout of the screens between fights: the bug report, the card reward, the shop, the rest stop and the end of a run.
- * Decision: These screens share one narrow column so the eye always starts in the same place. The bug report alone sits on a paper sheet, since it reads like a filed note; the reward and the shop lay their cards straight on the page so no card ever sits inside another box. Numbers use tabular figures so prices and Bug Bounty line up.
+ * Decision: These screens share one narrow column so the eye always starts in the same place. The bug report alone sits on a paper sheet, since it reads like a filed note; the reward and the shop lay their cards straight on the page so no card ever sits inside another box. Numbers use tabular figures so prices and Bug Bounty line up. The report's link to The Repo stays a quiet text link at its natural width.
  */
 
 .between {
@@ -101,4 +101,10 @@
 .run-end-bank {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+/* The concept's link to its reference card in The Repo: a quiet text link under the concept, never stretched. */
+.report-concept-link {
+  align-self: flex-start;
+  text-align: left;
 }

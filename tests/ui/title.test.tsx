@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view, where focus goes, and that a new run starts with the owned perks while the first day never does.
+ * Version: 1.3
+ * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view, where focus goes, the plain Go to The Repo button, and that a new run starts with the owned perks while the first day never does.
  * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here.
  */
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -118,4 +118,15 @@ test('Start run passes the owned perks and the first day ignores them', async ()
   render(<App storage={memoryStorage({ initial: stored })} />)
   await user.click(screen.getByRole('button', { name: 'Play the first day again' }))
   expect(await screen.findByText('HP 40 of 40')).toBeInTheDocument()
+})
+
+// Checks the title offers The Repo as a plain button for new and returning players, and the accent stays on the main action.
+test('Go to The Repo is a plain button and the accent stays on the main action', () => {
+  const { unmount } = render(<App storage={memoryStorage()} />)
+  expect(screen.getByRole('button', { name: 'Go to The Repo' })).toHaveAttribute('data-variant', 'plain')
+  expect(accentButtons()).toEqual(['Start your first day'])
+  unmount()
+  render(<App storage={memoryStorage({ initial: storedSave([1, 2, 3]) })} />)
+  expect(screen.getByRole('button', { name: 'Go to The Repo' })).toHaveAttribute('data-variant', 'plain')
+  expect(accentButtons()).toEqual(['New run'])
 })

@@ -399,3 +399,48 @@ test('buyPerkIsNotLogged', () => {
   writeRunLog(storage, withBuy)
   expect(readRunLog(storage)).toBeNull()
 })
+
+// Checks The Repo with a run saved (Review Focus 3): opening and closing it is never logged, Buy spends nothing, and the saved run still replays after.
+test('the repo with a run saved spends nothing and the run still replays', () => {
+  expect(shouldLog({ type: 'openRepo' })).toBe(false)
+  expect(shouldLog({ type: 'openRepo', tier: 3 })).toBe(false)
+  expect(shouldLog({ type: 'closeRepo' })).toBe(false)
+  const save = { ...freshSave(), bankedBounty: 200 }
+  let app = appReducer({ game: initialGame(save, false), log: null }, { type: 'startRun', seed: 'repo-log', difficulty: 'student', perks: [] })
+  app = appReducer(app, { type: 'enterRoom', roomId: 'start' })
+  app = appReducer(app, { type: 'toTitle' })
+  const saved = app.log
+  expect(saved).not.toBeNull()
+  let repo = appReducer(app, { type: 'openRepo' })
+  expect(repo.game.screen).toBe('repo')
+  expect(repo.log).toBe(saved)
+  for (const perk of ['extraRam', 'warmCache', 'cleanBuild', 'linter'] as const) repo = appReducer(repo, { type: 'buyPerk', perk })
+  expect(repo.game.notes).toEqual(['perksAfterRun'])
+  expect(repo.game.save).toBe(app.game.save)
+  expect(repo.game.save).toMatchObject({ bankedBounty: 200, perks: [] })
+  expect(repo.log).toBe(saved)
+  const back = appReducer(repo, { type: 'closeRepo' })
+  expect(back.game.screen).toBe('title')
+  expect(back.log).toBe(saved)
+  const resumed = appReducer(back, { type: 'continueRun' })
+  expect(resumed.game.screen).toBe('fight')
+  expect(resumed.game).toEqual({ ...replayRun(save, saved!)!, saveFailed: false })
+})
+
+// Checks a report's concept link opens The Repo and comes back without touching the log, so a reload there resumes on the report.
+test('the repo opened from a report leaves the log on the report', () => {
+  let p = play(fromTitle({ ...freshSave(), bankedBounty: 90 }), { type: 'startRun', seed: 'repo-mid', difficulty: 'student' }, { type: 'enterRoom', roomId: 'start' })
+  p = playFight(p)
+  expect(p.state.screen).toBe('report')
+  let app = { game: p.state, log: p.log }
+  const log = app.log
+  app = appReducer(app, { type: 'openRepo', tier: 1 })
+  expect(app.game.screen).toBe('repo')
+  expect(app.log).toBe(log)
+  app = appReducer(app, { type: 'buyPerk', perk: 'warmCache' })
+  expect(app.game.save.bankedBounty).toBe(90)
+  expect(replayRun(app.game.save, app.log!)?.screen).toBe('report')
+  app = appReducer(app, { type: 'closeRepo' })
+  expect(app.game.screen).toBe('report')
+  expect(app.log).toBe(log)
+})

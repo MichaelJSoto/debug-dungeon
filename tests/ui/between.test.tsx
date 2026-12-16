@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run, whose New run starts with the owned perks.
+ * Version: 1.4
+ * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run, whose New run starts with the owned perks and whose bank line says Warm cache's starting Bug Bounty isn't banked.
  * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring.
  */
 import { render, screen, within } from '@testing-library/react'
@@ -12,6 +12,7 @@ import App from '../../src/App.tsx'
 import type { ArenaHandle } from '../../src/arena/types.ts'
 import { BUG_REPORTS } from '../../src/content/bugReports.ts'
 import { SENIOR_DEV_NOTES } from '../../src/content/seniorDevNotes.ts'
+import { PERK_WORDS } from '../../src/content/perkWords.ts'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 import { TIER_NAMES } from '../../src/screens/between/words.ts'
 import { rewardOffers } from '../../src/core/rewards.ts'
@@ -313,4 +314,21 @@ test('New run from the run end starts with the owned perks', async () => {
   expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
   expect(screen.getByText('HP 45 of 45', { ignore: NOT_SHOWN })).toBeInTheDocument()
   expect(screen.getByText('Bug Bounty 15', { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Checks a run that started with Warm cache says in plain words that its starting Bug Bounty isn't in the bank, using the perk's own name.
+test("a Warm cache run says its starting Bug Bounty isn't banked", () => {
+  const lost = onRunEnd(0)
+  const run = { ...lost.run!, perks: ['warmCache' as const], startBounty: 15, bounty: 23 }
+  renderAt({ ...lost, run, banked: bankOnEnd(run) })
+  const line = screen.getByText(/^You banked 2 Bug Bounty: 25% on Student\./, { ignore: NOT_SHOWN })
+  expect(line).toHaveTextContent(`You banked 2 Bug Bounty: 25% on Student. The 15 Bug Bounty you started with from ${PERK_WORDS.warmCache.name} isn't banked.`)
+  expect(line.textContent).not.toMatch(/\u2014/)
+})
+
+// Checks a run without Warm cache keeps the bank line as it was.
+test('a run without Warm cache has no starting Bug Bounty line', () => {
+  renderAt(onRunEnd(40))
+  expect(screen.getByText('You banked 10 Bug Bounty: 25% on Student.', { ignore: NOT_SHOWN })).toBeInTheDocument()
+  expect(screen.queryByText(/Warm cache/, { ignore: NOT_SHOWN })).toBeNull()
 })
