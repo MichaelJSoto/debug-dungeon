@@ -60,14 +60,14 @@ npm run preview
 npm test
 ```
 
-Runs the unit tests and the Python tests in Node, and the screen tests in jsdom, with Vitest: 845 tests in 58 files at version 0.4.0. The Python tests run real Pyodide, and the sandbox suite takes about 70 seconds. The balance tests play 200 seeded fights against every card bug and 200 whole two-floor runs per difficulty with a simple scripted player, so a change that makes a bug unbeatable, or floor 2 a wall, fails the build.
+Runs the unit tests and the Python tests in Node, and the screen tests in jsdom, with Vitest. The count isn't written down here because it changes with every stage, and `vitest list` shows fewer tests than a run does, since some Python tests are made at run time from the challenge data. The Python tests run real Pyodide, and the sandbox suite takes about 70 seconds. The balance tests play 200 seeded fights against every card bug and 200 whole two-floor runs per difficulty with a simple scripted player, so a change that makes a bug unbeatable, or floor 2 a wall, fails the build.
 
 ```sh
 npx playwright install chromium webkit firefox   # once
 npm run test:e2e
 ```
 
-Runs the 302 browser tests against a test-mode build served by `vite preview` with the site's real headers, in Chromium at three sizes (a laptop, a tablet and a phone), plus Safari's WebKit on an iPhone and Firefox on a laptop for the tests that play a run and boot Python. The Chromium tests play the tutorial start to the map with only the keyboard on the laptop and only taps on the tablet and phone, run an accessibility check on every screen in all three looks, check that no screen scrolls sideways at 360 pixels wide or at text size 1.5, and save a screenshot of each screen in both themes. CI runs each browser as its own job, side by side, and keeps the screenshots from every run, pass or fail, as one artifact per browser named `screens-` and the project, such as `screens-desktop`, `screens-phone` or `screens-webkit-phone`. Those artifacts are the place to look at each screen of a build without running it.
+Runs the browser tests (`npx playwright test --list` counts them) against a test-mode build served by `vite preview` with the site's real headers, in Chromium at three sizes (a laptop, a tablet and a phone), plus Safari's WebKit on an iPhone and Firefox on a laptop for the tests that play a run and boot Python. The Chromium tests play the tutorial start to the map with only the keyboard on the laptop and only taps on the tablet and phone, run an accessibility check on every screen in all three looks, check that no screen scrolls sideways at 360 pixels wide or at text size 1.5, and save a screenshot of each screen in both themes. CI runs each browser as its own job, side by side, and keeps the screenshots from every run, pass or fail, as one artifact per browser named `screens-` and the project, such as `screens-desktop`, `screens-phone` or `screens-webkit-phone`. Those artifacts are the place to look at each screen of a build without running it.
 
 A test-mode build also takes a few address options, so a test can open any screen directly, for example `?seed=e2e-screens&room=r1b` for a shop or `?tutorial&room=tut-t1` for a tutorial typed round, plus `theme=afterHours`, `contrast=high` and `scale=1.5`. The real build leaves this code out.
 
@@ -77,7 +77,7 @@ A test-mode build also takes a few address options, so a test can open any scree
 | --- | --- |
 | `npm run dev` | Starts the Vite dev server with the cross-origin isolation headers. |
 | `npm run build` | Type checks and builds the site into `dist/`. |
-| `npm run check:entry` | After a build, checks that the first screen does not load Phaser or CodeMirror and that every part fits its gzip budget. CI runs it. |
+| `npm run check:entry` | After a build, checks that the first screen does not load Phaser, CodeMirror, The Repo or the sound recipes and that every part fits its gzip budget. CI runs it. |
 | `npm run check:dist` | After a build, checks that the upload fits Cloudflare's free plan and holds no build-only or test files. CI runs it. |
 | `npm run build:e2e` | The same build in test mode, which adds the runner test page and the worker's network probe. Playwright runs it for you. |
 | `npm run preview` | Serves `dist/` with the isolation headers and the Content Security Policy. |
@@ -117,7 +117,7 @@ All randomness in the rules comes from a seeded RNG, and rule functions return n
 - **React owns every control and word.** Buttons, cards, the code editor, the test list and every line of text are React, so the keyboard, screen readers and text size all work the same on every screen. A live region reads out each step of a turn as it plays.
 - **Phaser only draws.** During a fight, Phaser draws the bug in a hand-sketched style with Rough.js, along with the hits on both sides, inside a canvas that screen readers skip. The fight screen plays the turn's steps on its own clock and the arena follows, and any key or tap skips to the end.
 - **One palette.** `src/ui/tokens.ts` holds the colors, spacing, type and motion. The page reads them as CSS variables and the arena reads the same values, so the two always match in every theme and in high contrast.
-- **Light first screen.** Phaser and the CodeMirror editor load only when a fight or a typed round opens, The Repo only when it opens, and the sound recipes on the first press. A plain text box stands in until the editor arrives, and a failed load offers Try again at no cost to the player. `npm run check:entry` fails the build if either one slips into the first screen.
+- **Light first screen.** Phaser and the CodeMirror editor load only when a fight or a typed round opens, The Repo only when it opens, and the sound recipes on the first press. A plain text box stands in until the editor arrives, and a failed load offers Try again at no cost to the player. `npm run check:entry` checks all four parts (Phaser, CodeMirror, The Repo and sound) and fails the build if any of them slips into the first screen.
 
 ## How it ships
 
