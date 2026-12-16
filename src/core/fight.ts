@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: The card fight rules: start a fight, play and take back cards, and end a turn by running the program and then the bug's intent and its effects, including the Indentation Imp's shove, the Race Condition Rats' two moves, and the floor 2 cards for h in hits, def strike() and raise KeyboardInterrupt.
- * Decision: Every function clones its input state and returns the copy, so the screens can keep old states for undo and replays, and all randomness comes from the passed-in seeded Rng. The log also marks each card as it starts to run (ran) and the start of the bug's turn (bugTurn), so the fight screen can replay a turn step by step and light up the line that is running; these are new event kinds, so nothing that reads the older events changes. A shove lands on the first header of the next program: the header runs its own part with an empty body (a try still shields) and its body then runs once at the top level, carrying its own body if it is a header too (spec call 12). The rats' order is drawn from the turn's rng only on a race turn, so fights against every other bug draw exactly what they did before. Compute per turn is exported so the fight screen can show "Compute 2 of 3" from the same number. hits is one list for the whole fight that gains an item each turn, so for h in hits grows the longer a fight goes. def strike() saves a copy of its whole body (a header keeps its own body) with uids marked strike:, so a saved card never shares a uid with a card in hand and the screen lights the strike() line while it runs; an emptied def saves an empty strike() (spec call 12). strike() runs before the program and is no card of it, so a null pointer and a shove still find the first played card and header. raise acts like Python (spec call 11): it stops the rest of the program, logs each later card as unreached, and skips the bug's next turn unless that bug skipped its last one; try does not catch it, just as except Exception does not catch KeyboardInterrupt. Python refuses a break outside a loop, so a break run by strike() with no loop of its own around it does nothing, and the program panel writes it as a pass with a note.
+ * Decision: Every function clones its input state and returns the copy, so the screens can keep old states for undo and replays, and all randomness comes from the passed-in seeded Rng. The log also marks each card as it starts to run (ran) and the start of the bug's turn (bugTurn), so the fight screen can replay a turn step by step and light up the line that is running; these are new event kinds, so nothing that reads the older events changes. A shove lands on the first header of the next program: the header runs its own part with an empty body (a try still shields) and its body then runs once at the top level, carrying its own body if it is a header too (spec call 12). The rats' order is drawn from the turn's rng only on a race turn, so fights against every other bug draw exactly what they did before. Compute per turn is exported so the fight screen can show "Compute 2 of 3" from the same number. hits is one list for the whole fight that gains an item each turn, so for h in hits grows the longer a fight goes. def strike() saves a copy of its whole body (a header keeps its own body) with uids marked strike:, so a saved card never shares a uid with a card in hand and the screen lights the strike() line while it runs; an emptied def saves an empty strike() (spec call 12). A print saved after an x = in its program was written as print(x), so it keeps that mark (readsX) and reads x at the moment strike() runs on a later turn, the way Python reads a global: whatever x holds then, or a NameError if x has gone missing. strike() runs before the program and is no card of it, so a null pointer and a shove still find the first played card and header. raise acts like Python (spec call 11): it stops the rest of the program, logs each later card as unreached, and skips the bug's next turn unless that bug skipped its last one; try does not catch it, just as except Exception does not catch KeyboardInterrupt. Python refuses a break outside a loop, so a break run by strike() with no loop of its own around it does nothing, and the program panel writes it as a pass with a note.
  */
 import { currentIntent } from './bugs.ts'
 import type { BugDef, Intent } from './bugs.ts'
@@ -266,7 +266,7 @@ function runCard(s: FightState, cards: readonly Card[], i: number, ctx: RunConte
       body(false)
       return
     case 'defStrike':
-      s.effects.strike = cards.slice(i + 1, afterBody(cards, i + 1)).map((c) => ({ ...structuredClone(c), uid: STRIKE_PREFIX + c.uid }))
+      s.effects.strike = cards.slice(i + 1, afterBody(cards, i + 1)).map((c, k) => saveForStrike(c, printsX(cards, i + 1 + k)))
       return
     case 'raiseInterrupt':
       if (s.effects.interrupt !== 'justSkipped') s.effects.interrupt = 'pending'
@@ -275,10 +275,21 @@ function runCard(s: FightState, cards: readonly Card[], i: number, ctx: RunConte
   }
 }
 
-// Runs a print: after an earlier assign card in the same list it deals x (or raises a NameError if x is gone), otherwise its own damage.
+// Copies a card into strike() with its uid marked strike:, and for a print, whether it was written as print(x).
+function saveForStrike(card: Card, readsX: boolean): Card {
+  const saved: Card = { ...structuredClone(card), uid: STRIKE_PREFIX + card.uid }
+  if (card.id === 'print' && readsX) saved.readsX = true
+  return saved
+}
+
+// Says whether the print at index i is print(x): an earlier assign card in the same list, or one before it in the program that def strike() saved it from.
+function printsX(cards: readonly Card[], i: number): boolean {
+  return cards[i].readsX === true || cards.slice(0, i).some((c) => c.id === 'assign')
+}
+
+// Runs a print: as print(x) it deals x when it runs (or raises a NameError if x is gone), the way Python reads a global; otherwise its own damage.
 function runPrint(s: FightState, cards: readonly Card[], i: number): void {
-  const printsX = cards.slice(0, i).some((c) => c.id === 'assign')
-  if (!printsX) return hitBug(s, cards[i].damage ?? 0)
+  if (!printsX(cards, i)) return hitBug(s, cards[i].damage ?? 0)
   if (s.player.vars.x === null) s.log.push({ kind: 'nameError' })
   else hitBug(s, s.player.vars.x)
 }

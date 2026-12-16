@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Card data for the fight deck: the seven base cards and the three floor 2 cards (for h in hits, def strike, raise KeyboardInterrupt), their Compute costs and values, and how a card instance is built.
- * Decision: Costs and values live in one CARD_DEFS table so balance changes are data edits, and makeCard copies them so no card ever shares an object with the table. The floor 2 cards teach the concept tiers 4 (lists), 5 (functions) and 6 (errors), one each. for h in hits keeps how many items hits starts with on the card (items), because its upgrade changes that start and nothing else. The strike() line a def adds belongs to no card, so it gets its own fixed uid that no card can have.
+ * Decision: Costs and values live in one CARD_DEFS table so balance changes are data edits, and makeCard copies them so no card ever shares an object with the table. The floor 2 cards teach the concept tiers 4 (lists), 5 (functions) and 6 (errors), one each. for h in hits keeps how many items hits starts with on the card (items), because its upgrade changes that start and nothing else. The strike() line a def adds belongs to no card, so it gets its own fixed uid that no card can have. A print saved by def strike() keeps whether its program wrote it as print(x) (readsX), because the saved copy no longer has the assign that came before it.
  */
 
 /** Every card the deck can hold. */
@@ -29,6 +29,8 @@ export interface Card {
   /** For h in hits: how many items hits has on the first turn; it gains one each turn after. */
   items?: number
   condition?: Condition
+  /** Only on a print that def strike() saved: true when an x = assign came before it in its program, so the panel wrote it as print(x) and strike() reads x when it runs. */
+  readsX?: boolean
 }
 
 /** Base Compute cost and values of each card before any upgrade. */

@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.2
+ * Version: 1.3
  * Intent: Unit tests for the card fight engine: running the program, the bug's turn, Compute, drawing and fight end, and that a fight replays the same against every kind of bug.
  * Decision: Most tests use a five-card deck so the opening hand is the whole deck and plays never depend on shuffle order, and every number is the exact value from the card and bug rules.
  */
@@ -11,6 +11,7 @@ import type { BugDef } from '../../src/core/bugs.ts'
 import { STRIKE_UID, makeCard } from '../../src/core/cards.ts'
 import type { Card, CardId } from '../../src/core/cards.ts'
 import { endTurn, playCard, startFight, takeBack } from '../../src/core/fight.ts'
+import { programToPython } from '../../src/core/program.ts'
 import type { FightState } from '../../src/core/fight.ts'
 import { createRng } from '../../src/core/rng.ts'
 
@@ -252,6 +253,23 @@ test('newDefReplacesOld', () => {
   s = end(s)
   expect(s.bug.hp).toBe(27)
   expect(s.player.vars.x).toBe(5)
+})
+
+// Checks a print saved inside def strike() after an earlier x = 5 is print(x) on the panel and reads x when strike() runs, the way Python reads a global, with a NameError once x goes missing.
+test('strikePrintAfterAssignReadsX', () => {
+  const played = play(fightWith(dummy(), cards(['assign', 'defStrike', 'print', 'print', 'print'])), 'c0', 'c1', 'c2')
+  expect(programToPython(played.program)).toBe('x = 5\ndef strike():\n    print(x)')
+  let s = end(played)
+  expect(s.bug.hp).toBe(30)
+  expect(s.player.vars.x).toBe(5)
+  s = end(s)
+  expect(s.bug.hp).toBe(25)
+  let termite = end(play(fightWith(BUGS.typoTermite, cards(['assign', 'defStrike', 'print', 'print', 'print'])), 'c0', 'c1', 'c2'))
+  expect(termite.player.vars.x).toBeNull()
+  const from = termite.log.length
+  termite = end(termite)
+  expect(termite.log.slice(from)).toContainEqual({ kind: 'nameError' })
+  expect(termite.bug.hp).toBe(18)
 })
 
 // Checks the strike() line is not a card: the Beetle's null pointer still stops the first played card, and the Imp's shove still lands on the first played header.
