@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent, the floor 1 bug data, and the two typed-round bugs.
- * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle.
+ * Version: 1.3
+ * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent, the floor 1 and floor 2 card bug data, the tougher floor 2 copies of the floor 1 bugs, and the typed-round bugs.
+ * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth.
  */
 import type { FightState } from './fight.ts'
 
@@ -14,9 +14,11 @@ export type Intent =
   | { kind: 'slime' }
   | { kind: 'rename' }
   | { kind: 'loopHeal'; amount: number }
+  | { kind: 'shove' }
+  | { kind: 'race'; amount: number }
 
-/** Every bug in the game. */
-export type BugId = 'nullPointerBeetle' | 'syntaxSlug' | 'typoTermite' | 'infiniteLoopMoth'
+/** Every card bug in the game, floor 1 and floor 2. */
+export type BugId = 'nullPointerBeetle' | 'syntaxSlug' | 'typoTermite' | 'infiniteLoopMoth' | 'indentationImp' | 'raceConditionRats'
 
 /** The bugs fought by typing real Python instead of playing cards. */
 export type TypedBugId = 'offByOneSpider' | 'logicBomb'
@@ -57,7 +59,7 @@ export interface BugDef {
   looping?: boolean
 }
 
-/** The four floor 1 bugs. */
+/** The four floor 1 bugs and the two floor 2 card bugs. */
 export const BUGS: Record<BugId, BugDef> = {
   nullPointerBeetle: {
     id: 'nullPointerBeetle',
@@ -100,6 +102,43 @@ export const BUGS: Record<BugId, BugDef> = {
     },
     looping: true,
   },
+  indentationImp: {
+    id: 'indentationImp',
+    name: 'Indentation Imp',
+    hp: 20,
+    intents: [{ kind: 'shove' }, { kind: 'attack', amount: 5 }],
+    intentText: {
+      shove: 'Shove: the first block in your next program loses its indent, so the card under it runs once, outside the block.',
+      attack: 'Jabs you with a pointy finger for 5 damage.',
+    },
+  },
+  raceConditionRats: {
+    id: 'raceConditionRats',
+    name: 'Race Condition Rats',
+    hp: 22,
+    intents: [{ kind: 'race', amount: 4 }],
+    intentText: {
+      race: 'Two rats, in a random order: one bites for 4 damage, one gnaws away all your shield.',
+    },
+  },
+}
+
+/** How much a tougher copy multiplies a bug's HP by (rounded down). */
+const TOUGH_HP = 1.5
+/** How much a tougher copy adds to every attack. */
+const TOUGH_ATTACK = 2
+
+// Builds the floor 2 copy of a bug: HP times 1.5 rounded down, every attack 2 stronger, the damage words to match, and the same id and name.
+export function toughen(bug: BugDef): BugDef {
+  const intentText = { ...bug.intentText }
+  const intents = bug.intents.map((intent): Intent => {
+    if (intent.kind !== 'attack' && intent.kind !== 'race') return { ...intent }
+    const amount = intent.amount + TOUGH_ATTACK
+    const words = intentText[intent.kind]
+    if (words) intentText[intent.kind] = words.replace(`${intent.amount} damage`, `${amount} damage`)
+    return { ...intent, amount }
+  })
+  return { ...bug, hp: Math.floor(bug.hp * TOUGH_HP), intents, intentText }
 }
 
 // Returns the intent the bug will carry out at the end of this turn; a bug always has at least one intent.

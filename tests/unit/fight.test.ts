@@ -1,11 +1,12 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.0
- * Intent: Unit tests for the card fight engine: running the program, the bug's turn, Compute, drawing and fight end.
+ * Version: 1.1
+ * Intent: Unit tests for the card fight engine: running the program, the bug's turn, Compute, drawing and fight end, and that a fight replays the same against every kind of bug.
  * Decision: Most tests use a five-card deck so the opening hand is the whole deck and plays never depend on shuffle order, and every number is the exact value from the card and bug rules.
  */
 import { expect, test } from 'vitest'
+import { BUGS } from '../../src/core/bugs.ts'
 import type { BugDef } from '../../src/core/bugs.ts'
 import { makeCard } from '../../src/core/cards.ts'
 import type { Card, CardId } from '../../src/core/cards.ts'
@@ -124,13 +125,17 @@ test('empty draw pile reshuffles the discard with the rng', () => {
   expect(after.turn).toBe(2)
 })
 
-// Checks that two fights with the same seed and the same plays end in identical states.
-test('same seed and same plays give identical state', () => {
+// Checks that two fights with the same seed and the same plays end in identical states, against the test bug and each floor 2 card bug.
+test.each([
+  ['the test bug', dummy(60)],
+  ['the Indentation Imp', BUGS.indentationImp],
+  ['the Race Condition Rats', BUGS.raceConditionRats],
+])('same seed and same plays give identical state against %s', (_, bug) => {
   const ids: CardId[] = ['for', 'print', 'assign', 'if', 'tryExcept', 'squash', 'print', 'break', 'print', 'assign']
   // Plays the first card in hand each turn and ends three turns, all on one rng.
   const runFight = () => {
     const rng = createRng('same')
-    let s = startFight(dummy(60), deck(ids), { hp: 40, maxHp: 40 }, rng)
+    let s = startFight({ ...bug, hp: 60 }, deck(ids), { hp: 40, maxHp: 40 }, rng)
     for (let t = 0; t < 3; t++) {
       const result = playCard(s, s.hand[0].uid)
       if (result.ok) s = result.state

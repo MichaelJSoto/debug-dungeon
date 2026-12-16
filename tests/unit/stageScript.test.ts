@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Checks that a turn's fight log becomes the right playback steps for the arena and the screen reader.
+ * Version: 1.2
+ * Intent: Checks that a turn's fight log becomes the right playback steps for the arena and the screen reader, including the rats' gnaw.
  * Decision: Each test runs a real program through the fight engine where it can, so the steps follow the events the game actually logs.
  */
 import { expect, test } from 'vitest'
@@ -109,4 +109,13 @@ test('a NameError step points at the line that was running', () => {
 // Checks an empty log plays nothing.
 test('an empty log gives no steps', () => {
   expect(stageScript([], [], 'Syntax Slug', { reducedMotion: true })).toEqual([])
+})
+
+// Checks the rats' gnaw becomes its own step that says how much shield it took, or that there was none.
+test('a gnaw step says how much shield the rats took', () => {
+  const rats = BUGS.raceConditionRats.name
+  const [took, none] = stageScript([{ kind: 'gnaw', removed: 2 }, { kind: 'gnaw', removed: 0 }], [], rats, { reducedMotion: false })
+  expect([took.kind, 'removed' in took && took.removed]).toEqual(['gnaw', 2])
+  expect(took.say).toBe('Gnaw: the Race Condition Rats chew through 2 shield.')
+  expect(none.say).toBe('Gnaw: you had no shield left to chew.')
 })

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The bug report card shown after every fight: what the bug did, the one-line fix in real Python, and the concept it teaches.
- * Decision: The design doc calls this card "where the learning sticks", so each fix is a real line of Python a player would write, not a game term, and each concept names the idea in plain words. Tiers match the concept tiers in the design doc: 1 basics, 2 decisions, 3 loops.
+ * Decision: The design doc calls this card "where the learning sticks", so each fix is a real line of Python a player would write, not a game term, and each concept names the idea in plain words. Tiers match the concept tiers in the design doc: 1 basics, 2 decisions, 3 loops. The Race Condition Rats' report is played as a light joke, as the design asks, and its fix is the line real Python uses to make threads take turns.
  */
 import type { AnyBugId } from '../core/bugs.ts'
 
@@ -43,6 +43,18 @@ export const BUG_REPORTS: Record<AnyBugId, BugReport> = {
     whatItDid: 'It looped forever, healing each lap. A loop with no way out never ends.',
     fix: 'break',
     concept: 'Giving a loop a way out',
+    tier: 3,
+  },
+  indentationImp: {
+    whatItDid: 'It shoved your first block out of line, so the card under the header ran once, on its own. In Python the indent is the only thing that puts a line inside a block.',
+    fix: '    print("hit")  # indented under the for',
+    concept: "Python's whitespace decides what is inside a block",
+    tier: 2,
+  },
+  raceConditionRats: {
+    whatItDid: 'Two rats shared one turn and argued over who went first. Sometimes the bite landed first, sometimes the gnaw, and the result changed with the order. That is a race condition, only with more whiskers.',
+    fix: 'with lock:  # one rat at a time',
+    concept: "Code that runs in an order you can't control has to work in every order",
     tier: 3,
   },
   offByOneSpider: {

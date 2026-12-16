@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Turns a row of played cards into the Python text the program panel shows and the runner can compile.
- * Decision: A header's body is exactly the next card, rendered recursively, so chains of headers nest one level each and every program of any length is valid Python. Each line remembers the card that wrote it, so the panel can light up the running line. Nested loops name their variable by depth (i, j, k, then l, m, n) the way real code would, instead of reusing i.
+ * Version: 1.2
+ * Intent: Turns a row of played cards into the Python text the program panel shows and the runner can compile, including a program shoved by the Indentation Imp.
+ * Decision: A header's body is exactly the next card, rendered recursively, so chains of headers nest one level each and every program of any length is valid Python. Each line remembers the card that wrote it, so the panel can light up the running line. Nested loops name their variable by depth (i, j, k, then l, m, n) the way real code would, instead of reusing i. A shove marks the first header that has a body: it gets pass, and its body is drawn back at the header's own indent, which is exactly how Python would read the shoved program and how the fight engine runs it.
  */
-import { DEFAULT_CONDITION } from './cards.ts'
+import { DEFAULT_CONDITION, isHeader } from './cards.ts'
 import type { Card, Condition } from './cards.ts'
 
 const INDENT = '    '
@@ -24,9 +24,15 @@ export interface ProgramLine {
 /** Loop variable names by how many loops a for card sits inside. */
 const LOOP_NAMES = ['i', 'j', 'k', 'l', 'm', 'n']
 
-// Returns the program panel lines for the cards in play order, each tagged with the card that wrote it.
-export function programLines(cards: readonly Card[]): ProgramLine[] {
+/** Options for drawing a program: shove is true while the Indentation Imp's shove is armed for this program. */
+export interface ProgramOptions {
+  shove?: boolean
+}
+
+// Returns the program panel lines for the cards in play order, each tagged with the card that wrote it; a shove moves the first block's body out one level.
+export function programLines(cards: readonly Card[], opts: ProgramOptions = {}): ProgramLine[] {
   const lines: ProgramLine[] = []
+  const shoved = opts.shove ? cards.findIndex((c, i) => isHeader(c) && i + 1 < cards.length) : -1
   let assigned = false
   let loops = 0
 
@@ -69,9 +75,9 @@ export function programLines(cards: readonly Card[]): ProgramLine[] {
     }
   }
 
-  // Renders a header's body: the next card if there is one, otherwise pass.
+  // Renders a header's body: the next card if there is one and the header was not shoved, otherwise pass.
   function renderBody(i: number, depth: number): number {
-    if (i < cards.length) return render(i, depth)
+    if (i < cards.length && i - 1 !== shoved) return render(i, depth)
     lines.push({ text: INDENT.repeat(depth) + 'pass', cardUid: null })
     return i
   }
@@ -81,6 +87,6 @@ export function programLines(cards: readonly Card[]): ProgramLine[] {
 }
 
 // Returns the program panel text for the cards in play order, lines joined by newlines with no trailing newline.
-export function programToPython(cards: readonly Card[]): string {
-  return programLines(cards).map((l) => l.text).join('\n')
+export function programToPython(cards: readonly Card[], opts: ProgramOptions = {}): string {
+  return programLines(cards, opts).map((l) => l.text).join('\n')
 }

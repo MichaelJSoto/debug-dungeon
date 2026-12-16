@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: The card fight screen: the bug and its next move, the arena, your HP and Compute, this turn's program, and the hand with End turn.
  * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons. In the tutorial the senior dev's note sits under the bug's header, above the arena, so it never covers the hand; the moth's note changes once the first card is played. An arena that fails to load leaves the fight playable without it and asks whether a newer version is online. Either way the screen tells the runner the fight is up, so Python starts loading only once the fight is on screen.
  */
@@ -159,7 +159,7 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
     if (locked()) return
     const after = fightAfterTurn(state)
     if (!after) return
-    const turnSteps = stageScript(after.log.slice(fight.log.length), programLines(fight.program), bug.name, { reducedMotion })
+    const turnSteps = stageScript(after.log.slice(fight.log.length), programLines(fight.program, { shove: fight.effects.shove }), bug.name, { reducedMotion })
     if (turnSteps.length === 0) return dispatch({ type: 'endTurn' })
     setShown({ bugHp: fight.bug.hp, playerHp: fight.player.hp, line: null })
     setSteps(turnSteps)
@@ -208,7 +208,8 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
     if (nullPointed) announce(NULL_POINT_WARNING)
   }, [fight.turn, nullPointed])
 
-  const lines = useMemo(() => programLines(fight.program), [fight.program])
+  const shoved = fight.effects.shove
+  const lines = useMemo(() => programLines(fight.program, { shove: shoved }), [fight.program, shoved])
   const anyPlayable = fight.hand.some((c) => c.cost <= fight.player.compute)
   const intent = currentIntent(fight)
 

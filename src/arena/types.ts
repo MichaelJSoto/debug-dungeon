@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The shared types between the fight screen and the arena: one playback step, the commands the arena takes, and the handle a mounted arena gives back.
  * Decision: These live in their own file with no Phaser import, so the screens can name them without pulling Phaser into the first download.
  */
@@ -23,6 +23,7 @@ export type StageStepBody =
   | { kind: 'squashed' }
   | { kind: 'loopBroken' }
   | { kind: 'nameError'; line: number | null }
+  | { kind: 'gnaw'; removed: number }
 
 /** One playback step: what happens, how long it takes, and the sentence the live region reads. */
 export type StageStep = StageStepBody & { ms: number; say: string }

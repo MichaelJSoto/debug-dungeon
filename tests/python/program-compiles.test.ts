@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.0
- * Intent: Proves that the program panel's Python text always compiles, for 200 seeded random programs of 1 to 5 cards.
- * Decision: Each program is wrapped in a one-pass loop after the stubs, as the pre-flight ruling says, so a top-level break is valid, and all 200 compile in a single Python call to keep the suite fast.
+ * Version: 1.1
+ * Intent: Proves that the program panel's Python text always compiles, for 200 seeded random programs of 1 to 5 cards, each shown as played and as shoved by the Indentation Imp.
+ * Decision: Each program is wrapped in a one-pass loop after the stubs, as the pre-flight ruling says, so a top-level break is valid, and all 400 compile in a single Python call to keep the suite fast.
  */
 import { beforeAll, expect, test } from 'vitest'
 import { loadPyodide } from 'pyodide'
@@ -28,7 +28,7 @@ beforeAll(async () => {
   py = await loadPyodide()
 }, 60_000)
 
-// Builds the 200 seeded programs as full Python sources: stubs, then the program inside a one-pass loop.
+// Builds the 200 seeded programs, each as played and as shoved, as full Python sources: stubs, then the program inside a one-pass loop.
 function buildSources(): string[] {
   const rng = createRng('compile')
   const ids = Object.keys(CARD_DEFS) as CardId[]
@@ -38,19 +38,21 @@ function buildSources(): string[] {
     const cards = Array.from({ length: count }, (_, i) =>
       makeCard(rng.pick(ids), `p${p}c${i}`, { upgraded: rng.next() < 0.5, condition: rng.pick(CONDITIONS) }),
     )
-    const body = programToPython(cards)
-      .split('\n')
-      .map((line) => '    ' + line)
-      .join('\n')
-    sources.push(`${STUBS}\nfor turn in range(1):\n${body}\n`)
+    for (const shove of [false, true]) {
+      const body = programToPython(cards, { shove })
+        .split('\n')
+        .map((line) => '    ' + line)
+        .join('\n')
+      sources.push(`${STUBS}\nfor turn in range(1):\n${body}\n`)
+    }
   }
   return sources
 }
 
-// Checks that every one of the 200 generated programs compiles with no SyntaxError.
-test('200 random programs compile', () => {
+// Checks that every one of the 400 generated programs compiles with no SyntaxError.
+test('200 random programs compile, as played and as shoved', () => {
   const sources = buildSources()
-  expect(sources).toHaveLength(200)
+  expect(sources).toHaveLength(400)
   const failures = py.runPython(
     [
       'import json',

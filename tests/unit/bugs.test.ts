@@ -1,12 +1,12 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.0
- * Intent: Unit tests for the four floor 1 bugs: their data, intent text and the effect each intent has on a fight.
- * Decision: Every test uses a five-card deck, so the whole deck is the hand on every turn and plays never depend on shuffle order; only the slug's pick is random, and it is checked against a mirror rng.
+ * Version: 1.1
+ * Intent: Unit tests for the bugs: their data, intent text and the effect each intent has on a fight, including the floor 2 Indentation Imp, the Race Condition Rats and the tougher copies of the floor 1 bugs.
+ * Decision: Every test uses a five-card deck, so the whole deck is the hand on every turn and plays never depend on shuffle order; only the slug's pick and the rats' order are random. The slug's pick is checked against a mirror rng, and the rats' order is read back from the log, so the tests find a seed for each order instead of copying how the engine draws it.
  */
 import { expect, test } from 'vitest'
-import { BUGS } from '../../src/core/bugs.ts'
+import { BUGS, toughen } from '../../src/core/bugs.ts'
 import type { BugId } from '../../src/core/bugs.ts'
 import { makeCard } from '../../src/core/cards.ts'
 import type { Card } from '../../src/core/cards.ts'
@@ -173,10 +173,183 @@ test('if moth.laps > 2 + break stops healing', () => {
 // Checks the moth's loopHeal line word for word, along with the floor 1 names, HP and intent cycles.
 test('intent text matches the spec for the moth: "Looping: heals each turn, forever."', () => {
   expect(BUGS.infiniteLoopMoth.intentText.loopHeal).toBe('Looping: heals each turn, forever.')
-  expect(Object.values(BUGS).map((b) => [b.id, b.name, b.hp, b.intents])).toEqual([
+  const floor1: BugId[] = ['nullPointerBeetle', 'syntaxSlug', 'typoTermite', 'infiniteLoopMoth']
+  expect(floor1.map((id) => BUGS[id]).map((b) => [b.id, b.name, b.hp, b.intents])).toEqual([
     ['nullPointerBeetle', 'Null Pointer Beetle', 20, [{ kind: 'attack', amount: 6 }, { kind: 'nullPoint' }]],
     ['syntaxSlug', 'Syntax Slug', 16, [{ kind: 'attack', amount: 4 }, { kind: 'slime' }]],
     ['typoTermite', 'Typo Termite', 18, [{ kind: 'rename' }, { kind: 'attack', amount: 5 }]],
     ['infiniteLoopMoth', 'Infinite Loop Moth', 24, [{ kind: 'loopHeal', amount: 2 }, { kind: 'attack', amount: 3 }]],
   ])
+})
+
+/** The Indentation Imp's shove words, fixed by the plan. */
+const SHOVE_TEXT = 'Shove: the first block in your next program loses its indent, so the card under it runs once, outside the block.'
+
+// Returns the events logged after the first n, so a test reads only one turn.
+function since(state: FightState, n: number) {
+  return state.log.slice(n)
+}
+
+// Counts how many times the card with this uid started to run in the given events.
+function runs(events: FightState['log'], uid: string): number {
+  return events.filter((e) => e.kind === 'ran' && e.cardUid === uid).length
+}
+
+// Checks the Imp's and the Rats' data: names, HP, intent cycles and the fixed shove words.
+test('the Imp and the Rats have the planned HP, intents and words', () => {
+  const imp = BUGS.indentationImp
+  expect([imp.name, imp.hp, imp.intents]).toEqual(['Indentation Imp', 20, [{ kind: 'shove' }, { kind: 'attack', amount: 5 }]])
+  expect(imp.intentText.shove).toBe(SHOVE_TEXT)
+  expect(imp.intentText.attack).toContain('5 damage')
+  const rats = BUGS.raceConditionRats
+  expect([rats.name, rats.hp, rats.intents]).toEqual(['Race Condition Rats', 22, [{ kind: 'race', amount: 4 }]])
+  expect(rats.intentText.race).toContain('in a random order')
+  expect(rats.intentText.race).toContain('4 damage')
+  expect(rats.intentText.race).toContain('shield')
+})
+
+// Checks a shoved for runs with an empty body and the print under it runs once, outside the loop, for 3 damage instead of 9.
+test('shoveRunsTheBodyOnceOutside', () => {
+  let s = end(start('indentationImp', [makeCard('for', 'c0'), ...prints(4).map((c, i) => ({ ...c, uid: `c${i + 1}` }))]))
+  expect(s.effects.shove).toBe(true)
+  expect(s.player.hp).toBe(40)
+  const from = s.log.length
+  s = end(play(s, 'c0', 'c1'))
+  const turn = since(s, from)
+  expect(runs(turn, 'c0')).toBe(1)
+  expect(runs(turn, 'c1')).toBe(1)
+  expect(s.bug.hp).toBe(17)
+  expect(turn).toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'c0', reason: expect.stringContaining('Indentation Imp') }))
+  expect(s.player.hp).toBe(35)
+  expect(s.effects.shove).toBe(false)
+})
+
+// Checks a shoved try still adds its shield (spec call 12), so the Imp's attack is blocked while the print runs once outside.
+test('shovedTryStillShields', () => {
+  let s = end(start('indentationImp', [makeCard('tryExcept', 'c0'), ...prints(4).map((c, i) => ({ ...c, uid: `c${i + 1}` }))]))
+  const from = s.log.length
+  s = end(play(s, 'c0', 'c1'))
+  const turn = since(s, from)
+  expect(s.bug.hp).toBe(17)
+  expect(turn).toContainEqual({ kind: 'blocked' })
+  expect(turn.filter((e) => e.kind === 'fizzle')).toEqual([])
+  expect(s.player.hp).toBe(40)
+  expect(s.player.shield).toBe(0)
+})
+
+// Checks that when the shoved block's body is itself a header, the inner if moves out whole with its print, so the print runs once.
+test('shoveMovesANestedBlockWhole', () => {
+  const cards = [
+    makeCard('for', 'c0'),
+    makeCard('if', 'c1', { condition: { subject: 'bug.hp', op: '>', value: 0 } }),
+    makeCard('print', 'c2'),
+    makeCard('print', 'c3'),
+    makeCard('print', 'c4'),
+  ]
+  let s = end(start('indentationImp', cards))
+  s = { ...s, player: { ...s.player, compute: 4 } }
+  const from = s.log.length
+  s = end(play(s, 'c0', 'c1', 'c2'))
+  const turn = since(s, from)
+  expect(runs(turn, 'c1')).toBe(1)
+  expect(runs(turn, 'c2')).toBe(1)
+  expect(s.bug.hp).toBe(17)
+})
+
+// Checks the shove only reaches the first header even when plain cards come before it.
+test('the shove skips plain cards and lands on the first header', () => {
+  const cards = [makeCard('print', 'c0'), makeCard('for', 'c1'), makeCard('print', 'c2'), makeCard('print', 'c3'), makeCard('print', 'c4')]
+  let s = end(start('indentationImp', cards))
+  s = end(play({ ...s, player: { ...s.player, compute: 4 } }, 'c0', 'c1', 'c2'))
+  expect(s.bug.hp).toBe(14)
+})
+
+// Checks the shove covers only the next program: one with no header still clears it, and the program after that loops in full.
+test('shoveClearsAfterOneProgram', () => {
+  const cards = [makeCard('for', 'c0'), ...prints(4).map((c, i) => ({ ...c, uid: `c${i + 1}` }))]
+  let s = end(start('indentationImp', cards))
+  expect(s.effects.shove).toBe(true)
+  s = end(play(s, 'c1'))
+  expect(s.effects.shove).toBe(false)
+  expect(s.bug.hp).toBe(17)
+  s = end(play(s, 'c0', 'c1'))
+  expect(s.bug.hp).toBe(8)
+})
+
+// Plays one rats turn behind an upgraded try (2 shield) on the given seed and says which rat went first.
+function ratsTurn(seed: string): { s: FightState; order: 'gnawFirst' | 'attackFirst'; turn: FightState['log'] } {
+  const cards = [makeCard('tryExcept', 'c0', { upgraded: true }), ...prints(4).map((c, i) => ({ ...c, uid: `c${i + 1}` }))]
+  const before = play(start('raceConditionRats', cards, createRng(seed)), 'c0', 'c1')
+  const s = endTurn(before, createRng(`${seed}:end`))
+  const turn = s.log.slice(s.log.findIndex((e) => e.kind === 'bugTurn'))
+  const gnaw = turn.findIndex((e) => e.kind === 'gnaw')
+  const attack = turn.findIndex((e) => e.kind === 'blocked' || (e.kind === 'damage' && e.target === 'player'))
+  expect(gnaw).toBeGreaterThan(-1)
+  expect(attack).toBeGreaterThan(-1)
+  return { s, order: gnaw < attack ? 'gnawFirst' : 'attackFirst', turn }
+}
+
+// Finds the first of 50 seeds whose rats turn goes in the given order.
+function seedFor(order: 'gnawFirst' | 'attackFirst'): string {
+  const seed = Array.from({ length: 50 }, (_, i) => `race-${i}`).find((sd) => ratsTurn(sd).order === order)
+  if (!seed) throw new Error(`no seed gives ${order}`)
+  return seed
+}
+
+// Checks the same seed always gives the same order, and over 50 seeds both orders show up.
+test('racedOrderComesFromTheSeed', () => {
+  const orders = new Set<string>()
+  for (let i = 0; i < 50; i++) {
+    const a = ratsTurn(`race-${i}`)
+    expect(ratsTurn(`race-${i}`).order).toBe(a.order)
+    orders.add(a.order)
+  }
+  expect([...orders].sort()).toEqual(['attackFirst', 'gnawFirst'])
+})
+
+// Checks that when Gnaw goes first it takes both points of shield, so the 4-damage attack lands.
+test('gnawFirstLetsTheAttackLand', () => {
+  const { s, turn } = ratsTurn(seedFor('gnawFirst'))
+  expect(turn).toContainEqual({ kind: 'gnaw', removed: 2 })
+  expect(turn).toContainEqual({ kind: 'damage', target: 'player', amount: 4 })
+  expect(s.player.hp).toBe(36)
+  expect(s.player.shield).toBe(0)
+})
+
+// Checks that when the attack goes first one point of shield blocks it, then Gnaw clears the point that is left.
+test('attackFirstIsBlockedThenGnawed', () => {
+  const { s, turn } = ratsTurn(seedFor('attackFirst'))
+  expect(turn).toContainEqual({ kind: 'blocked' })
+  expect(turn).toContainEqual({ kind: 'gnaw', removed: 1 })
+  expect(s.player.hp).toBe(40)
+  expect(s.player.shield).toBe(0)
+})
+
+// Checks that an attack that ends the fight stops the turn, so Gnaw never runs after the player falls.
+test('the rats stop once the player falls', () => {
+  for (let i = 0; i < 20; i++) {
+    const s = endTurn(startFight(BUGS.raceConditionRats, prints(5), { hp: 4, maxHp: 40 }, createRng(`fall-${i}`)), createRng(`fall-${i}:end`))
+    expect(s.status).toBe('lost')
+    const turn = s.log.slice(s.log.findIndex((e) => e.kind === 'bugTurn'))
+    expect(turn.at(-1)).toEqual({ kind: 'damage', target: 'player', amount: 4 })
+  }
+})
+
+// Checks toughen raises HP by half (floored) and every attack by 2, keeps the id and name, rewrites the damage words, and leaves the table alone.
+test('toughenRaisesHpAndAttacks', () => {
+  const beetle = toughen(BUGS.nullPointerBeetle)
+  expect([beetle.id, beetle.name, beetle.hp]).toEqual(['nullPointerBeetle', 'Null Pointer Beetle', 30])
+  expect(beetle.intents).toEqual([{ kind: 'attack', amount: 8 }, { kind: 'nullPoint' }])
+  expect(beetle.intentText.attack).toBe('Chomps for 8 damage.')
+  expect(beetle.intentText.nullPoint).toBe(BUGS.nullPointerBeetle.intentText.nullPoint)
+  expect(BUGS.nullPointerBeetle.hp).toBe(20)
+  expect(BUGS.nullPointerBeetle.intents[0]).toEqual({ kind: 'attack', amount: 6 })
+  expect(toughen(BUGS.syntaxSlug).hp).toBe(24)
+  expect(toughen(BUGS.typoTermite).hp).toBe(27)
+  const moth = toughen(BUGS.infiniteLoopMoth)
+  expect([moth.hp, moth.intents, moth.looping]).toEqual([36, [{ kind: 'loopHeal', amount: 2 }, { kind: 'attack', amount: 5 }], true])
+  expect(moth.intentText.attack).toBe('Flutters into you for 5 damage.')
+  const rats = toughen(BUGS.raceConditionRats)
+  expect([rats.hp, rats.intents]).toEqual([33, [{ kind: 'race', amount: 6 }]])
+  expect(rats.intentText.race).toContain('6 damage')
 })

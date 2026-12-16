@@ -1,14 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.0
- * Intent: Unit tests for the card data and the Python text the program panel shows for a row of cards.
+ * Version: 1.1
+ * Intent: Unit tests for the card data and the Python text the program panel shows for a row of cards, including a program shoved by the Indentation Imp.
  * Decision: Tests compare whole rendered strings, because the panel text is what the player reads and what the runner compiles, so every space matters.
  */
 import { expect, test } from 'vitest'
 import { CARD_DEFS, isHeader, makeCard } from '../../src/core/cards.ts'
 import type { CardId } from '../../src/core/cards.ts'
-import { programToPython } from '../../src/core/program.ts'
+import { programLines, programToPython } from '../../src/core/program.ts'
 
 // Checks that a for card indents the print card under it.
 test('for + print renders an indented loop', () => {
@@ -79,4 +79,25 @@ test('makeCard applies defaults and upgrades without sharing objects', () => {
   const headers: CardId[] = ['if', 'for', 'tryExcept']
   expect(headers.every((id) => isHeader(makeCard(id, 'u')))).toBe(true)
   expect(isHeader(makeCard('print', 'u'))).toBe(false)
+})
+
+// Checks a shoved program reads as Python would: pass under the first header and its body moved out to the header's indent.
+test('programPanelShowsTheShove', () => {
+  const shove = { shove: true }
+  expect(programToPython([makeCard('for', 'a'), makeCard('print', 'b')], shove)).toBe('for i in range(3):\n    pass\nprint("hit")')
+  expect(programToPython([makeCard('tryExcept', 'a'), makeCard('print', 'b')], shove))
+    .toBe('try:\n    pass\nexcept Exception:\n    pass\nprint("hit")')
+  const ifCard = makeCard('if', 'b', { condition: { subject: 'moth.laps', op: '>', value: 2 } })
+  expect(programToPython([makeCard('for', 'a'), ifCard, makeCard('print', 'c'), makeCard('break', 'd')], shove))
+    .toBe('for i in range(3):\n    pass\nif moth.laps > 2:\n    print("hit")\nbreak')
+  expect(programToPython([makeCard('print', 'a'), makeCard('for', 'b'), makeCard('print', 'c')], shove))
+    .toBe('print("hit")\nfor i in range(3):\n    pass\nprint("hit")')
+  expect(programToPython([makeCard('print', 'a'), makeCard('print', 'b')], shove)).toBe('print("hit")\nprint("hit")')
+  expect(programToPython([makeCard('for', 'a')], shove)).toBe('for i in range(3):\n    pass')
+  expect(programLines([makeCard('for', 'a'), makeCard('print', 'b')], shove)).toEqual([
+    { text: 'for i in range(3):', cardUid: 'a' },
+    { text: '    pass', cardUid: null },
+    { text: 'print("hit")', cardUid: 'b' },
+  ])
+  expect(programToPython([makeCard('for', 'a'), makeCard('print', 'b')], { shove: false })).toBe('for i in range(3):\n    print("hit")')
 })

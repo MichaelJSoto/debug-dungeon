@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The hand-drawn look of every bug and the senior dev, as a few simple shapes in a 256 by 256 box.
- * Decision: Shapes are plain data so a test can check they fit the box, and Rough.js turns them into wobbly pencil lines at draw time. Googly eyes on everything keep the bugs friendly rather than gross. The Off-by-One Spider has seven legs on purpose. No sketch uses the accent color, which is kept for the one thing to press.
+ * Decision: Shapes are plain data so a test can check they fit the box, and Rough.js turns them into wobbly pencil lines at draw time. Googly eyes on everything keep the bugs friendly rather than gross. The Off-by-One Spider has seven legs on purpose. The Indentation Imp is small and points, as if telling a line where to go; the Race Condition Rats are two rats side by side, one eye each in profile, so the pair still has the two googly eyes every sketch has. No sketch uses the accent color, which is kept for the one thing to press.
  */
 import type { ArenaSubject } from './types.ts'
 
@@ -55,6 +55,29 @@ export const SKETCHES: Record<ArenaSubject, SketchShape[]> = {
     { kind: 'arc', points: [104, 60, 40, 40, Math.PI, 2 * Math.PI] },
     { kind: 'arc', points: [152, 60, 40, 40, Math.PI, 2 * Math.PI] },
     eye(118, 96, 9), eye(138, 96, 9),
+  ],
+  indentationImp: [
+    line(116, 186, 108, 214), line(140, 186, 148, 214),
+    line(96, 152, 72, 178),
+    line(158, 148, 206, 122), line(206, 122, 228, 116),
+    { kind: 'ellipse', points: [128, 160, 72, 64], fill: 'body' },
+    { kind: 'circle', points: [128, 112, 60], fill: 'body' },
+    { kind: 'polygon', points: [106, 90, 98, 60, 118, 84], fill: 'ink' },
+    { kind: 'polygon', points: [150, 90, 158, 60, 138, 84], fill: 'ink' },
+    eye(116, 110, 9), eye(142, 110, 9),
+  ],
+  raceConditionRats: [
+    line(130, 148, 104, 126),
+    line(156, 168, 152, 190), line(190, 168, 194, 190),
+    { kind: 'ellipse', points: [172, 146, 92, 52], fill: 'body' },
+    { kind: 'polygon', points: [204, 128, 242, 142, 208, 160], fill: 'body' },
+    { kind: 'circle', points: [200, 122, 22], fill: 'paper' },
+    line(30, 178, 6, 156),
+    line(56, 200, 52, 220), line(90, 200, 94, 220),
+    { kind: 'ellipse', points: [72, 176, 92, 52], fill: 'body' },
+    { kind: 'polygon', points: [104, 158, 142, 172, 108, 190], fill: 'body' },
+    { kind: 'circle', points: [100, 152, 22], fill: 'paper' },
+    eye(216, 140, 7), eye(116, 170, 7),
   ],
   offByOneSpider: [
     line(100, 130, 40, 90), line(98, 142, 30, 140), line(100, 154, 44, 196), line(110, 162, 84, 224),

@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The top of the fight screen: the bug's name, its HP in words and as a bar, the turn number, and its next move as an icon with the move written out in full.
  * Decision: The bar and the icon are decoration for sighted players; the words beside them carry everything, so nothing depends on color or a picture. The bug's name is the screen's heading, so focus lands on it when the fight opens.
  */
@@ -15,6 +15,8 @@ export function IntentIcon({ kind }: { kind: Intent['kind'] }) {
     slime: 'M12 3 C8 9 6 12 6 15 a6 6 0 0 0 12 0 C18 12 16 9 12 3 Z',
     rename: 'M9 9 a3 3 0 1 1 4 2.8 C12.2 12.2 12 12.8 12 14 M12 18 v0.5',
     loopHeal: 'M20 12 a8 8 0 1 1 -3 -6.2 M20 4 v4 h-4 M12 9 v6 M9 12 h6',
+    shove: 'M10 6 H21 M14 12 H3 M7 8 L3 12 L7 16 M10 18 H21',
+    race: 'M3 8 H17 M14 5 L17 8 L14 11 M21 16 H7 M10 13 L7 16 L10 19',
   }
   return (
     <svg data-icon={kind} className="intent-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false">

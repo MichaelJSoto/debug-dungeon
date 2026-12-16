@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Turns one turn's fight log into the playback steps the arena animates and the live region reads aloud.
  * Decision: A pure function, so the playback is tested without a canvas. Each step says in plain words what happened, so a player who cannot see the arena gets the same story. The first 12 steps take 200 ms and later ones 80 ms, so a long program still plays back in a few seconds; reduced motion keeps the same timing and the arena swaps movement for fades.
  */
@@ -48,6 +48,8 @@ function toBody(event: FightEvent, lines: readonly ProgramLine[], current: numbe
       return { kind: 'fizzle', line: lineOf(lines, event.cardUid), reason: event.reason }
     case 'nameError':
       return { kind: 'nameError', line: current }
+    case 'gnaw':
+      return { kind: 'gnaw', removed: event.removed }
     case 'blocked':
     case 'bugTurn':
     case 'squashed':
@@ -92,5 +94,7 @@ function sentence(body: StageStepBody, lines: readonly ProgramLine[], current: n
       return `break stops the ${bug}'s loop.`
     case 'nameError':
       return 'NameError: x is not defined, so print(x) does nothing.'
+    case 'gnaw':
+      return body.removed > 0 ? `Gnaw: the ${bug} chew through ${body.removed} shield.` : 'Gnaw: you had no shield left to chew.'
   }
 }
