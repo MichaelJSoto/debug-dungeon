@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: The end of a run, won or lost: what happened in kind words, the Bug Bounty banked and why, the concepts proved, and New run or Title.
- * Decision: A loss is said plainly and kindly ("A bug got you this time."), never as a failure of the player, and the banked share is spelled out in words so the reward for trying is clear. New run starts a fresh shuffled run straight away on the player's last difficulty, so trying again is one press; the save-failed note shows here from the screen frame like everywhere else. After the tutorial the senior dev note says what New run leads to. A won run names the boss it beat in that boss's own words: the Logic Bomb is defused, the Hydra is untangled.
+ * Decision: A loss is said plainly and kindly ("A bug got you this time."), never as a failure of the player, and the banked share is spelled out in words so the reward for trying is clear. New run starts a fresh shuffled run straight away on the player's last difficulty, so trying again is one press; the save-failed note shows here from the screen frame like everywhere else. After the tutorial the senior dev note says what New run leads to. A won run names the boss it beat in that boss's own words: the Logic Bomb is defused, the Hydra is untangled. New run passes the perks the save owns, as the title does.
  */
 import { useGame } from '../app/GameProvider.tsx'
 import { newSeed } from '../app/browser.ts'
@@ -27,7 +27,7 @@ export function RunEndScreen() {
   // Goes back through the title and starts a fresh run on the last difficulty picked.
   function newRun() {
     dispatch({ type: 'continue' })
-    dispatch({ type: 'startRun', seed: newSeed(), difficulty: state.save.settings.difficulty })
+    dispatch({ type: 'startRun', seed: newSeed(), difficulty: state.save.settings.difficulty, perks: [...state.save.perks] })
   }
 
   return (

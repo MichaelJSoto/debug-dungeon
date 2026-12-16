@@ -1,12 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.2
- * Intent: Run state that lasts between fights: HP, Bug Bounty, the deck, the floor the run is on, floors cleared and proved tiers, plus the rules for rewards, rest, the heal between floors and banking.
- * Decision: Every function is pure and returns fresh objects, and percentages use integer math with Math.floor, so a run replays exactly from its seed with no float drift.
+ * Version: 1.3
+ * Intent: Run state that lasts between fights: HP, Bug Bounty, the deck, the floor the run is on, floors cleared, proved tiers and the perks it started with, plus the rules for rewards, rest, the heal between floors and banking.
+ * Decision: Every function is pure and returns fresh objects, and percentages use integer math with Math.floor, so a run replays exactly from its seed with no float drift. A run's perks are passed in when it starts and kept on it, so the run never reads the save; with none passed it is exactly the run from before The Repo, so old run logs replay unchanged. Warm cache's starting Bug Bounty is kept as startBounty and left out of the bank (spec call 15), so the bank is about what the run earned.
  */
 import { makeCard } from './cards.ts'
 import type { Card, CardId } from './cards.ts'
+import { EXTRA_RAM_HP, WARM_CACHE_BOUNTY, cleanPerks } from './perks.ts'
+import type { PerkId } from './perks.ts'
 
 /** How forgiving the run is; Beginner banks more Bug Bounty. */
 export type Difficulty = 'beginner' | 'student'
@@ -23,6 +25,10 @@ export interface RunState {
   floor: 1 | 2
   floorsCleared: number
   provedTiers: number[]
+  /** The perks the run started with, in The Repo's order; the tutorial and runs from before The Repo have none. */
+  perks: PerkId[]
+  /** The Bug Bounty the run started with (Warm cache's), which is never banked. */
+  startBounty: number
 }
 
 /** Which kind of fight a reward is for. */
@@ -52,14 +58,19 @@ const STARTER_DECK: CardId[] = [
   'print', 'print', 'print', 'assign', 'assign', 'if', 'for', 'tryExcept', 'squash', 'break',
 ]
 
-// Builds a fresh run at full HP with no Bug Bounty and the starter deck (uids starter-0 to starter-9).
-export function newRun(seed: string, difficulty: Difficulty): RunState {
+// Builds a fresh run at full HP with the starter deck (uids starter-0 to starter-9), changed by its perks: Extra RAM adds 5 max HP, Warm cache starts it with 15 Bug Bounty, Clean build upgrades the first starter print.
+export function newRun(seed: string, difficulty: Difficulty, perks: readonly PerkId[] = []): RunState {
+  const owned = cleanPerks(perks)
+  const has = (perk: PerkId) => owned.includes(perk)
+  const firstPrint = STARTER_DECK.indexOf('print')
   const deck = STARTER_DECK.map((id, i) =>
     id === 'if'
       ? makeCard(id, `starter-${i}`, { condition: { subject: 'bug.hp', op: '<', value: 10 } })
-      : makeCard(id, `starter-${i}`),
+      : makeCard(id, `starter-${i}`, { upgraded: i === firstPrint && has('cleanBuild') }),
   )
-  return { seed, difficulty, hp: START_HP, maxHp: START_HP, bounty: 0, deck, floor: 1, floorsCleared: 0, provedTiers: [] }
+  const maxHp = START_HP + (has('extraRam') ? EXTRA_RAM_HP : 0)
+  const bounty = has('warmCache') ? WARM_CACHE_BOUNTY : 0
+  return { seed, difficulty, hp: maxHp, maxHp, bounty, deck, floor: 1, floorsCleared: 0, provedTiers: [], perks: owned, startBounty: bounty }
 }
 
 // Returns the Bug Bounty a won fight pays: base times the kind multiplier, plus bonuses on elite and boss fights only.
@@ -86,10 +97,10 @@ export function healBetweenFloors(run: RunState): RunState {
   return heal(run, BETWEEN_FLOORS_HEAL_PERCENT)
 }
 
-// Returns the Bug Bounty banked when the run ends: the difficulty's base percent plus 10% per floor cleared, rounded down.
+// Returns the Bug Bounty banked when the run ends: the difficulty's base percent plus 10% per floor cleared of what the run earned past its starting Bug Bounty, rounded down.
 export function bankOnEnd(run: RunState): number {
   const percent = BANK_BASE_PERCENT[run.difficulty] + BANK_PERCENT_PER_FLOOR * run.floorsCleared
-  return Math.floor((run.bounty * percent) / 100)
+  return Math.floor((Math.max(0, run.bounty - run.startBounty) * percent) / 100)
 }
 
 // Returns a new run whose proved tiers include the given tiers, with no duplicates, sorted ascending.

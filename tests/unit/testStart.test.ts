@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: Checks the test-only start helper: a test build opens the screen the address asks for, and any other build ignores the address.
+ * Version: 1.1
+ * Intent: Checks the test-only start helper: a test build opens the screen the address asks for, with any perks it names, and any other build ignores the address.
  * Decision: The production check runs the helper with the production mode string, the same value Vite puts in the game players get, so a player's address can never skip ahead.
  */
 import { expect, test } from 'vitest'
@@ -38,4 +38,12 @@ test('theme, contrast and scale parameters set the page look', () => {
   const state = testStart('?theme=afterHours&contrast=high&scale=1.5', 'test', structuredClone(DEFAULT_SAVE))!
   expect(state.screen).toBe('title')
   expect(state.save.settings).toMatchObject({ theme: 'afterHours', highContrast: true, textScale: 1.5 })
+})
+
+// Checks a perks parameter starts the seeded run with those perks, so the browser checks can see the Linter's two moves; unknown names are dropped.
+test('a perks parameter starts the seeded run with those perks', () => {
+  const state = testStart('?seed=e2e-screens&room=start&perks=linter,bogus', 'test', structuredClone(DEFAULT_SAVE))!
+  expect(state.screen).toBe('fight')
+  expect(state.run!.perks).toEqual(['linter'])
+  expect(testStart('?seed=e2e-screens', 'test', structuredClone(DEFAULT_SAVE))!.run!.perks).toEqual([])
 })

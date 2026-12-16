@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The list of every game screen the browser checks visit, and how to open each one in a chosen look, shared by the accessibility and screen-size specs.
- * Decision: Screens the game reaches from a run open on the real game page through the test-only address parameters; the report, reward and run end open on the between rooms page, which builds them from the same game flow. Each opener waits for the screen's own heading (and the arena canvas for a fight), so a check never runs on a half-drawn page.
+ * Decision: Screens the game reaches from a run open on the real game page through the test-only address parameters; the report, reward and run end open on the between rooms page, which builds them from the same game flow. Each opener waits for the screen's own heading (and the arena canvas for a fight), so a check never runs on a half-drawn page. The fight opens with the Linter perk, so the size and accessibility checks cover the bug header at its tallest, with two moves.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -33,7 +33,7 @@ export const SCREENS: GameScreen[] = [
   { name: 'title', path: '/?', heading: 'Debug Dungeon' },
   { name: 'settings', path: '/?', heading: 'Settings' },
   { name: 'map', path: '/?seed=e2e-screens', heading: 'The floor map' },
-  { name: 'fight', path: '/?seed=e2e-screens&room=start', heading: null },
+  { name: 'fight', path: '/?seed=e2e-screens&room=start&perks=linter', heading: null },
   { name: 'typed', path: '/?seed=e2e-screens&room=boss', heading: 'Logic Bomb' },
   { name: 'report', path: '/tests/e2e/between.html?screen=report', heading: null },
   { name: 'reward', path: '/tests/e2e/between.html?screen=reward', heading: 'Pick a card' },

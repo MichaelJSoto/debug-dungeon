@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: The game flow: one reducer that takes the player from the title through a run's rooms, fights, typed rounds, reports, rewards, shop and rest, down the stairs between floors, to the end of the run, and keeps the save up to date.
- * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it. A shuffled run is two floors long: Continue from the Logic Bomb's report counts floor 1 as cleared and opens the between floors screen (nothing is banked yet, so a run is banked once, at its end), and descend heals 30% of max HP and builds floor 2 from the run's seed forked with floor:2, so it replays exactly. The tutorial stays one floor long and ends at its Logic Bomb. A tough room fights toughen() of its bug, and bugForFight gives the fight screen that same bug, so the words it shows always match the numbers the fight uses. Rewards and the shop pass the run's floor, so floor 2 offers the floor 2 cards while floor 1 offers stay as they were.
+ * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it. A shuffled run is two floors long: Continue from the Logic Bomb's report counts floor 1 as cleared and opens the between floors screen (nothing is banked yet, so a run is banked once, at its end), and descend heals 30% of max HP and builds floor 2 from the run's seed forked with floor:2, so it replays exactly. The tutorial stays one floor long and ends at its Logic Bomb. A tough room fights toughen() of its bug, and bugForFight gives the fight screen that same bug, so the words it shows always match the numbers the fight uses. Rewards and the shop pass the run's floor, so floor 2 offers the floor 2 cards while floor 1 offers stay as they were. startRun builds the run with the perks the action carries, never the save's, so a replay builds the same run whatever the save owns later; the tutorial never takes perks. buyPerk is handled here only between runs (the title, or a run that has ended): mid-run it is refused with a note, and the app refuses it too while a run is saved for Continue, which only the app can see.
  */
 import { BUGS, toughen } from '../core/bugs.ts'
 import type { AnyBugId, BugDef, BugId } from '../core/bugs.ts'
@@ -12,6 +12,8 @@ import { endTurn, playCard, startFight, takeBack } from '../core/fight.ts'
 import type { FightState } from '../core/fight.ts'
 import { generateFloor, tutorialFloor } from '../core/floor.ts'
 import type { Floor, Room } from '../core/floor.ts'
+import { buyPerk, isPerkId } from '../core/perks.ts'
+import type { PerkId } from '../core/perks.ts'
 import { addCard, applyUpgrade, buyCard, removeCard, rewardOffers, tutorialOffers, upgradeCard, upgradeable } from '../core/rewards.ts'
 import type { ShopResult } from '../core/rewards.ts'
 import { createRng } from '../core/rng.ts'
@@ -58,7 +60,7 @@ export interface GameState {
   offers: Card[]
   outcome: 'won' | 'lost' | null
   banked: number
-  notes: ('reshuffled' | 'notEnoughBounty' | 'runDropped')[]
+  notes: ('reshuffled' | 'notEnoughBounty' | 'runDropped' | 'perksAfterRun')[]
 }
 
 // Builds the title screen state around a loaded save.
@@ -272,6 +274,15 @@ function descend(state: GameState): GameState {
   return { ...state, screen: 'map', run, floor, roomId: null, visited: [], fight: null, typed: null, report: null, offers: [], notes: [] }
 }
 
+// Buys a perk between runs: a run still on the go refuses with a note, a short bank adds the short note, an owned or unknown perk changes nothing.
+function perk(state: GameState, id: PerkId): GameState {
+  if (!isPerkId(id)) return state
+  const result = buyPerk(state.save, id, state.run !== null && state.screen !== 'runEnd')
+  if (result.ok) return { ...state, save: result.save, notes: [] }
+  if (result.reason === 'owned') return state
+  return { ...state, notes: [result.reason === 'run_in_progress' ? 'perksAfterRun' : 'notEnoughBounty'] }
+}
+
 // Answers Continue on each screen that has one; anywhere else it does nothing.
 function continueOn(state: GameState): GameState {
   if (state.screen === 'report') return continueFromReport(state)
@@ -287,7 +298,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return state.screen === 'title' ? beginRun(state, newRun(TUTORIAL_SEED, 'beginner'), tutorialFloor(), true) : state
     case 'startRun': {
       if (state.screen !== 'title') return state
-      const run = newRun(action.seed, action.difficulty)
+      const run = newRun(action.seed, action.difficulty, action.perks ?? [])
       return beginRun(state, run, generateFloor(createRng(action.seed).fork('floor'), { rooms: 8 }), false)
     }
     case 'enterRoom':
@@ -329,5 +340,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return { ...state, saveFailed: !action.ok }
     case 'continueRun':
       return state
+    case 'buyPerk':
+      return perk(state, action.perk)
   }
 }

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent and for an interrupted bug, the floor 1 and floor 2 card bug data, the tougher floor 2 copies of the floor 1 bugs, and the typed-round bugs of both floors with their names and opening lines.
- * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth. The floor 2 spider is its own typed id (spiderEggs) with the floor 1 spider's name, so it can have its own list-version intro, sketch and report while the player still meets the same spider.
+ * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth. The floor 2 spider is its own typed id (spiderEggs) with the floor 1 spider's name, so it can have its own list-version intro, sketch and report while the player still meets the same spider. upcomingIntents is the Linter perk's look ahead: the moves the bug will make, in order. A turn skipped by a raise is not a move and leaves the bug's place in its list where it was, so the look ahead after a skip starts at the move that was skipped.
  */
 import type { FightState } from './fight.ts'
 
@@ -162,6 +162,13 @@ export function toughen(bug: BugDef): BugDef {
     return { ...intent, amount }
   })
   return { ...bug, hp: Math.floor(bug.hp * TOUGH_HP), intents, intentText }
+}
+
+// Returns the next n moves the bug will make, in order from its current one and wrapping round its list; a turn a raise skips is not a move, so it shifts these a turn later without changing them.
+export function upcomingIntents(state: FightState, n: number): Intent[] {
+  const { intents, intentIndex } = state.bug
+  if (intents.length === 0) return []
+  return Array.from({ length: Math.max(0, n) }, (_, i) => intents[(intentIndex + i) % intents.length])
 }
 
 // Returns the intent the bug will carry out at the end of this turn; a bug always has at least one intent.

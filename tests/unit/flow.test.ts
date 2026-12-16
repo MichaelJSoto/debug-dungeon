@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, banking and settings.
+ * Version: 1.3
+ * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, banking, settings, and the perks a run starts with and buying them.
  * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results.
  */
 import { expect, test } from 'vitest'
@@ -508,4 +508,66 @@ test('a seeded greedy run plays through floor 1 and floor 2 to the Hydra', () =>
   expect(s.run!.floorsCleared).toBe(2)
   expect(s.visited.at(-1)).toBe('f2-boss')
   expect(s.visited.every((id) => id.startsWith('f2-'))).toBe(true)
+})
+
+// Checks a startRun with perks starts the run with them, and one with no perks (as every log before The Repo has) starts plain.
+test('startRun applies the perks it carries, and none when it carries none', () => {
+  const perked = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'perk-run', difficulty: 'beginner', perks: ['extraRam', 'warmCache'] })
+  expect(perked.run).toMatchObject({ hp: 45, maxHp: 45, bounty: 15, startBounty: 15, perks: ['extraRam', 'warmCache'] })
+  const plain = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'perk-run', difficulty: 'beginner' })
+  expect(plain.run).toMatchObject({ hp: 40, maxHp: 40, bounty: 0, startBounty: 0, perks: [] })
+  expect(perked.floor).toEqual(plain.floor)
+})
+
+// Checks the first day is the same for everyone: a save that owns every perk still starts the tutorial plain.
+test('perksNeverApplyToTheTutorial', () => {
+  const save = { ...freshSave(), perks: ['extraRam', 'warmCache', 'cleanBuild', 'linter'] as SaveData['perks'] }
+  const s = send(initialGame(save, false), { type: 'startTutorial' })
+  expect(s.run).toMatchObject({ hp: 40, maxHp: 40, bounty: 0, startBounty: 0, perks: [] })
+  expect(s.run!.deck.some((c) => c.upgraded)).toBe(false)
+})
+
+// Checks a Warm cache run that ends without earning anything banks nothing, and one that earns banks only what it earned.
+test('a Warm cache run banks only what the run earned', () => {
+  const start = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'warm-bank', difficulty: 'beginner', perks: ['warmCache'] })
+  const atBoss = { ...start, roomId: 'r3a', visited: ['start', 'r1a', 'r2a', 'r3a'], run: { ...start.run!, hp: 5 } }
+  let s = send(atBoss, { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
+  s = send(s, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  expect(s.screen).toBe('runEnd')
+  expect(s.banked).toBe(0)
+  expect(s.save.bankedBounty).toBe(0)
+  let e = send({ ...atBoss, run: { ...atBoss.run!, bounty: 35 } }, { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
+  e = send(e, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  expect(e.banked).toBe(10)
+})
+
+// Checks buying a perk on the title spends banked Bug Bounty and records the perk, and is never stopped by a finished run.
+test('buyPerk on the title or after a run spends the bank and records the perk', () => {
+  const title = initialGame({ ...freshSave(), bankedBounty: 100 }, false)
+  const bought = send(title, { type: 'buyPerk', perk: 'extraRam' })
+  expect(bought.save.bankedBounty).toBe(40)
+  expect(bought.save.perks).toEqual(['extraRam'])
+  expect(bought.screen).toBe('title')
+  expect(title.save.bankedBounty).toBe(100)
+  let ended = send(beforeBoss('perk-end', { hp: 5 }), { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
+  ended = send(ended, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  expect(ended.screen).toBe('runEnd')
+  const afterEnd = send({ ...ended, save: { ...ended.save, bankedBounty: 60 } }, { type: 'buyPerk', perk: 'extraRam' })
+  expect(afterEnd.save).toMatchObject({ bankedBounty: 0, perks: ['extraRam'] })
+})
+
+// Checks every refusal: too little banked adds the note, an owned perk changes nothing, and a run on the go refuses with its note and spends nothing.
+test('buyPerk refusals in the game flow', () => {
+  const short = send(initialGame({ ...freshSave(), bankedBounty: 79 }, false), { type: 'buyPerk', perk: 'linter' })
+  expect(short.notes).toEqual(['notEnoughBounty'])
+  expect(short.save.bankedBounty).toBe(79)
+  const owned = initialGame({ ...freshSave(), bankedBounty: 500, perks: ['linter'] }, false)
+  expect(send(owned, { type: 'buyPerk', perk: 'linter' })).toBe(owned)
+  const onMap = send(initialGame({ ...freshSave(), bankedBounty: 500 }, false), { type: 'startRun', seed: 'perk-map', difficulty: 'beginner' })
+  const refused = send(onMap, { type: 'buyPerk', perk: 'extraRam' })
+  expect(refused.notes).toEqual(['perksAfterRun'])
+  expect(refused.save).toBe(onMap.save)
+  expect(refused.run).toBe(onMap.run)
+  const bogus = initialGame({ ...freshSave(), bankedBounty: 500 }, false)
+  expect(send(bogus, { type: 'buyPerk', perk: 'bogus' as SaveData['perks'][number] })).toBe(bogus)
 })

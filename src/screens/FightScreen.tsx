@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.8
+ * Version: 1.9
  * Intent: The card fight screen: the bug and its next move, the arena, your HP and Compute, this turn's program, and the hand with End turn.
- * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons. In the tutorial the senior dev's note sits under the bug's header, above the arena, so it never covers the hand; the moth's note changes once the first card is played. An arena that fails to load leaves the fight playable without it and asks whether a newer version is online. Either way the screen tells the runner the fight is up, so Python starts loading only once the fight is on screen. The same after-turn fight also previews this turn's program: the lines a raise would keep from running are greyed as the player builds it, and the bug's header says it is interrupted when the program will make it skip its move. A saved strike() shows as the program's first line. An armed shove, like an armed null pointer, is read out when the turn it hits starts, because by then the header has moved on to the Imp's next move. The bug's name and intent words come from bugForFight, the same bug the fight was started with, so a tough floor 2 room shows its tougher damage numbers, never floor 1's.
+ * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons. In the tutorial the senior dev's note sits under the bug's header, above the arena, so it never covers the hand; the moth's note changes once the first card is played. An arena that fails to load leaves the fight playable without it and asks whether a newer version is online. Either way the screen tells the runner the fight is up, so Python starts loading only once the fight is on screen. The same after-turn fight also previews this turn's program: the lines a raise would keep from running are greyed as the player builds it, and the bug's header says it is interrupted when the program will make it skip its move. A saved strike() shows as the program's first line. An armed shove, like an armed null pointer, is read out when the turn it hits starts, because by then the header has moved on to the Imp's next move. The bug's name and intent words come from bugForFight, the same bug the fight was started with, so a tough floor 2 room shows its tougher damage numbers, never floor 1's. A run started with the Linter perk shows the move after the next one too, from upcomingIntents and in the same bug's words; when this turn's program will interrupt the bug, the next move is the skip and the one after it is the move the bug skipped, since a skipped turn doesn't move the bug on in its list. The tutorial never has perks, so its header is unchanged.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { systemReducedMotion } from '../app/browser.ts'
@@ -12,8 +12,9 @@ import { useUpdateCheck } from '../app/useUpdateCheck.ts'
 import { useRunner } from '../app/RunnerProvider.tsx'
 import { stageScript } from '../arena/stageScript.ts'
 import type { ArenaHandle, StageStep } from '../arena/types.ts'
-import { BUGS, INTERRUPTED_TEXT, currentIntent } from '../core/bugs.ts'
-import type { BugId } from '../core/bugs.ts'
+import { BUGS, INTERRUPTED_TEXT, upcomingIntents } from '../core/bugs.ts'
+import type { BugDef, BugId, Intent } from '../core/bugs.ts'
+import { LINTER_MOVES } from '../core/perks.ts'
 import type { Card } from '../core/cards.ts'
 import { COMPUTE_PER_TURN } from '../core/fight.ts'
 import { cardFace } from '../core/cardText.ts'
@@ -23,6 +24,7 @@ import { announce } from '../ui/LiveRegion.tsx'
 import { StickyNote } from '../ui/StickyNote.tsx'
 import { paletteFor } from '../ui/tokens.ts'
 import { BugHeader, HpBar } from './fight/BugHeader.tsx'
+import type { AfterMove } from './fight/BugHeader.tsx'
 import { Hand } from './fight/Hand.tsx'
 import { NULL_POINT_WARNING, ProgramPanel } from './fight/ProgramPanel.tsx'
 import { usePlayback } from './fight/usePlayback.ts'
@@ -35,6 +37,12 @@ export const RESHUFFLED_NOTE = 'Your draw pile ran out, so your discards were sh
 export const SHOVE_WARNING = 'Shoved: the first block in this turn\'s program loses its indent, so the card under it runs once, outside the block.'
 /** How long after a skip other presses are ignored, so the press that skipped does not also act. */
 const SKIP_GUARD_MS = 400
+
+// Works out the Linter's second line: the skipped move itself when this turn interrupts the bug, otherwise the move after the next one.
+function afterMove(bug: BugDef, moves: Intent[], interrupting: boolean): AfterMove | undefined {
+  const move = interrupting ? moves[0] : moves[1]
+  return move && { kind: move.kind, text: bug.intentText[move.kind] ?? '' }
+}
 
 /** The numbers shown while a turn plays, stepping with each hit and heal. */
 interface Shown {
@@ -224,7 +232,9 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
   }, [fight.turn, shoved])
 
   const anyPlayable = fight.hand.some((c) => c.cost <= fight.player.compute)
-  const intent = currentIntent(fight)
+  const linter = !state.tutorial && (state.run?.perks.includes('linter') ?? false)
+  const moves = upcomingIntents(fight, LINTER_MOVES)
+  const intent = moves[0]
 
   const noteKey = !state.tutorial || state.roomId === null ? null : state.roomId === 'tut-moth' ? mothNoteKey(fight.turn > 1 || fight.program.length > 0) : state.roomId
 
@@ -239,6 +249,7 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
           intent={intent}
           intentText={interrupting ? INTERRUPTED_TEXT : (bug.intentText[intent.kind] ?? '')}
           interrupted={interrupting}
+          after={linter ? afterMove(bug, moves, interrupting) : undefined}
         />
         {noteKey && <DevNote key={noteKey} roomId={noteKey} />}
       </div>

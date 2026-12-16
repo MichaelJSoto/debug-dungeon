@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Keeps a run in progress as its list of actions, so a reload, a closed tab or a new version of the site can carry on the same run, on either floor.
- * Decision: The game reducer is pure, so the actions are the whole run and replaying them rebuilds it exactly; each log also stores where the run stood (screen, room, HP, Bug Bounty, floor) and the bank when it started, and a replay that ends anywhere else, or a save that has banked since, is refused, so a stale or finished run is dropped rather than shown wrong or banked twice. The floor was added to the checkpoint for floor 2 and is optional: a log written by v0.3.0 has none and is read as floor 1, which is the only floor v0.3.0 had, so a run in progress on floor 1 replays and goes on. The log keeps version 1, since its shape only grew.
+ * Decision: The game reducer is pure, so the actions are the whole run and replaying them rebuilds it exactly; each log also stores where the run stood (screen, room, HP, Bug Bounty, floor) and the bank when it started, and a replay that ends anywhere else, or a save that has banked since, is refused, so a stale or finished run is dropped rather than shown wrong or banked twice. The floor was added to the checkpoint for floor 2 and is optional: a log written by v0.3.0 has none and is read as floor 1, which is the only floor v0.3.0 had, so a run in progress on floor 1 replays and goes on. The log keeps version 1, since its shape only grew. A startRun records the perks the run started with (none when absent, as in every older log), so a replay builds the same run whatever the save owns later; buyPerk is never logged, and the app refuses it while a log is kept, so the bank a log started from can't change under it.
  */
+import { isPerkId } from '../core/perks.ts'
 import type { SaveData } from '../core/save.ts'
 import type { GameAction } from './actions.ts'
 import { gameReducer, initialGame } from './flow.ts'
@@ -86,6 +87,12 @@ export function replayRun(save: SaveData, log: RunLog): GameState | null {
   return same ? state : null
 }
 
+// Checks a logged action's perks, if it has any, are a list of known perk ids.
+function knownPerks(action: object): boolean {
+  const perks = (action as { perks?: unknown }).perks
+  return perks === undefined || (Array.isArray(perks) && perks.every(isPerkId))
+}
+
 // Checks stored data has the shape of a run log, with only known action types.
 function isRunLog(value: unknown): value is RunLog {
   if (typeof value !== 'object' || value === null) return false
@@ -96,7 +103,7 @@ function isRunLog(value: unknown): value is RunLog {
     typeof log.build === 'string' &&
     typeof log.bankedAtStart === 'number' &&
     Array.isArray(log.actions) &&
-    log.actions.every((a) => typeof a === 'object' && a !== null && LOGGED_TYPES.has((a as { type?: string }).type ?? '')) &&
+    log.actions.every((a) => typeof a === 'object' && a !== null && LOGGED_TYPES.has((a as { type?: string }).type ?? '') && knownPerks(a)) &&
     typeof check === 'object' &&
     check !== null &&
     typeof check.screen === 'string' &&

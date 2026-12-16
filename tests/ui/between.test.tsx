@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run.
+ * Version: 1.3
+ * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run, whose New run starts with the owned perks.
  * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring.
  */
 import { render, screen, within } from '@testing-library/react'
@@ -302,4 +302,15 @@ test('a run won at the Hydra names it and banks 20% for two floors', () => {
   expect(screen.getByText('The Spaghetti Code Hydra is untangled.')).toBeInTheDocument()
   expect(screen.getByText('You banked 45 Bug Bounty: 25% on Student, plus 20% for 2 floors cleared.', { ignore: NOT_SHOWN })).toBeInTheDocument()
   expect(screen.getByText('Concepts proved this run: Decisions, Loops, Lists, Functions and Errors', { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Checks New run on the run end starts the next run with the perks the save owns.
+test('New run from the run end starts with the owned perks', async () => {
+  const ended = onRunEnd(40)
+  renderAt({ ...ended, save: { ...ended.save, perks: ['extraRam', 'warmCache'] } })
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'New run' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+  expect(screen.getByText('HP 45 of 45', { ignore: NOT_SHOWN })).toBeInTheDocument()
+  expect(screen.getByText('Bug Bounty 15', { ignore: NOT_SHOWN })).toBeInTheDocument()
 })

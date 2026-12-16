@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.1
- * Intent: Unit tests for run state: the starter run, fight rewards, rest and between floors healing, Bug Bounty banking and proving tiers.
+ * Version: 1.2
+ * Intent: Unit tests for run state: the starter run, fight rewards, rest and between floors healing, Bug Bounty banking (Warm cache's starting Bug Bounty left out) and proving tiers.
  * Decision: Tests use the exact numbers from the plan, so a balance change shows up as a failing test before it reaches a player.
  */
 import { expect, test } from 'vitest'
@@ -93,4 +93,14 @@ test('between floors heals 30% of max HP', () => {
 // Checks a run on two floors banks the difficulty base plus 20%.
 test('beginner bank with 100 held and 2 floors cleared is 70', () => {
   expect(bankOnEnd({ ...newRun('s', 'beginner'), bounty: 100, floorsCleared: 2 })).toBe(70)
+})
+
+// Checks Warm cache's 15 starting Bug Bounty is left out of the bank: only what the run earned on top of it is banked, and a run that spent into it banks nothing.
+test('warmCacheIsNotBanked', () => {
+  const warm = newRun('s', 'beginner', ['warmCache'])
+  expect(bankOnEnd(warm)).toBe(0)
+  expect(bankOnEnd({ ...warm, bounty: 115 })).toBe(50)
+  expect(bankOnEnd({ ...warm, bounty: 115, floorsCleared: 2 })).toBe(70)
+  expect(bankOnEnd({ ...warm, bounty: 5 })).toBe(0)
+  expect(bankOnEnd({ ...newRun('s', 'beginner'), bounty: 115 })).toBe(57)
 })

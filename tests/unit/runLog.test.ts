@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Checks the run log: a run in progress is kept as its own list of actions and played back to the same state after a reload, on either floor, and a log from v0.3.0 (before floor 2) still replays on floor 1 or is dropped, never banked twice.
+ * Version: 1.2
+ * Intent: Checks the run log: a run in progress is kept as its own list of actions and played back to the same state after a reload, on either floor, and a log from v0.3.0 (before floor 2) still replays on floor 1 or is dropped, never banked twice; the perks a run starts with are logged in its startRun, and buying a perk is never logged and is refused while a run is saved.
  * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run.
  */
 import { expect, test } from 'vitest'
@@ -337,4 +337,65 @@ test('replay returns null when the checkpoint floor does not match', () => {
   expect(p.log!.check).toMatchObject({ screen: 'map', roomId: null, floor: 2 })
   expect(replayRun(p.state.save, { ...p.log!, check: { ...p.log!.check, floor: 1 } })).toBeNull()
   expect(replayRun(p.state.save, asV030(p.log!))).toBeNull()
+})
+
+// Checks startRun logs the perks it was given, and a replay builds the run from those perks alone: perks the save gains later change nothing about a saved run.
+test('startRunRecordsPerksAndReplayIgnoresLaterPurchases', () => {
+  const save = { ...freshSave(), perks: ['extraRam' as const] }
+  let p = play(fromTitle(save), { type: 'startRun', seed: 'log-perks', difficulty: 'student', perks: ['extraRam'] }, { type: 'enterRoom', roomId: 'start' })
+  p = playFight(p)
+  expect(p.log!.actions[0]).toEqual({ type: 'startRun', seed: 'log-perks', difficulty: 'student', perks: ['extraRam'] })
+  expect(p.state.run!.maxHp).toBe(45)
+  const later = { ...save, perks: ['extraRam' as const, 'warmCache' as const, 'cleanBuild' as const, 'linter' as const] }
+  const replayed = replayRun(later, p.log!)
+  expect(replayed).not.toBeNull()
+  expect(replayed!.run).toEqual(p.state.run)
+  expect(replayed!.run!.perks).toEqual(['extraRam'])
+  const stored = memoryStorage()
+  writeRunLog(stored, p.log!)
+  expect(readRunLog(stored)).toEqual(p.log)
+})
+
+// Checks a startRun with no perks, as every log from before The Repo has, replays with no perks at all.
+test('a log whose startRun has no perks replays with none', () => {
+  const storage = memoryStorage()
+  storage.setItem(RUN_LOG_KEY, V030_LOG)
+  const save = { ...freshSave(), perks: ['extraRam' as const, 'warmCache' as const] }
+  const resumed = replayRun(save, readRunLog(storage)!)
+  expect(resumed!.run).toMatchObject({ hp: 40, maxHp: 40, bounty: 0, startBounty: 0, perks: [] })
+})
+
+// Checks a stored log whose startRun names perks that are not a list of known perk ids is not read as a run log.
+test('readRunLog rejects a startRun with odd perks', () => {
+  const p = play(fromTitle(), { type: 'startRun', seed: 'odd-perks', difficulty: 'student' })
+  for (const perks of ['extraRam', ['bogus'], [1], null]) {
+    const storage = memoryStorage()
+    storage.setItem(RUN_LOG_KEY, JSON.stringify({ ...p.log!, actions: [{ ...p.log!.actions[0], perks }] }))
+    expect(readRunLog(storage)).toBeNull()
+  }
+})
+
+// Checks buying a perk is never logged, and while a run is saved the app refuses it: nothing is spent and the saved run still replays.
+test('buyPerkIsNotLogged', () => {
+  expect(shouldLog({ type: 'buyPerk', perk: 'linter' })).toBe(false)
+  const save = { ...freshSave(), bankedBounty: 200 }
+  let app = appReducer({ game: initialGame(save, false), log: null }, { type: 'startRun', seed: 'buy-log', difficulty: 'student', perks: [] })
+  app = appReducer(app, { type: 'enterRoom', roomId: 'start' })
+  app = appReducer(app, { type: 'toTitle' })
+  expect(app.log).not.toBeNull()
+  const saved = app.log
+  const refused = appReducer(app, { type: 'buyPerk', perk: 'extraRam' })
+  expect(refused.log).toBe(saved)
+  expect(refused.game.save).toBe(app.game.save)
+  expect(refused.game.save.bankedBounty).toBe(200)
+  expect(refused.game.notes).toEqual(['perksAfterRun'])
+  expect(replayRun(refused.game.save, refused.log!)).not.toBeNull()
+
+  const free = appReducer({ game: initialGame(save, false), log: null }, { type: 'buyPerk', perk: 'extraRam' })
+  expect(free.log).toBeNull()
+  expect(free.game.save).toMatchObject({ bankedBounty: 140, perks: ['extraRam'] })
+  const withBuy = { ...saved!, actions: [...saved!.actions, { type: 'buyPerk', perk: 'extraRam' } as GameAction] }
+  const storage = memoryStorage()
+  writeRunLog(storage, withBuy)
+  expect(readRunLog(storage)).toBeNull()
 })

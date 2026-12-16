@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view and where focus goes.
+ * Version: 1.2
+ * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view, where focus goes, and that a new run starts with the owned perks while the first day never does.
  * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here.
  */
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -100,4 +100,22 @@ test('Done closes the settings and returns focus to Settings', async () => {
   await user.click(screen.getByRole('button', { name: 'Done' }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Settings' })).toHaveFocus())
   expect(accentButtons()).toEqual(['Start your first day'])
+})
+
+// Checks the title starts a new run with the perks the save owns, and the first day without any.
+test('Start run passes the owned perks and the first day ignores them', async () => {
+  const user = userEvent.setup()
+  const stored = storedSave([1, 2, 3])
+  const save = JSON.parse(stored['debug-dungeon:save:v2'])
+  stored['debug-dungeon:save:v2'] = JSON.stringify({ ...save, perks: ['extraRam', 'warmCache'] })
+  const { unmount } = render(<App storage={memoryStorage({ initial: stored })} />)
+  await user.click(screen.getByRole('button', { name: 'New run' }))
+  await user.click(screen.getByRole('button', { name: 'Start run' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+  expect(screen.getByText('HP 45 of 45')).toBeInTheDocument()
+  expect(screen.getByText('Bug Bounty 15')).toBeInTheDocument()
+  unmount()
+  render(<App storage={memoryStorage({ initial: stored })} />)
+  await user.click(screen.getByRole('button', { name: 'Play the first day again' }))
+  expect(await screen.findByText('HP 40 of 40')).toBeInTheDocument()
 })

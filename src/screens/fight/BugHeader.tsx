@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: The top of the fight screen: the bug's name, its HP in words and as a bar, the turn number, and its next move as an icon with the move written out in full, or a pause icon when a raise will make it skip that move.
- * Decision: The bar and the icon are decoration for sighted players; the words beside them carry everything, so nothing depends on color or a picture. The bug's name is the screen's heading, so focus lands on it when the fight opens.
+ * Version: 1.3
+ * Intent: The top of the fight screen: the bug's name, its HP in words and as a bar, the turn number, and its next move as an icon with the move written out in full, or a pause icon when a raise will make it skip that move; with the Linter perk, the move after that too.
+ * Decision: The bar and the icon are decoration for sighted players; the words beside them carry everything, so nothing depends on color or a picture. The bug's name is the screen's heading, so focus lands on it when the fight opens. The Linter's second move gets its own line with a visible After that: label, so sighted players and screen readers both read it as the later of the two.
  */
 import type { Intent } from '../../core/bugs.ts'
 
@@ -36,8 +36,23 @@ export function HpBar({ hp, maxHp }: { hp: number; maxHp: number }) {
   )
 }
 
-// Renders the bug's name, HP, the turn and its next move; interrupted swaps the move's icon for a pause sign.
-export function BugHeader(props: { name: string; hp: number; maxHp: number; turn: number; intent: Intent; intentText: string; interrupted?: boolean }) {
+/** The move after the next one, shown only with the Linter perk: its icon kind and its words. */
+export interface AfterMove {
+  kind: Intent['kind']
+  text: string
+}
+
+// Renders the bug's name, HP, the turn and its next move; interrupted swaps the move's icon for a pause sign, and after adds the move that follows it.
+export function BugHeader(props: {
+  name: string
+  hp: number
+  maxHp: number
+  turn: number
+  intent: Intent
+  intentText: string
+  interrupted?: boolean
+  after?: AfterMove
+}) {
   return (
     <header className="bug-header">
       <div className="bug-title">
@@ -55,6 +70,15 @@ export function BugHeader(props: { name: string; hp: number; maxHp: number; turn
         <span className="visually-hidden">Next move: </span>
         <span>{props.intentText}</span>
       </p>
+      {props.after && (
+        <p className="intent intent-after">
+          <IntentIcon kind={props.after.kind} />
+          <span>
+            <span className="intent-label">After that: </span>
+            {props.after.text}
+          </span>
+        </p>
+      )}
     </header>
   )
 }
