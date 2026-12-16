@@ -1,17 +1,32 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.5
+ * Date: 2026-12-16
+ * Version: 1.6
  * Intent: Plays the start of the first day end to end on laptop, tablet and phone sizes: start the tutorial, beat the moth with break and prints, read the bug report, pick a reward card, solve the first typed room in real Python and reach the map, with no console errors and no Content Security Policy problems on the way. A second test takes a seeded run past the Logic Bomb in real Python, through the between floors screen and down to the floor 2 map.
- * Decision: The laptop plays with the keyboard alone (focus and Enter, a key to skip each turn) and the tablet and phone play by tapping, so both ways a player moves through the game are covered on the real game page under the site's own Content Security Policy. The moves themselves live in support/play.ts so the Continue run test plays the same way. The floor 2 test opens the seeded run standing in front of its boss (the test build's ?seed= and ?room=), since a whole greedy floor is already played in the game flow unit tests and playing it here would cost minutes on every push; it runs on the laptop and the phone, one of each way of pressing. A tap resolves before the page takes its click (the keyboard's Enter does not), so after Next challenge the phone could type into the wire it just solved, still locked, or before the new wire's starter code went in, and run the wrong code; each wire now waits for its own Challenge heading and, once CodeMirror holds the code (every wire after the first, since the first may still be in the plain box while CodeMirror loads), for its def line before typing and its last line before Run code.
+ * Decision: The laptop plays with the keyboard alone (focus and Enter, a key to skip each turn) and the tablet and phone play by tapping, so both ways a player moves through the game are covered on the real game page under the site's own Content Security Policy. The moves themselves live in support/play.ts so the Continue run test plays the same way. The floor 2 test opens the seeded run standing in front of its boss (the test build's ?seed= and ?room=), since a whole greedy floor is already played in the game flow unit tests and playing it here would cost minutes on every push; it runs on the laptop and the phone, one of each way of pressing. A tap resolves before the page takes its click (the keyboard's Enter does not), so after Next challenge the phone could type into the wire it just solved, still locked, or before the new wire's starter code went in, and run the wrong code; each wire now waits for its own Challenge heading and, once CodeMirror holds the code (every wire after the first, since the first may still be in the plain box while CodeMirror loads), for its def line before typing and its last line before Run code. Those waits pass on the phone and wire 3 still never shows Continue, and the cause can't be pinned without a browser (the phone is the only project here where CodeMirror edits through Android's EditContext), so when a wire's Next challenge or Continue never shows, the test prints the page's visible text and the editor's exact code to the job log before it fails.
  */
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { saveShot } from './support/shots.ts'
 import { BOOT_WAIT, beatTheMoth, press, problems, selectAllCode } from './support/play.ts'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 
 /** The projects that walk down to floor 2: a laptop with the keyboard and a phone with taps. */
 const FLOOR_2_PROJECTS = ['desktop', 'phone']
+
+// Diagnostic for the phone's floor 2 failure: prints the page's visible text (test rows, error notes, which button shows) and the editor's exact code, quoted so spaces and line breaks show, to the CI job log.
+async function logTypedScreen(page: Page, wire: string): Promise<void> {
+  const seen = await page.evaluate(() => {
+    const lines = [...document.querySelectorAll('.cm-content .cm-line')].map((line) => line.textContent ?? '')
+    const plain = document.querySelector<HTMLTextAreaElement>('.editor-box textarea')
+    return {
+      screen: document.body.innerText,
+      code: lines.length > 0 ? lines.join('\n') : (plain?.value ?? '(no editor on screen)'),
+      focus: document.activeElement?.outerHTML.slice(0, 120) ?? '(nothing focused)',
+    }
+  })
+  console.log(`[floor 2, ${wire}] page text:\n${seen.screen}\n[floor 2, ${wire}] editor code: ${JSON.stringify(seen.code)}\n[floor 2, ${wire}] focus: ${seen.focus}`)
+}
 
 // Plays from the title to the map after the first typed room.
 test('the first day plays from the title to the map with no errors', async ({ page }) => {
@@ -68,7 +83,13 @@ test('a seeded run beats the Logic Bomb and goes down to floor 2', async ({ page
     if (i > 0) await expect(editor).toContainText(lines[lines.length - 1].trim())
     await press(page, page.getByRole('button', { name: 'Run code' }))
     const next = page.getByRole('button', { name: i + 1 < wires.length ? 'Next challenge' : 'Continue' })
-    await expect(next).toBeVisible(BOOT_WAIT)
+    // Diagnostic: on a failed wait, leave what the screen and the editor held in the log, then fail as before.
+    await expect(next)
+      .toBeVisible(BOOT_WAIT)
+      .catch(async (error: unknown) => {
+        await logTypedScreen(page, id)
+        throw error
+      })
     await press(page, next)
   }
 
