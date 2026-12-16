@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: Checks the sandboxed Python runner's walls in Node, and the three floor 2 behavior checks (usesTry, noGlobal, callsFunction) through it: a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no route through gc to the Pyodide API, an interrupt that keeps working after each of the named attack rounds (and the terminate path for a finalizer chain the reset does not stop), no network, and fresh state after the listed tampering rounds.
+ * Version: 1.3
+ * Intent: Checks the sandboxed Python runner's walls in Node, and the behavior checks through it (usesTry, noGlobal, callsFunction by any load of the callee's name outside nested defs and lambdas, usesLoop counting comprehensions, and a check's why line carried into the result): a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no route through gc to the Pyodide API, an interrupt that keeps working after each of the named attack rounds (and the terminate path for a finalizer chain the reset does not stop), no network, and fresh state after the listed tampering rounds.
  * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes.
  */
 import { afterEach, describe, expect, test } from 'vitest'
@@ -510,6 +510,36 @@ const BITE_CALLED_OUTSIDE = [
 /** A bites that calls bite inside a generator expression, which still counts as calling it from bites' body. */
 const BITE_IN_GENERATOR = ['def bite(power):', '    return power * 2', '', 'def bites(powers):', '    return sum(bite(p) for p in powers)'].join('\n')
 
+/** A bites that hands bite to map, which names bite without calling it in bites' own code. */
+const BITE_IN_MAP = ['def bite(power):', '    return power * 2', '', 'def bites(powers):', '    return sum(map(bite, powers))'].join('\n')
+
+/** A bites that keeps bite under another name and calls it through that name. */
+const BITE_BY_ALIAS = ['def bite(power):', '    return power * 2', '', 'def bites(powers):', '    b = bite', '    return sum(b(p) for p in powers)'].join('\n')
+
+/** A bites whose only mention of bite sits in a nested def it never calls. */
+const BITE_IN_UNUSED_DEF = [
+  'def bite(power):',
+  '    return power * 2',
+  '',
+  'def bites(powers):',
+  '    def unused():',
+  '        return bite(1)',
+  '    return sum(p * 2 for p in powers)',
+].join('\n')
+
+/** A bites whose only mention of bite sits in a lambda it never calls. */
+const BITE_IN_UNUSED_LAMBDA = [
+  'def bite(power):',
+  '    return power * 2',
+  '',
+  'def bites(powers):',
+  '    f = lambda: bite(0)',
+  '    return sum(p * 2 for p in powers)',
+].join('\n')
+
+/** An untangle written as a list comprehension, the idiomatic way to keep the heads that aren't knots. */
+const UNTANGLE_COMPREHENSION = ['def untangle(heads):', '    return [h for h in heads if h != "knot"]'].join('\n')
+
 describe('floor 2 behavior checks', { timeout: 60_000 }, () => {
   // Returns whether each behavior check passed for one round, by kind.
   async function checks(r: PythonRunner, id: string, code: string): Promise<Record<string, boolean>> {
@@ -542,5 +572,43 @@ describe('floor 2 behavior checks', { timeout: 60_000 }, () => {
     expect(await checks(r, 'hydra-2', BITE_IN_GENERATOR)).toEqual({ callsFunction: true })
     expect(await checks(r, 'hydra-2', PYTHON_CHALLENGES['hydra-2'].wrongAnswers[0].code)).toEqual({ callsFunction: false })
     expect(await checks(r, 'hydra-2', BITE_CALLED_OUTSIDE)).toEqual({ callsFunction: false })
+  })
+
+  // Checks callsFunction passes a bites that uses bite without a direct call: handed to map, or called through another name.
+  test('callsFunction passes bite handed to map or called through an alias', async () => {
+    const r = await startRunner()
+    for (const code of [BITE_IN_MAP, BITE_BY_ALIAS]) {
+      const result = await r.run('hydra-2', code)
+      expect(result.behavior.map((b) => b.passed), code).toEqual([true])
+      expect(result.status, code).toBe('passed')
+    }
+  })
+
+  // Checks callsFunction fails a bites whose only bite sits in a nested def or lambda that never runs, and the copied code still fails.
+  test('callsFunction does not count bite inside a nested def or lambda', async () => {
+    const r = await startRunner()
+    expect(await checks(r, 'hydra-2', BITE_IN_UNUSED_DEF)).toEqual({ callsFunction: false })
+    expect(await checks(r, 'hydra-2', BITE_IN_UNUSED_LAMBDA)).toEqual({ callsFunction: false })
+    expect(await checks(r, 'hydra-2', PYTHON_CHALLENGES['hydra-2'].wrongAnswers[0].code)).toEqual({ callsFunction: false })
+  })
+
+  // Checks a callsFunction row carries the check's own why line through the runner when it fails, when the code doesn't parse, and when it passes (the screen holds it back then).
+  test('callsFunction carries its why line in the round result', async () => {
+    const r = await startRunner()
+    const why = 'Copying the same code into two places is how spaghetti starts. Call bite() instead.'
+    const failed = await r.run('hydra-2', PYTHON_CHALLENGES['hydra-2'].wrongAnswers[0].code)
+    expect(failed.behavior).toEqual([{ kind: 'callsFunction', passed: false, why }])
+    const broken = await r.run('hydra-2', 'def bites(powers):\n    return (')
+    expect(broken.behavior).toEqual([{ kind: 'callsFunction', passed: false, why }])
+    const passed = await r.run('hydra-2', PYTHON_CHALLENGES['hydra-2'].reference)
+    expect(passed.behavior).toEqual([{ kind: 'callsFunction', passed: true, why }])
+  })
+
+  // Checks usesLoop counts a list comprehension, so hydra-1's idiomatic answer passes.
+  test('usesLoop counts a comprehension as a loop', async () => {
+    const r = await startRunner()
+    const result = await r.run('hydra-1', UNTANGLE_COMPREHENSION)
+    expect(result.behavior).toEqual([{ kind: 'usesLoop', passed: true }])
+    expect(result.status).toBe('passed')
   })
 })

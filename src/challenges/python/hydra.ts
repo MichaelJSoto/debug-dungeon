@@ -1,14 +1,17 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.0
+ * Version: 1.1
  * Intent: The Spaghetti Code Hydra boss's three typed rounds, one per head: untangle a list, make one function call another, and count past bad text with try.
- * Decision: The heads cover tiers 4, 5 and 6 in order, so beating the Hydra proves all three. hydra-2 defines bite before bites, so the editor opens on bite and the copied-code wrong answer gets every value right and is caught only by the callsFunction check, with the spec's own why line. Function rounds test an empty list where the input allows one.
+ * Decision: The heads cover tiers 4, 5 and 6 in order, so beating the Hydra proves all three. hydra-2 defines bite before bites, so the editor opens on bite and the copied-code wrong answer gets every value right and is caught only by the callsFunction check; the check itself carries the spec's why line, so the player reads it under the failed rule, and the wrong answer keeps the same line. Function rounds test an empty list where the input allows one.
  */
 import type { Challenge } from '../types.ts'
 
 /** What a failed test costs on any Hydra head. */
 const HYDRA_DAMAGE = 7
+
+/** Why hydra-2 asks bites to use bite, shown under its failed callsFunction rule and given for the copied-code wrong answer. */
+const COPY_WHY = 'Copying the same code into two places is how spaghetti starts. Call bite() instead.'
 
 /** The Spaghetti Code Hydra's typed rounds, keyed by id. */
 export const HYDRA_CHALLENGES: Record<string, Challenge> = {
@@ -74,7 +77,7 @@ export const HYDRA_CHALLENGES: Record<string, Challenge> = {
       { args: [[1, 2, 3]], expected: 12 },
       { args: [[5, 0]], expected: 10 },
     ],
-    behaviorChecks: [{ kind: 'callsFunction', caller: 'bites', callee: 'bite' }],
+    behaviorChecks: [{ kind: 'callsFunction', caller: 'bites', callee: 'bite', why: COPY_WHY }],
     reference: [
       'def bite(power):',
       '    return power * 2',
@@ -97,7 +100,7 @@ export const HYDRA_CHALLENGES: Record<string, Challenge> = {
           '        total += power * 2',
           '    return total',
         ].join('\n'),
-        why: 'Copying the same code into two places is how spaghetti starts. Call bite() instead.',
+        why: COPY_WHY,
       },
       {
         code: [

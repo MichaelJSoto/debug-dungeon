@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Layout and look of the typed round screen: the speaker and numbers, the challenge, hints, the editor, Run code, the test list, printed output and the code keys row.
- * Decision: One readable column that never gets wider than a line of code wants, so the editor and the test list line up on every screen. The editor uses JetBrains Mono at the body size and wraps long lines instead of scrolling sideways. Passed and Didn't pass are words beside a drawn check or cross, so color only backs them up. On touch screens the code keys sit fixed at the bottom, and the screen leaves room for them so nothing hides under the row.
+ * Decision: One readable column that never gets wider than a line of code wants, so the editor and the test list line up on every screen. The editor uses JetBrains Mono at the body size and wraps long lines instead of scrolling sideways. Passed and Didn't pass are words beside a drawn check or cross, so color only backs them up. A failed rule's why line takes its own full-width line under the rule in the soft ink, so it reads as an explanation, not another check. On touch screens the code keys sit fixed at the bottom, and the screen leaves room for them so nothing hides under the row.
  */
 .typed {
   width: min(100%, 48rem);
@@ -230,6 +230,13 @@
 
 .test-values {
   display: contents;
+}
+
+/* A failed rule's why line: its own line under the rule, past the mark so it lines up with the verdict. */
+.test-why {
+  flex-basis: 100%;
+  padding-left: calc(22px + 0.6rem);
+  color: var(--ink-soft);
 }
 
 /* Printed output: Expected and Got as two columns, each with its lines under its name. */

@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Proves every Python challenge in real Python: its reference passes and every listed wrong answer fails or errors, and floor 2's wrong answers fail for the reason their why line names.
  * Decision: One Pyodide instance is loaded for the whole file and every challenge runs through runChallenge, the same path the game uses, so a weak test set shows up here and is fixed in the challenge data. The reasons live in this file, by challenge id and wrong answer position, so the challenge data stays the shape the game reads.
  */
@@ -39,7 +39,7 @@ describe.each(Object.values(PYTHON_CHALLENGES))('$id', (challenge) => {
     expect(result.status).toBe('passed')
     expect(result.tests.length).toBe(challenge.valueTests.length)
     expect(result.tests.every((t) => t.passed)).toBe(true)
-    expect(result.behavior).toEqual(challenge.behaviorChecks.map((c) => ({ kind: c.kind, passed: true })))
+    expect(result.behavior).toEqual(challenge.behaviorChecks.map((c) => ({ kind: c.kind, passed: true, ...(c.why === undefined ? {} : { why: c.why }) })))
   })
 
   // Checks that each listed wrong answer is caught, by a failed test or an error.

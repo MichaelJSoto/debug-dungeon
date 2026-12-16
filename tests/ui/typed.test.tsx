@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: Checks the typed round screen: the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output and the code keys.
+ * Version: 1.4
+ * Intent: Checks the typed round screen: the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, and a failed behavior row's why line.
  * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test.
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -17,6 +17,8 @@ import type { GameState } from '../../src/game/flow.ts'
 import { TIMEOUT_MESSAGE } from '../../src/runner/messages.ts'
 import type { PythonRunner } from '../../src/runner/pythonRunner.ts'
 import type { RoundResult } from '../../src/runner/types.ts'
+import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
+import { TestList } from '../../src/screens/typed/TestList.tsx'
 import { memoryStorage } from './support/memoryStorage.ts'
 
 /** Text matchers skip the live region, which repeats notes for screen readers. */
@@ -372,4 +374,38 @@ test('Tab indents in the editor, and Escape then Tab leaves it', async () => {
   await user.keyboard('{Escape}{Tab}')
   expect(box).not.toHaveFocus()
   expect(screen.getByText('In the editor, Tab indents. Press Escape, then Tab, to move on.')).toBeInTheDocument()
+})
+
+/** hydra-2's why line for a bites that copies bite's code. */
+const HYDRA_WHY = 'Copying the same code into two places is how spaghetti starts. Call bite() instead.'
+
+// Makes a hydra-2 result whose values all pass and whose callsFunction row has the given verdict and why line.
+function hydra2Result(passed: boolean, why?: string): RoundResult {
+  return {
+    status: passed ? 'passed' : 'failed',
+    tests: [{ label: 'bites([3])', passed: true, expected: '6', got: '6' }],
+    behavior: [{ kind: 'callsFunction', passed, ...(why === undefined ? {} : { why }) }],
+    stdout: '',
+  }
+}
+
+// Checks a failed behavior row shows its why line under the rule.
+test('a failed behavior row with a why line shows it', () => {
+  render(<TestList result={hydra2Result(false, HYDRA_WHY)} challenge={PYTHON_CHALLENGES['hydra-2']} shown={2} />)
+  const row = within(screen.getByRole('list', { name: 'Tests' })).getAllByRole('listitem')[1]
+  expect(row).toHaveTextContent(`Didn't pass bites() calls bite() ${HYDRA_WHY}`)
+  expect(within(row).getByText(HYDRA_WHY)).toHaveClass('test-why')
+})
+
+// Checks a failed behavior row with no why line shows only the rule, and a passed row holds its why line back.
+test('a behavior row without a why line, or one that passed, shows nothing extra', () => {
+  const { unmount } = render(<TestList result={hydra2Result(false)} challenge={PYTHON_CHALLENGES['hydra-2']} shown={2} />)
+  let row = within(screen.getByRole('list', { name: 'Tests' })).getAllByRole('listitem')[1]
+  expect(row).toHaveTextContent(/^Didn't pass bites\(\) calls bite\(\)$/)
+  expect(row.querySelector('.test-why')).toBeNull()
+  unmount()
+  render(<TestList result={hydra2Result(true, HYDRA_WHY)} challenge={PYTHON_CHALLENGES['hydra-2']} shown={2} />)
+  row = within(screen.getByRole('list', { name: 'Tests' })).getAllByRole('listitem')[1]
+  expect(row).toHaveTextContent(/^Passed bites\(\) calls bite\(\)$/)
+  expect(screen.queryByText(HYDRA_WHY)).toBeNull()
 })

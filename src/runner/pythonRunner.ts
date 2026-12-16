@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.0
+ * Version: 1.1
  * Intent: The game's way to run a player's Python: one sandboxed worker runs rounds one at a time with a time limit, and a warm spare stands by to replace it.
  * Decision: A round that runs past timeoutMs is answered as a timeout at once and the worker is interrupted, with the interrupt written again every INTERRUPT_REPEAT_MS because Pyodide reads and then clears the flag in two steps and can wipe a write that lands between them; only if it stays silent for graceMs more is it terminated and the spare promoted, so a stuck loop costs one round, never the run. The worker factory is an option so Node tests can supply worker threads. Every reply is checked before it is used: a worker that already booted cannot boot or fail its boot again, and a reply whose shape or id matches no pending round is dropped, so a forged message cannot end the session. A worker whose per-round reset fails is replaced and the round runs again on the spare (once), so a reset failure never costs the player a round.
  */
@@ -75,11 +75,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-// Says whether a value has the RoundResult shape: a known status, test and behavior lists of objects, text stdout and an optional error object.
+// Says whether a behavior row is an object whose why line, if it has one, is text the screen can show.
+function isBehaviorRow(value: unknown): boolean {
+  return isRecord(value) && (value.why === undefined || typeof value.why === 'string')
+}
+
+// Says whether a value has the RoundResult shape: a known status, test and behavior lists of objects (a behavior why line only as text), text stdout and an optional error object.
 function isRoundResult(value: unknown): value is RoundResult {
   if (!isRecord(value) || !STATUSES.has(value.status) || typeof value.stdout !== 'string') return false
   if (!Array.isArray(value.tests) || !value.tests.every(isRecord)) return false
-  if (!Array.isArray(value.behavior) || !value.behavior.every(isRecord)) return false
+  if (!Array.isArray(value.behavior) || !value.behavior.every(isBehaviorRow)) return false
   return value.error === undefined || isRecord(value.error)
 }
 
