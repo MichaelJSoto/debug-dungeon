@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: Plays the start of the first day end to end on laptop, tablet and phone sizes: start the tutorial, beat the moth with break and prints, read the bug report, pick a reward card, solve the first typed room in real Python and reach the map, with no console errors and no Content Security Policy problems on the way. A second test takes a seeded run past the Logic Bomb in real Python, through the between floors screen and down to the floor 2 map.
- * Decision: The laptop plays with the keyboard alone (focus and Enter, a key to skip each turn) and the tablet and phone play by tapping, so both ways a player moves through the game are covered on the real game page under the site's own Content Security Policy. The moves themselves live in support/play.ts so the Continue run test plays the same way. The floor 2 test opens the seeded run standing in front of its boss (the test build's ?seed= and ?room=), since a whole greedy floor is already played in the game flow unit tests and playing it here would cost minutes on every push; it runs on the laptop and the phone, one of each way of pressing.
+ * Decision: The laptop plays with the keyboard alone (focus and Enter, a key to skip each turn) and the tablet and phone play by tapping, so both ways a player moves through the game are covered on the real game page under the site's own Content Security Policy. The moves themselves live in support/play.ts so the Continue run test plays the same way. The floor 2 test opens the seeded run standing in front of its boss (the test build's ?seed= and ?room=), since a whole greedy floor is already played in the game flow unit tests and playing it here would cost minutes on every push; it runs on the laptop and the phone, one of each way of pressing. A tap resolves before the page takes its click (the keyboard's Enter does not), so after Next challenge the phone could type into the wire it just solved, still locked, or before the new wire's starter code went in, and run the wrong code; each wire now waits for its own Challenge heading and, once CodeMirror holds the code (every wire after the first, since the first may still be in the plain box while CodeMirror loads), for its def line before typing and its last line before Run code.
  */
 import { expect, test } from '@playwright/test'
 import { saveShot } from './support/shots.ts'
@@ -58,10 +58,14 @@ test('a seeded run beats the Logic Bomb and goes down to floor 2', async ({ page
   await expect(page.getByRole('heading', { level: 1, name: 'Logic Bomb' })).toBeVisible()
   const wires = ['bomb-1', 'bomb-2', 'bomb-3']
   for (const [i, id] of wires.entries()) {
+    const lines = PYTHON_CHALLENGES[id].reference.split('\n')
     const editor = page.getByRole('textbox', { name: 'Your Python' })
+    await expect(page.getByRole('heading', { level: 2, name: `Challenge ${i + 1} of ${wires.length}` })).toBeVisible()
+    if (i > 0) await expect(editor).toContainText(lines[0])
     await editor.focus()
     await selectAllCode(page)
     await page.keyboard.insertText(PYTHON_CHALLENGES[id].reference)
+    if (i > 0) await expect(editor).toContainText(lines[lines.length - 1].trim())
     await press(page, page.getByRole('button', { name: 'Run code' }))
     const next = page.getByRole('button', { name: i + 1 < wires.length ? 'Next challenge' : 'Continue' })
     await expect(next).toBeVisible(BOOT_WAIT)
