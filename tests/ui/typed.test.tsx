@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
- * Intent: Checks the typed round screen: the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, and a failed behavior row's why line.
+ * Version: 1.5
+ * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, and a failed behavior row's why line.
  * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test.
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -10,6 +10,8 @@ import { userEvent } from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '../../src/App.tsx'
 import type { ArenaHandle } from '../../src/arena/types.ts'
+import { TYPED_BUGS } from '../../src/core/bugs.ts'
+import type { Room } from '../../src/core/floor.ts'
 import { startTypedFight } from '../../src/core/typedFight.ts'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
 import { gameReducer, initialGame } from '../../src/game/flow.ts'
@@ -154,6 +156,17 @@ test('a passed elite round shows the bug report after Continue', async () => {
   await user.click(screen.getByRole('button', { name: 'Run code' }))
   await user.click(await screen.findByRole('button', { name: 'Continue' }, RUN_WAIT))
   expect(screen.getByRole('heading', { level: 2, name: 'What it did' })).toBeInTheDocument()
+})
+
+// Checks a floor 2 boss room opens in the Hydra's voice: its name as the heading and the spec's intro, before its first head.
+test("a Hydra room shows the Hydra's name and intro", () => {
+  const base = typedRoom('boss')
+  const room: Room = { id: 'f2-boss', kind: 'boss', bugId: 'spaghettiHydra', next: [], challengeIds: ['hydra-1', 'hydra-2', 'hydra-3'] }
+  const typed = startTypedFight(room, { hp: base.run!.hp, maxHp: base.run!.maxHp }, 0)
+  renderTyped({ ...base, roomId: room.id, typed }, fakeRunner([]))
+  expect(screen.getByRole('heading', { level: 1, name: 'Spaghetti Code Hydra' })).toBeInTheDocument()
+  expect(screen.getByText(TYPED_BUGS.spaghettiHydra.intro)).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: 'Challenge 1 of 3' })).toBeInTheDocument()
 })
 
 // Checks the boss poses its three challenges one after another.

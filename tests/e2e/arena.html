@@ -2,9 +2,9 @@
 <!--
   Programmer: Michael Soto
   Date: 2026-12-15
-  Version: 1.0
+  Version: 1.1
   Intent: Bare test page that mounts the fight arena so Playwright can draw every bug and play turn steps on it.
-  Decision: Only built in test mode, so it never ships; the stage is the same 16 by 9 box the fight screen will use, on the paper background.
+  Decision: Only built in test mode, so it never ships; the stage is the same 16 by 9 box the fight screen uses, 640 pixels wide on a desktop and the full width of a narrower screen (360 pixels on a small phone), on the paper background.
 -->
 <html lang="en">
   <head>
@@ -13,7 +13,7 @@
     <title>Arena test page</title>
     <style>
       body { margin: 0; background: #f6f1e7; }
-      #stage { width: 640px; height: 360px; }
+      #stage { width: 640px; max-width: 100%; aspect-ratio: 16 / 9; }
     </style>
   </head>
   <body>

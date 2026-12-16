@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The bug report card shown after every fight: what the bug did, the one-line fix in real Python, and the concept it teaches.
- * Decision: The design doc calls this card "where the learning sticks", so each fix is a real line of Python a player would write, not a game term, and each concept names the idea in plain words. Tiers match the concept tiers in the design doc: 1 basics, 2 decisions, 3 loops. The Race Condition Rats' report is played as a light joke, as the design asks, and its fix is the line real Python uses to make threads take turns.
+ * Decision: The design doc calls this card "where the learning sticks", so each fix is a real line of Python a player would write, not a game term, and each concept names the idea in plain words. Tiers match the concept tiers in the design doc: 1 basics, 2 decisions, 3 loops on floor 1, then 4 collections, 5 functions, 6 errors on floor 2. The Race Condition Rats' report is played as a light joke, as the design asks, and its fix is the line real Python uses to make threads take turns. The floor 2 spider has its own list-version card at tier 4 (spec call 15). Like the Logic Bomb, the Hydra tests several tiers but its card names the one its joke is about: copied code is how spaghetti starts, so its fix calls a function and its tier is 5.
  */
 import type { AnyBugId } from '../core/bugs.ts'
 
@@ -15,8 +15,8 @@ export interface BugReport {
   fix: string
   /** The concept, in a few words. */
   concept: string
-  /** The concept tier: 1 basics, 2 decisions, 3 loops. */
-  tier: 1 | 2 | 3
+  /** The concept tier: 1 basics, 2 decisions, 3 loops, 4 collections, 5 functions, 6 errors. */
+  tier: 1 | 2 | 3 | 4 | 5 | 6
 }
 
 /** The report for every bug, card and typed. */
@@ -68,5 +68,29 @@ export const BUG_REPORTS: Record<AnyBugId, BugReport> = {
     fix: 'if wire < 0:',
     concept: 'Decisions and loops working together',
     tier: 2,
+  },
+  typeErrorToad: {
+    whatItDid: 'It kept its flies as text and tried to add a number to them, which Python refuses with a TypeError. int() fixes that, until the text says "lots" and int() raises a ValueError instead.',
+    fix: 'except ValueError:',
+    concept: 'Catching the error you expect with try and except',
+    tier: 6,
+  },
+  scopeCreep: {
+    whatItDid: 'It reached outside its own function to change things that were never handed to it. A function that only uses its arguments and hands back its answer with return stays inside its box.',
+    fix: 'return size + step',
+    concept: 'Functions take arguments and return an answer',
+    tier: 5,
+  },
+  spiderEggs: {
+    whatItDid: 'It reached for eggs[len(eggs)], one past the end of the nest. A nest of 3 eggs has the indexes 0, 1 and 2, so that reach raised an IndexError.',
+    fix: 'return eggs[-1]',
+    concept: 'List indexes start at 0, and -1 is the last item',
+    tier: 4,
+  },
+  spaghettiHydra: {
+    whatItDid: 'Its three heads were knotted together: a list full of knots, the same sum copied into two places, and text that was not always a number. Each head came loose once one idea sat in one place.',
+    fix: 'total += bite(power)  # call it, do not copy it',
+    concept: 'Lists, functions and errors working together',
+    tier: 5,
   },
 }

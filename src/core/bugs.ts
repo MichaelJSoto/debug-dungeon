@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
- * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent and for an interrupted bug, the floor 1 and floor 2 card bug data, the tougher floor 2 copies of the floor 1 bugs, and the typed-round bugs.
- * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth.
+ * Version: 1.5
+ * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent and for an interrupted bug, the floor 1 and floor 2 card bug data, the tougher floor 2 copies of the floor 1 bugs, and the typed-round bugs of both floors with their names and opening lines.
+ * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth. The floor 2 spider is its own typed id (spiderEggs) with the floor 1 spider's name, so it can have its own list-version intro, sketch and report while the player still meets the same spider.
  */
 import type { FightState } from './fight.ts'
 
@@ -23,8 +23,8 @@ export const INTERRUPTED_TEXT = 'Interrupted: skips its next move.'
 /** Every card bug in the game, floor 1 and floor 2. */
 export type BugId = 'nullPointerBeetle' | 'syntaxSlug' | 'typoTermite' | 'infiniteLoopMoth' | 'indentationImp' | 'raceConditionRats'
 
-/** The bugs fought by typing real Python instead of playing cards. */
-export type TypedBugId = 'offByOneSpider' | 'logicBomb'
+/** The bugs fought by typing real Python instead of playing cards: floor 1's spider and Logic Bomb, floor 2's three elites and the Hydra. */
+export type TypedBugId = 'offByOneSpider' | 'logicBomb' | 'typeErrorToad' | 'scopeCreep' | 'spiderEggs' | 'spaghettiHydra'
 
 /** Any bug in the game, card or typed. */
 export type AnyBugId = BugId | TypedBugId
@@ -36,7 +36,7 @@ export interface TypedBugDef {
   intro: string
 }
 
-/** The floor 1 elite and boss, fought in typed rounds; their challenges live in src/challenges. */
+/** The elites and bosses of both floors, fought in typed rounds; their challenges live in src/challenges. */
 export const TYPED_BUGS: Record<TypedBugId, TypedBugDef> = {
   offByOneSpider: {
     id: 'offByOneSpider',
@@ -47,6 +47,26 @@ export const TYPED_BUGS: Record<TypedBugId, TypedBugDef> = {
     id: 'logicBomb',
     name: 'Logic Bomb',
     intro: 'The Logic Bomb has three wires. Fix them one at a time.',
+  },
+  typeErrorToad: {
+    id: 'typeErrorToad',
+    name: 'Type Error Toad',
+    intro: 'The Type Error Toad keeps its fly count as text and then tries to do sums with it. Turn the text into a number, and have a plan for when it isn\'t one.',
+  },
+  scopeCreep: {
+    id: 'scopeCreep',
+    name: 'Scope Creep',
+    intro: 'Scope Creep was asked to grow one thing and has been spreading past its own box ever since. Keep the growing inside the function.',
+  },
+  spiderEggs: {
+    id: 'spiderEggs',
+    name: 'Off-by-One Spider',
+    intro: 'The Off-by-One Spider is back with a nest of eggs, and it still reaches one past the end. Find the last egg to get past.',
+  },
+  spaghettiHydra: {
+    id: 'spaghettiHydra',
+    name: 'Spaghetti Code Hydra',
+    intro: 'The Spaghetti Code Hydra has three heads, and every one is tangled with another. Untangle them one at a time.',
   },
 }
 

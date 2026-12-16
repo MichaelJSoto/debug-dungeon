@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule, and how a raise and for h in hits show.
  * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules.
  */
@@ -19,6 +19,7 @@ import { startFight } from '../../src/core/fight.ts'
 import { createRng } from '../../src/core/rng.ts'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
 import { gameReducer, initialGame } from '../../src/game/flow.ts'
+import { SHOVE_WARNING } from '../../src/screens/FightScreen.tsx'
 import { NULL_POINT_WARNING } from '../../src/screens/fight/ProgramPanel.tsx'
 import type { GameState } from '../../src/game/flow.ts'
 import { memoryStorage } from './support/memoryStorage.ts'
@@ -247,6 +248,16 @@ test('an armed null pointer warns on the turn it hits and not before or after', 
   await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(NULL_POINT_WARNING))
   await endTurnInto(4)
   expect(programPanel()).not.toHaveTextContent(NULL_POINT_WARNING)
+}, 15_000)
+
+// Checks an armed shove is read out at the start of the turn it hits, since the bug's header has moved on to its next move by then.
+test('an armed shove is read out on the turn it hits', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['print', 'assign', 'break', 'tryExcept', 'squash'], { bug: 'indentationImp' }))
+  expect(screen.getByTestId('live-region')).not.toHaveTextContent(SHOVE_WARNING)
+  await user.click(screen.getByRole('button', { name: 'End turn' }))
+  await waitFor(() => expect(screen.getByText('Turn 2')).toBeInTheDocument(), PLAYBACK_WAIT)
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(SHOVE_WARNING))
 }, 15_000)
 
 // Checks the reshuffle note shows after a turn that ran the draw pile out.

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: Browser checks for the fight arena: Phaser loads under the site's Content Security Policy, every bug draws, a turn plays without errors, and the canvas stays out of the way of screen readers and taps.
- * Decision: Runs on the bare arena test page under vite preview with the real headers, and keeps a screenshot of every bug for review, since how a sketch looks can only be judged by eye.
+ * Version: 1.1
+ * Intent: Browser checks for the fight arena: Phaser loads under the site's Content Security Policy, every bug draws, the floor 2 bugs draw at 360 pixels wide as well as on a desktop, a turn plays without errors, and the canvas stays out of the way of screen readers and taps.
+ * Decision: Runs on the bare arena test page under vite preview with the real headers, and keeps a screenshot of every bug for review, since how a sketch looks can only be judged by eye. The floor 2 bugs are also drawn on a 360 pixel wide page, the narrowest phone the game supports, so a shape that only crowds the edge when small shows up in review.
  */
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -12,6 +12,9 @@ import type { StageStep } from '../../src/arena/types.ts'
 import { saveShot } from './support/shots.ts'
 
 const errors = new WeakMap<Page, string[]>()
+
+/** The arena subjects floor 2 adds, drawn again at 360 pixels wide. */
+const FLOOR_2_SUBJECTS = ['indentationImp', 'raceConditionRats', 'typeErrorToad', 'scopeCreep', 'spiderEggs', 'spaghettiHydra'] as const
 
 // Collects console errors and opens the arena test page, waiting until Phaser has started.
 test.beforeEach(async ({ page }) => {
@@ -46,6 +49,24 @@ test('every bug draws', async ({ page }) => {
     await page.waitForTimeout(150)
     await saveShot(page, `arena-${id}`)
   }
+})
+
+// Runs the floor 2 captures on a page the width of a small phone; the desktop captures come from every bug draws above.
+test.describe('at 360 pixels wide', () => {
+  test.use({ viewport: { width: 360, height: 780 } })
+
+  // Shows each floor 2 bug on a 360 pixel wide page, checks the stage fits with no sideways scroll, and saves a screenshot of each.
+  test('the floor 2 bugs draw on a small phone', async ({ page }) => {
+    const box = await page.locator('#stage').boundingBox()
+    expect(box?.width).toBeLessThanOrEqual(360)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+    for (const id of FLOOR_2_SUBJECTS) {
+      expect(SKETCHES[id], id).toBeDefined()
+      await page.evaluate((bugId) => window.arena.send({ kind: 'show', bugId: bugId as never }), id)
+      await page.waitForTimeout(150)
+      await saveShot(page, `arena-360-${id}`)
+    }
+  })
 })
 
 // Plays a short turn, including a squash, in both themes and with reduced motion, with no errors.

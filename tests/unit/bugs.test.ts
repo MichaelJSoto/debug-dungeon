@@ -1,13 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.1
- * Intent: Unit tests for the bugs: their data, intent text and the effect each intent has on a fight, including the floor 2 Indentation Imp, the Race Condition Rats and the tougher copies of the floor 1 bugs.
+ * Version: 1.2
+ * Intent: Unit tests for the bugs: their data, intent text and the effect each intent has on a fight, including the floor 2 Indentation Imp, the Race Condition Rats, the tougher copies of the floor 1 bugs, and the floor 2 typed bugs' names and intros.
  * Decision: Every test uses a five-card deck, so the whole deck is the hand on every turn and plays never depend on shuffle order; only the slug's pick and the rats' order are random. The slug's pick is checked against a mirror rng, and the rats' order is read back from the log, so the tests find a seed for each order instead of copying how the engine draws it.
  */
 import { expect, test } from 'vitest'
-import { BUGS, toughen } from '../../src/core/bugs.ts'
-import type { BugId } from '../../src/core/bugs.ts'
+import { BUGS, INTERRUPTED_TEXT, TYPED_BUGS, toughen } from '../../src/core/bugs.ts'
+import type { BugId, TypedBugId } from '../../src/core/bugs.ts'
+import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 import { makeCard } from '../../src/core/cards.ts'
 import type { Card } from '../../src/core/cards.ts'
 import { endTurn, playCard, startFight } from '../../src/core/fight.ts'
@@ -352,4 +353,47 @@ test('toughenRaisesHpAndAttacks', () => {
   const rats = toughen(BUGS.raceConditionRats)
   expect([rats.hp, rats.intents]).toEqual([33, [{ kind: 'race', amount: 6 }]])
   expect(rats.intentText.race).toContain('6 damage')
+})
+
+/** The four typed bugs floor 2 adds, with the names the player reads. */
+const FLOOR_2_TYPED: [TypedBugId, string][] = [
+  ['typeErrorToad', 'Type Error Toad'],
+  ['scopeCreep', 'Scope Creep'],
+  ['spiderEggs', 'Off-by-One Spider'],
+  ['spaghettiHydra', 'Spaghetti Code Hydra'],
+]
+
+// Checks each floor 2 typed bug has its name and an intro that keeps to the voice rules: no long dashes and no Wrong or Invalid.
+test.each(FLOOR_2_TYPED)('%s is a typed bug named %s with an intro in the house voice', (id, name) => {
+  const bug = TYPED_BUGS[id]
+  expect([bug.id, bug.name]).toEqual([id, name])
+  expect(bug.intro.length).toBeGreaterThan(0)
+  expect(bug.intro).toMatch(/\.$/)
+  expect(bug.intro).not.toMatch(/[\u2013\u2014]/)
+  expect(bug.intro).not.toMatch(/\b(wrong|invalid)\b/i)
+})
+
+// Checks the Hydra opens with the spec's line word for word.
+test("the Hydra's intro is the spec's line", () => {
+  expect(TYPED_BUGS.spaghettiHydra.intro).toBe(
+    'The Spaghetti Code Hydra has three heads, and every one is tangled with another. Untangle them one at a time.',
+  )
+})
+
+// Checks the floor 2 spider's intro is its own list version, not the floor 1 range line.
+test("the floor 2 spider's intro is about its list of eggs", () => {
+  expect(TYPED_BUGS.spiderEggs.intro).not.toBe(TYPED_BUGS.offByOneSpider.intro)
+  expect(TYPED_BUGS.spiderEggs.intro).toMatch(/egg/)
+})
+
+// Checks every typed challenge is posed by a real typed bug or the senior dev, so a typed room can always show who is speaking.
+test('every challenge names a typed bug or the senior dev', () => {
+  for (const challenge of Object.values(PYTHON_CHALLENGES)) {
+    expect(challenge.bug === 'seniorDev' || challenge.bug in TYPED_BUGS, challenge.id).toBe(true)
+  }
+})
+
+// Checks the interrupted words are the fixed copy from the plan.
+test('the interrupted words are the fixed copy', () => {
+  expect(INTERRUPTED_TEXT).toBe('Interrupted: skips its next move.')
 })

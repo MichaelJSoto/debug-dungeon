@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Checks the senior dev's tutorial notes: every tutorial room has one, each is short, and none uses words that blame the player.
+ * Version: 1.2
+ * Intent: Checks the senior dev's notes: every tutorial room has one, the between-floors note is there, each is short, and none uses words that blame the player.
  * Decision: The room list comes from the real tutorial floor, so a room added later without a note fails here instead of showing an empty screen.
  */
 import { describe, expect, test } from 'vitest'
@@ -49,6 +49,20 @@ describe('senior dev notes', () => {
     const note = SENIOR_DEV_NOTES.boss.lines.join(' ')
     expect(note).toMatch(/miss costs HP/)
     expect(`${note} ${TYPED_BUGS.logicBomb.intro}`).not.toMatch(/never run out|as often as you like/)
+  })
+
+  // Checks the between-floors note has the two or three lines the spec asks for and says what floor 2 teaches: lists, functions and errors.
+  test('the between-floors note is two or three lines about floor 2', () => {
+    const note = SENIOR_DEV_NOTES['between-floors']
+    expect(note).toBeDefined()
+    expect(note.lesson.length).toBeGreaterThan(0)
+    expect(note.lines.length).toBeGreaterThanOrEqual(2)
+    expect(note.lines.length).toBeLessThanOrEqual(3)
+    const text = note.lines.join(' ')
+    expect(text).toMatch(/floor 2/i)
+    expect(text).toMatch(/lists/)
+    expect(text).toMatch(/functions/)
+    expect(text).toMatch(/errors/)
   })
 
   // Checks the moth shows the play-a-card note first and the intent note once a card is played.

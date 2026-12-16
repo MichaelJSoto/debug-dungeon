@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: The hand-drawn look of every bug and the senior dev, as a few simple shapes in a 256 by 256 box.
- * Decision: Shapes are plain data so a test can check they fit the box, and Rough.js turns them into wobbly pencil lines at draw time. Googly eyes on everything keep the bugs friendly rather than gross. The Off-by-One Spider has seven legs on purpose. The Indentation Imp is small and points, as if telling a line where to go; the Race Condition Rats are two rats side by side, one eye each in profile, so the pair still has the two googly eyes every sketch has. No sketch uses the accent color, which is kept for the one thing to press.
+ * Version: 1.2
+ * Intent: The hand-drawn look of every bug on both floors and the senior dev, as a few simple shapes in a 256 by 256 box.
+ * Decision: Shapes are plain data so a test can check they fit the box, and Rough.js turns them into wobbly pencil lines at draw time. Googly eyes on everything keep the bugs friendly rather than gross. The Off-by-One Spider has seven legs on purpose. The Indentation Imp is small and points, as if telling a line where to go; the Race Condition Rats are two rats side by side, one eye each in profile, so the pair still has the two googly eyes every face has. The Type Error Toad is round and lumpy with a fly it is counting; Scope Creep is a vine that started in its own box and has spilled out over the edge; the floor 2 spider is the floor 1 spider drawn again, shape for shape, with an egg sac beside it; the Spaghetti Code Hydra has three heads, two googly eyes each, on wavy noodle necks that loop into each other. No sketch uses the accent color, which is kept for the one thing to press.
  */
 import type { ArenaSubject } from './types.ts'
 
@@ -22,6 +22,20 @@ export type SketchShape =
 const eye = (x: number, y: number, r = 11): SketchShape => ({ kind: 'eye', x, y, r })
 // Makes a straight pencil line.
 const line = (x1: number, y1: number, x2: number, y2: number): SketchShape => ({ kind: 'line', points: [x1, y1, x2, y2] })
+// Makes one half of a noodle wave: a half ellipse at (cx, cy), bulging right when right is true and left otherwise.
+const wave = (cx: number, cy: number, w: number, h: number, right: boolean): SketchShape => ({
+  kind: 'arc',
+  points: right ? [cx, cy, w, h, -Math.PI / 2, Math.PI / 2] : [cx, cy, w, h, Math.PI / 2, (3 * Math.PI) / 2],
+})
+
+/** The Off-by-One Spider, drawn once so the floor 2 spider can reuse it shape for shape. */
+const SPIDER: SketchShape[] = [
+  line(100, 130, 40, 90), line(98, 142, 30, 140), line(100, 154, 44, 196), line(110, 162, 84, 224),
+  line(156, 130, 216, 90), line(158, 142, 226, 140), line(156, 154, 212, 196),
+  { kind: 'circle', points: [128, 140, 92], fill: 'body' },
+  { kind: 'line', points: [128, 94, 128, 20] },
+  eye(112, 128), eye(144, 128),
+]
 
 /** The sketch for every subject the arena can show. */
 export const SKETCHES: Record<ArenaSubject, SketchShape[]> = {
@@ -79,12 +93,14 @@ export const SKETCHES: Record<ArenaSubject, SketchShape[]> = {
     { kind: 'circle', points: [100, 152, 22], fill: 'paper' },
     eye(216, 140, 7), eye(116, 170, 7),
   ],
-  offByOneSpider: [
-    line(100, 130, 40, 90), line(98, 142, 30, 140), line(100, 154, 44, 196), line(110, 162, 84, 224),
-    line(156, 130, 216, 90), line(158, 142, 226, 140), line(156, 154, 212, 196),
-    { kind: 'circle', points: [128, 140, 92], fill: 'body' },
-    { kind: 'line', points: [128, 94, 128, 20] },
-    eye(112, 128), eye(144, 128),
+  offByOneSpider: SPIDER,
+  spiderEggs: [
+    ...SPIDER,
+    line(152, 176, 176, 206),
+    { kind: 'ellipse', points: [190, 224, 72, 44], fill: 'paper' },
+    { kind: 'circle', points: [174, 222, 16], fill: 'body' },
+    { kind: 'circle', points: [192, 214, 16], fill: 'body' },
+    { kind: 'circle', points: [208, 228, 16], fill: 'body' },
   ],
   logicBomb: [
     { kind: 'circle', points: [120, 150, 150], fill: 'body' },
@@ -92,6 +108,46 @@ export const SKETCHES: Record<ArenaSubject, SketchShape[]> = {
     { kind: 'arc', points: [200, 60, 48, 48, Math.PI, 1.6 * Math.PI] },
     { kind: 'polygon', points: [180, 26, 188, 10, 196, 26, 212, 22, 200, 34, 204, 48, 190, 40, 176, 46, 182, 34, 170, 24], fill: 'paper' },
     eye(98, 140, 14), eye(142, 140, 14),
+  ],
+  typeErrorToad: [
+    line(70, 204, 46, 232), line(46, 232, 30, 230), line(186, 204, 210, 232), line(210, 232, 226, 230),
+    { kind: 'ellipse', points: [128, 164, 176, 104], fill: 'body' },
+    { kind: 'circle', points: [96, 116, 48], fill: 'body' },
+    { kind: 'circle', points: [160, 116, 48], fill: 'body' },
+    { kind: 'circle', points: [72, 168, 18], fill: 'paper' },
+    { kind: 'circle', points: [184, 176, 14], fill: 'paper' },
+    { kind: 'circle', points: [140, 196, 16], fill: 'paper' },
+    { kind: 'arc', points: [128, 150, 100, 36, 0, Math.PI] },
+    { kind: 'circle', points: [222, 58, 10], fill: 'ink' },
+    { kind: 'ellipse', points: [214, 48, 14, 9] },
+    { kind: 'ellipse', points: [230, 48, 14, 9] },
+    eye(96, 112, 12), eye(160, 112, 12),
+  ],
+  scopeCreep: [
+    { kind: 'polygon', points: [32, 104, 144, 104, 144, 224, 32, 224] },
+    line(64, 224, 80, 188), line(80, 188, 66, 156), line(66, 156, 98, 128),
+    line(98, 128, 150, 112), line(150, 112, 182, 84), line(182, 84, 196, 70),
+    line(96, 176, 168, 186), line(168, 186, 210, 166), line(210, 166, 236, 190),
+    { kind: 'polygon', points: [80, 188, 112, 170, 100, 204], fill: 'body' },
+    { kind: 'polygon', points: [98, 128, 100, 96, 126, 120], fill: 'body' },
+    { kind: 'polygon', points: [168, 186, 178, 218, 202, 190], fill: 'body' },
+    { kind: 'polygon', points: [210, 166, 238, 146, 236, 176], fill: 'body' },
+    { kind: 'circle', points: [200, 52, 52], fill: 'body' },
+    eye(190, 48, 9), eye(212, 48, 9),
+  ],
+  spaghettiHydra: [
+    wave(72, 178, 34, 40, true), wave(72, 138, 34, 40, false),
+    wave(128, 171, 34, 38, true), wave(128, 133, 34, 38, false), wave(128, 95, 34, 38, true),
+    wave(184, 178, 34, 40, false), wave(184, 138, 34, 40, true),
+    { kind: 'arc', points: [100, 142, 56, 30, 0, Math.PI] },
+    { kind: 'arc', points: [156, 160, 56, 30, Math.PI, 2 * Math.PI] },
+    { kind: 'ellipse', points: [128, 210, 148, 64], fill: 'body' },
+    { kind: 'circle', points: [72, 96, 46], fill: 'body' },
+    { kind: 'circle', points: [128, 56, 46], fill: 'body' },
+    { kind: 'circle', points: [184, 96, 46], fill: 'body' },
+    eye(63, 92, 7), eye(81, 92, 7),
+    eye(119, 52, 7), eye(137, 52, 7),
+    eye(175, 92, 7), eye(193, 92, 7),
   ],
   seniorDev: [
     { kind: 'polygon', points: [64, 248, 80, 168, 128, 150, 176, 168, 192, 248], fill: 'body' },
