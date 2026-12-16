@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.5
+ * Date: 2026-12-16
+ * Version: 1.6
  * Intent: The card fight rules: start a fight, play and take back cards, and end a turn by running the program and then the bug's intent and its effects, including the Indentation Imp's shove, the Race Condition Rats' two moves, and the floor 2 cards for h in hits, def strike() and raise KeyboardInterrupt.
- * Decision: Every function clones its input state and returns the copy, so the screens can keep old states for undo and replays, and all randomness comes from the passed-in seeded Rng. The log also marks each card as it starts to run (ran) and the start of the bug's turn (bugTurn), so the fight screen can replay a turn step by step and light up the line that is running; these are new event kinds, so nothing that reads the older events changes. A shove lands on the first header of the next program: the header runs its own part with an empty body (a try still shields) and its body then runs once at the top level, carrying its own body if it is a header too (spec call 12). The rats' order is drawn from the turn's rng only on a race turn, so fights against every other bug draw exactly what they did before. Compute per turn is exported so the fight screen can show "Compute 2 of 3" from the same number. hits is one list for the whole fight that gains an item each turn, so for h in hits grows the longer a fight goes. def strike() saves a copy of its whole body (a header keeps its own body) with uids marked strike:, so a saved card never shares a uid with a card in hand and the screen lights the strike() line while it runs; an emptied def saves an empty strike() (spec call 12). A print saved after an x = in its program was written as print(x), so it keeps that mark (readsX) and reads x at the moment strike() runs on a later turn, the way Python reads a global: whatever x holds then, or a NameError if x has gone missing. strike() runs before the program and is no card of it, so a null pointer and a shove still find the first played card and header. raise acts like Python (spec call 11): it stops the rest of the program, logs each later card as unreached, and skips the bug's next turn unless that bug skipped its last one; try does not catch it, just as except Exception does not catch KeyboardInterrupt. Python refuses a break outside a loop, so a break run by strike() with no loop of its own around it does nothing, and the program panel writes it as a pass with a note.
+ * Decision: Every function clones its input state and returns the copy, so the screens can keep old states for undo and replays, and all randomness comes from the passed-in seeded Rng. The log also marks each card as it starts to run (ran) and the start of the bug's turn (bugTurn), so the fight screen can replay a turn step by step and light up the line that is running; these are new event kinds, so nothing that reads the older events changes. A shove lands on the first header of the next program: the header runs its own part with an empty body (a try still shields) and its body then runs once at the top level, carrying its own body if it is a header too (spec call 12). The rats' order is drawn from the turn's rng only on a race turn, so fights against every other bug draw exactly what they did before. Compute per turn is exported so the fight screen can show "Compute 2 of 3" from the same number. hits is one list for the whole fight that gains an item each turn, so for h in hits grows the longer a fight goes. def strike() saves a copy of its whole body (a header keeps its own body) with uids marked strike:, so a saved card never shares a uid with a card in hand and the screen lights the strike() line while it runs; an emptied def saves an empty strike() (spec call 12), and so does a def played last with nothing after it, since the panel writes it as def strike(): pass. Code inside strike() keeps Python's local scope, as The Repo's tier 5 card teaches: an x = there makes a local x that is gone when strike() returns, so the fight's x never changes and the card says why, and a def strike() there makes a local strike() that changes nothing. Python decides this from the whole body, so when the saved body assigns x (an x = under a nested def belongs to that def), every read of x in it is the local one, and a read before the assign (an if x over x = 5) is Python's UnboundLocalError, logged as the same NameError the fight already shows. A def's body is one card or one chain of headers ending in one card, so an x = is always its last card and every read of a local x comes before it: the engine only needs to know whether x is local, never a local value, and a body that assigns x holds no print. A print saved after an x = in its program was written as print(x), so it keeps that mark (readsX) and reads x at the moment strike() runs on a later turn, the way Python reads a global when the body assigns no x of its own: whatever x holds then, or a NameError if x has gone missing. Nothing local outlives the call, so rules stay pure and a fight still replays from its actions. strike() runs before the program and is no card of it, so a null pointer and a shove still find the first played card and header. raise acts like Python (spec call 11): it stops the rest of the program, logs each later card as unreached, and skips the bug's next turn unless that bug skipped its last one; try does not catch it, just as except Exception does not catch KeyboardInterrupt. Python refuses a break outside a loop, so a break run by strike() with no loop of its own around it does nothing, and the program panel writes it as a pass with a note.
  */
 import { currentIntent } from './bugs.ts'
 import type { BugDef, Intent } from './bugs.ts'
@@ -23,6 +23,8 @@ const NULL_POINT_REASON = "The Null Pointer Beetle's null pointer made this card
 const JUMBLED_REASON = 'Slime jumbled this card, so Python could not read it. It clears at the end of this turn.'
 /** Why a shoved if or for does nothing: its body was pushed out of it. */
 const SHOVE_REASON = "The Indentation Imp shoved this block's indent away, so nothing was inside it. The card under it ran once, on its own."
+/** Why an x = or a def strike() run by strike() changes nothing outside it: Python made a local name, the tier 5 lesson. */
+const LOCAL_REASON = 'Names made inside strike() stay inside it, so this changed nothing outside it.'
 /** Why a break run by strike() does nothing when strike() has no loop of its own. */
 const BREAK_IN_DEF_REASON = 'break only works inside a loop, and strike() has no loop of its own, so this break did nothing.'
 /** What a card saved by def strike() has before its uid, so it never matches a card in play. */
@@ -152,6 +154,8 @@ interface RunContext {
   noLoop: boolean
   /** Set once a raise runs: the program index it stopped at, or -1 when it was raised inside strike(). */
   stop: { at: number | null }
+  /** True inside a strike() whose own body assigns x, which makes x local there; false everywhere else, where x is the fight's. */
+  localX: boolean
 }
 
 // Runs strike() if a def saved one, then the program cards in order, each header taking the next card as its body, stopping the moment the bug falls or a raise runs; an armed nullPoint fizzles the first block unless it is an if x is not None, and an armed shove empties the first header that has a body; both clear after this program, and every card a raise kept from running is logged as unreached.
@@ -163,13 +167,13 @@ function runProgram(s: FightState): void {
     s.effects.nullPoint = false
     const first = s.program[0]
     if (stop.at === null && first && !guardsNone(first)) {
-      s.log.push({ kind: 'fizzle', cardUid: first.uid, reason: NULL_POINT_REASON })
+      fizzle(s, first, NULL_POINT_REASON)
       start = afterBody(s.program, 0)
     }
   }
   const shoved = s.effects.shove ? s.program.findIndex((c, i) => i >= start && isHeader(c) && i + 1 < s.program.length) : -1
   s.effects.shove = false
-  const ctx: RunContext = { list: 'program', noLoop: false, stop }
+  const ctx: RunContext = { list: 'program', noLoop: false, stop, localX: false }
   for (let i = start; i < s.program.length && s.status === 'playing' && stop.at === null; ) {
     if (i === shoved) {
       runShovedHeader(s, i)
@@ -182,10 +186,11 @@ function runProgram(s: FightState): void {
   if (stop.at !== null) for (const card of s.program.slice(stop.at + 1)) s.log.push({ kind: 'unreached', cardUid: card.uid })
 }
 
-// Runs the saved strike() as the program's first line: one ran event for the line, then its saved cards in order.
+// Runs the saved strike() as the program's first line: one ran event for the line, then its saved cards in order, with x local when its own body assigns x (an assign under a nested def belongs to that def).
 function runStrike(s: FightState, saved: readonly Card[], stop: RunContext['stop']): void {
   s.log.push({ kind: 'ran', cardUid: STRIKE_UID })
-  const ctx: RunContext = { list: 'strike', noLoop: true, stop }
+  const localX = saved.find((c) => c.id === 'assign' || c.id === 'defStrike')?.id === 'assign'
+  const ctx: RunContext = { list: 'strike', noLoop: true, stop, localX }
   for (let i = 0; i < saved.length && s.status === 'playing' && stop.at === null; i = afterBody(saved, i)) runCard(s, saved, i, ctx)
 }
 
@@ -193,13 +198,15 @@ function runStrike(s: FightState, saved: readonly Card[], stop: RunContext['stop
 function runShovedHeader(s: FightState, i: number): void {
   const card = s.program[i]
   s.log.push({ kind: 'ran', cardUid: card.uid })
-  if (s.effects.jumbled.includes(card.uid)) {
-    s.log.push({ kind: 'fizzle', cardUid: card.uid, reason: JUMBLED_REASON })
-    return
-  }
+  if (s.effects.jumbled.includes(card.uid)) return fizzle(s, card, JUMBLED_REASON)
   if (card.id === 'tryExcept') s.player.shield += card.blocks ?? 0
   else if (card.id === 'defStrike') s.effects.strike = []
-  else s.log.push({ kind: 'fizzle', cardUid: card.uid, reason: SHOVE_REASON })
+  else fizzle(s, card, SHOVE_REASON)
+}
+
+// Logs that a card did nothing, and why.
+function fizzle(s: FightState, card: Card, reason: string): void {
+  s.log.push({ kind: 'fizzle', cardUid: card.uid, reason })
 }
 
 // Says whether a card is an if x is not None, the one first card that a nullPoint lets run.
@@ -217,12 +224,11 @@ function runCard(s: FightState, cards: readonly Card[], i: number, ctx: RunConte
   if (ctx.stop.at !== null) return
   const card = cards[i]
   s.log.push({ kind: 'ran', cardUid: card.uid })
-  if (s.effects.jumbled.includes(card.uid)) {
-    s.log.push({ kind: 'fizzle', cardUid: card.uid, reason: JUMBLED_REASON })
-    return
-  }
+  if (s.effects.jumbled.includes(card.uid)) return fizzle(s, card, JUMBLED_REASON)
+  if (card.id === 'defStrike' && ctx.list === 'strike') return fizzle(s, card, LOCAL_REASON)
   if (isHeader(card) && i + 1 >= cards.length) {
-    s.log.push({ kind: 'fizzle', cardUid: card.uid, reason: FIZZLE_REASON })
+    if (card.id === 'defStrike') s.effects.strike = []
+    else fizzle(s, card, FIZZLE_REASON)
     return
   }
   // Runs this header's body once, with a loop around it when the header is a loop.
@@ -233,6 +239,7 @@ function runCard(s: FightState, cards: readonly Card[], i: number, ctx: RunConte
     case 'print':
       return runPrint(s, cards, i)
     case 'assign':
+      if (ctx.localX) return fizzle(s, card, LOCAL_REASON)
       s.player.vars.x = card.value ?? 0
       return
     case 'squash':
@@ -243,15 +250,12 @@ function runCard(s: FightState, cards: readonly Card[], i: number, ctx: RunConte
       } else hitBug(s, 1)
       return
     case 'break':
-      if (ctx.noLoop) {
-        s.log.push({ kind: 'fizzle', cardUid: card.uid, reason: BREAK_IN_DEF_REASON })
-        return
-      }
+      if (ctx.noLoop) return fizzle(s, card, BREAK_IN_DEF_REASON)
       s.bug.looping = false
       s.log.push({ kind: 'loopBroken' })
       return
     case 'if':
-      if (conditionHolds(s, card.condition ?? DEFAULT_CONDITION)) body(false)
+      if (conditionHolds(s, card.condition ?? DEFAULT_CONDITION, ctx)) body(false)
       return
     case 'for':
       for (let r = 0; r < (card.repeat ?? 0) && going(); r++) body(true)
@@ -294,8 +298,12 @@ function runPrint(s: FightState, cards: readonly Card[], i: number): void {
   else hitBug(s, s.player.vars.x)
 }
 
-// Says whether an if card's condition is true right now; a missing x never passes a comparison.
-function conditionHolds(s: FightState, c: Condition): boolean {
+// Says whether an if card's condition is true right now; a missing x never passes a comparison, and x read inside a strike() that makes x local is read before its assign, a NameError.
+function conditionHolds(s: FightState, c: Condition, ctx: RunContext): boolean {
+  if (c.subject === 'x' && ctx.localX) {
+    s.log.push({ kind: 'nameError' })
+    return false
+  }
   const subject = c.subject === 'bug.hp' ? s.bug.hp : c.subject === 'moth.laps' ? s.bug.laps : s.player.vars.x
   if (c.op === 'is not None') return subject !== null
   if (subject === null) return false

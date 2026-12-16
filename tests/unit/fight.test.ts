@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.3
- * Intent: Unit tests for the card fight engine: running the program, the bug's turn, Compute, drawing and fight end, and that a fight replays the same against every kind of bug.
+ * Date: 2026-12-16
+ * Version: 1.4
+ * Intent: Unit tests for the card fight engine: running the program, the bug's turn, Compute, drawing and fight end, that a fight replays the same against every kind of bug, and that code inside def strike() keeps Python's local scope.
  * Decision: Most tests use a five-card deck so the opening hand is the whole deck and plays never depend on shuffle order, and every number is the exact value from the card and bug rules.
  */
 import { expect, test } from 'vitest'
@@ -252,10 +252,90 @@ test('newDefReplacesOld', () => {
   expect(s.effects.strike?.map((c) => c.id)).toEqual(['assign'])
   s = end(s)
   expect(s.bug.hp).toBe(27)
+  expect(s.player.vars.x).toBeNull()
+})
+
+// Checks x = 5 inside strike() makes a local x, as Python does: the x outside never changes, the card says why, and a later print outside stays print("hit").
+test('strikeAssignStaysLocal', () => {
+  let s = end(play(fightWith(dummy(), cards(['defStrike', 'assign', 'print', 'print', 'print'])), 'c0', 'c1'))
+  expect(s.effects.strike?.map((c) => c.id)).toEqual(['assign'])
+  const from = s.log.length
+  s = end(s)
+  expect(s.player.vars.x).toBeNull()
+  expect(s.log.slice(from)).toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'strike:c1', reason: expect.stringContaining('stay inside it') }))
+  const played = play(s, 'c2')
+  expect(programToPython(played.program, { strike: played.effects.strike })).toBe('strike()\nprint("hit")')
+  s = end(played)
+  expect(s.bug.hp).toBe(27)
+  expect(s.player.vars.x).toBeNull()
+})
+
+// Checks the Typo Termite's rename holds across turns when strike() assigns x: the local x = 5 inside strike() never brings the global x back.
+test('strikeAssignKeepsTheTermitesRename', () => {
+  let s = end(play(fightWith(BUGS.typoTermite, cards(['assign', 'defStrike', 'assign', 'print', 'print'])), 'c0', 'c1', 'c2'))
+  expect(s.effects.strike?.map((c) => c.id)).toEqual(['assign'])
+  expect(s.player.vars.x).toBeNull()
+  s = end(s)
+  expect(s.player.vars.x).toBeNull()
+  s = end(s)
+  expect(s.player.vars.x).toBeNull()
+})
+
+// Checks an if x over x = 5 inside strike() reads the local x before it is set, so Python's UnboundLocalError shows as a NameError and the body does not run.
+test('strikeReadingXBeforeItsLocalAssignIsANameError', () => {
+  const guard = makeCard('if', 'c1', { condition: { subject: 'x', op: 'is not None' } })
+  let s = end(play(fightWith(dummy(), cards(['assign', guard, 'defStrike', 'assign', 'print'])), 'c0', 'c2', 'c1', 'c3'))
+  expect(s.effects.strike?.map((c) => c.id)).toEqual(['if', 'assign'])
+  expect(s.player.vars.x).toBe(5)
+  const from = s.log.length
+  s = end(s)
+  const turn = s.log.slice(from)
+  expect(turn).toContainEqual({ kind: 'nameError' })
+  expect(ranCount(turn, 'strike:c3')).toBe(0)
   expect(s.player.vars.x).toBe(5)
 })
 
-// Checks a print saved inside def strike() after an earlier x = 5 is print(x) on the panel and reads x when strike() runs, the way Python reads a global, with a NameError once x goes missing.
+// Checks a def strike() run inside strike() defines a local strike() and changes nothing: the saved strike() stays as it was.
+test('nestedDefInsideStrikeChangesNothing', () => {
+  const twoDefs = withCompute(fightWith(dummy(), cards(['defStrike', 'defStrike', 'print', 'print', 'print'])), 9)
+  let s = end(play(twoDefs, 'c0', 'c1', 'c2'))
+  expect(s.effects.strike?.map((c) => c.id)).toEqual(['defStrike', 'print'])
+  const saved = s.effects.strike
+  const from = s.log.length
+  s = end(s)
+  expect(s.effects.strike).toEqual(saved)
+  expect(s.log.slice(from)).toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'strike:c1', reason: expect.stringContaining('stay inside it') }))
+  expect(s.bug.hp).toBe(30)
+})
+
+// Checks an x = under a def inside strike() belongs to that inner def, so strike()'s own if x still reads the fight's x with no NameError.
+test('nestedDefsAssignIsNotStrikesOwn', () => {
+  const guard = makeCard('if', 'c2', { condition: { subject: 'x', op: 'is not None' } })
+  const deep = withCompute(fightWith(dummy(), cards(['assign', 'defStrike', guard, 'defStrike', 'assign'])), 9)
+  let s = end(play(deep, 'c0', 'c1', 'c2', 'c3', 'c4'))
+  expect(s.effects.strike?.map((c) => c.id)).toEqual(['if', 'defStrike', 'assign'])
+  const from = s.log.length
+  s = end(s)
+  const turn = s.log.slice(from)
+  expect(turn).not.toContainEqual({ kind: 'nameError' })
+  expect(turn).toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'strike:c3', reason: expect.stringContaining('stay inside it') }))
+  expect(s.player.vars.x).toBe(5)
+})
+
+// Checks a def strike() played last, with nothing after it, saves an empty strike(), the way the panel's def strike(): pass reads in Python.
+test('trailingDefSavesAnEmptyStrike', () => {
+  let s = end(play(fightWith(dummy(), cards(['defStrike', 'print', 'print', 'print', 'print'])), 'c1', 'c0'))
+  expect(programToPython([makeCard('print', 'c1'), makeCard('defStrike', 'c0')])).toBe('print("hit")\ndef strike():\n    pass')
+  expect(s.bug.hp).toBe(27)
+  expect(s.effects.strike).toEqual([])
+  expect(s.log).not.toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'c0' }))
+  const from = s.log.length
+  s = end(s)
+  expect(s.log.slice(from)[0]).toEqual({ kind: 'ran', cardUid: STRIKE_UID })
+  expect(s.bug.hp).toBe(27)
+})
+
+// Checks a print saved inside def strike() after an earlier x = 5 is print(x) on the panel and reads x when strike() runs, the way Python reads a global when the body assigns no x of its own, with a NameError once x goes missing. A def's body is one card (or one chain of headers), so a print and an x = never share a body: a body that assigns x holds no print.
 test('strikePrintAfterAssignReadsX', () => {
   const played = play(fightWith(dummy(), cards(['assign', 'defStrike', 'print', 'print', 'print'])), 'c0', 'c1', 'c2')
   expect(programToPython(played.program)).toBe('x = 5\ndef strike():\n    print(x)')
