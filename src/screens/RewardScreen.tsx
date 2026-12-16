@@ -1,13 +1,12 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: The card reward after a fight: pick one of three cards to add to the deck, or upgrade a card already in it, or skip.
- * Decision: Picking a card only marks it (aria-pressed), so a stray tap never changes the deck; the confirm button then appears as the one accent, worded for what it does (Add to deck or Upgrade card). Before a pick there is no accent at all, since nothing is the obvious next press. Skip is quiet, a side path. Arriving here plays the fight won flourish once, since the reward is where a won fight lands.
+ * Decision: Picking a card only marks it (aria-pressed), so a stray tap never changes the deck; the confirm button then appears as the one accent, worded for what it does (Add to deck or Upgrade card). Before a pick there is no accent at all, since nothing is the obvious next press. Skip is quiet, a side path. It plays no sound on arrival: the bug report before it already played the fight won flourish.
  */
 import { useState } from 'react'
 import { useGame } from '../app/GameProvider.tsx'
-import { useSoundOnArrive } from '../app/SoundProvider.tsx'
 import { upgradedEffect } from '../core/cardText.ts'
 import { upgradeable } from '../core/rewards.ts'
 import { Button } from '../ui/Button.tsx'
@@ -24,7 +23,6 @@ export function RewardScreen() {
   const [pick, setPick] = useState<Pick>(null)
   const [upgrading, setUpgrading] = useState(false)
   const canUpgrade = upgradeable(run.deck)
-  useSoundOnArrive('fightWon')
 
   // Marks one card as the pick, or clears the pick when it is pressed again.
   function choose(next: NonNullable<Pick>) {

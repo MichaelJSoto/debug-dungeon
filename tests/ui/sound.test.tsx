@@ -1,16 +1,17 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.0
- * Intent: Checks sound through the real screens: nothing loads before the first press, the sound switch silences everything, a hidden page suspends, Settings shows Sound and Volume as native controls and plays one sample on a change, a skipped fight playback plays none of its queued sounds, the tests ticking in, a purchase and a won fight each play their effect, and a browser with no audio or one that refuses to resume stays silent and keeps its controls.
- * Decision: The app is given a fake sound loader whose player records every call, so each test reads exactly which effects were asked for and when. The tests for a browser without audio use the real loader and the real player instead, since jsdom has no AudioContext, which is the very browser Review Focus 4 asks about.
+ * Version: 1.1
+ * Intent: Checks sound through the real screens: nothing loads before the first press, the sound switch silences everything and makes no audio context until it is turned on, a hidden page suspends, Settings shows Sound and Volume as native controls and plays one sample on a change, a skipped fight playback plays none of its queued sounds, the tests ticking in, a purchase and a won fight each play their effect, a won fight plays its flourish once on the bug report and never again on the screens after it, a context a touch phone keeps suspended is resumed again inside every later press until it runs, and a browser with no audio or one that refuses to resume stays silent and keeps its controls.
+ * Decision: The app is given a fake sound loader whose player records every call, so each test reads exactly which effects were asked for and when. The tests for a browser without audio, and for a phone whose context stays suspended, use the real loader and the real player over a stubbed AudioContext instead, since the presses that wake the context sit in the real loader. Presses there are fired with fireEvent, one at a time, so a resume counted right after a press is one the press made itself, as Safari needs.
  */
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '../../src/App.tsx'
 import type { ArenaHandle } from '../../src/arena/types.ts'
 import type { LoadSound } from '../../src/app/SoundProvider.tsx'
+import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 import { BUGS } from '../../src/core/bugs.ts'
 import { makeCard } from '../../src/core/cards.ts'
 import type { CardId } from '../../src/core/cards.ts'
@@ -209,8 +210,8 @@ test('buying in the shop plays the spend sound', async () => {
   expect(sound.played).toEqual(['spend@medium'])
 })
 
-// Checks moving on from a won fight's report to the card reward plays the flourish once.
-test('arriving at the card reward plays the fight won flourish', async () => {
+// Checks moving on from a won fight's report to the card reward plays no second flourish, since the report already played it.
+test('the card reward plays no second flourish', async () => {
   const sound = fakeSound()
   const s = gameReducer(gameReducer(initialGame(structuredClone(DEFAULT_SAVE), false), { type: 'startRun', seed: 'sound-ui', difficulty: 'student' }), { type: 'enterRoom', roomId: 'start' })
   const bugId = s.floor!.rooms.find((r) => r.id === 'start')!.bugId!
@@ -218,7 +219,140 @@ test('arriving at the card reward plays the fight won flourish', async () => {
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Continue' }))
   expect(await screen.findByRole('heading', { level: 1, name: 'Pick a card' })).toBeInTheDocument()
-  expect(sound.played).toEqual(['fightWon@medium'])
+  expect(sound.played).toEqual([])
+})
+
+// Makes a result that passes every check of a challenge.
+function passedResult(id: string): RoundResult {
+  const challenge = PYTHON_CHALLENGES[id]
+  return {
+    status: 'passed',
+    tests: challenge.valueTests.map((_, i) => ({ label: `test ${i + 1}`, passed: true, expected: 'ok', got: 'ok' })),
+    behavior: challenge.behaviorChecks.map((c) => ({ kind: c.kind, passed: true })),
+    stdout: '',
+  }
+}
+
+// Stands the player in the boss room on its last challenge, in a shuffled run on floor 1 or in the tutorial, where the boss is the last.
+function bossOnLastChallenge(tutorial: boolean): GameState {
+  let s = initialGame(structuredClone(DEFAULT_SAVE), false)
+  if (tutorial) {
+    s = gameReducer(s, { type: 'startTutorial' })
+    s = { ...s, roomId: 'tut-rest', visited: ['tut-moth', 'tut-t1', 'tut-beetle', 'tut-t2', 'tut-t3', 'tut-rest'] }
+  } else {
+    s = gameReducer(s, { type: 'startRun', seed: 'sound-boss', difficulty: 'student' })
+    const parent = s.floor!.rooms.find((r) => r.next.includes('boss'))!
+    s = { ...s, roomId: parent.id, visited: ['start', parent.id] }
+  }
+  s = gameReducer(s, { type: 'enterRoom', roomId: 'boss' })
+  const ids = s.typed!.challengeIds
+  for (const id of ids.slice(0, -1)) s = gameReducer(s, { type: 'typedResult', result: passedResult(id), nowMs: 1 })
+  return s
+}
+
+// Solves the boss's last challenge with a runner that passes everything, then waits for its bug report.
+async function beatTheBoss(sound: FakeSound, tutorial: boolean, user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  const runner: PythonRunner = { ready: Promise.resolve(), run: async (id) => passedResult(id), dispose: () => undefined }
+  renderWith(sound, bossOnLastChallenge(tutorial), { runner: () => runner })
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await user.click(await screen.findByRole('button', { name: 'Continue' }, { timeout: 4000 }))
+  expect(await screen.findByRole('heading', { level: 2, name: 'What it did' })).toBeInTheDocument()
+}
+
+// Counts the flourishes played so far.
+function flourishes(sound: FakeSound): number {
+  return sound.played.filter((p) => p.startsWith('fightWon')).length
+}
+
+// Checks beating the Logic Bomb plays the flourish on its report, and a trip to The Repo and the walk down to floor 2 play no more.
+test('beating the floor 1 boss plays the flourish once, on its bug report', async () => {
+  const sound = fakeSound()
+  const user = userEvent.setup()
+  await beatTheBoss(sound, false, user)
+  expect(flourishes(sound)).toBe(1)
+  await user.click(screen.getByRole('button', { name: /card in The Repo/ }))
+  await user.click(await screen.findByRole('button', { name: 'Back to the bug report' }))
+  expect(await screen.findByRole('heading', { level: 2, name: 'What it did' })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Continue' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 cleared' })).toBeInTheDocument()
+  expect(flourishes(sound)).toBe(1)
+})
+
+// Checks beating the final boss plays the flourish on its report and the won run end after it stays quiet, so one won fight plays one flourish.
+test('beating the final boss plays one flourish, not a second on the run end', async () => {
+  const sound = fakeSound()
+  const user = userEvent.setup()
+  await beatTheBoss(sound, true, user)
+  expect(flourishes(sound)).toBe(1)
+  await user.click(screen.getByRole('button', { name: 'Continue' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Run won' })).toBeInTheDocument()
+  expect(flourishes(sound)).toBe(1)
+  expect(sound.played.filter((p) => p.startsWith('runLost'))).toEqual([])
+})
+
+/** A fake audio context that stays suspended, as a touch phone keeps one made in a press that grants no audio, until a test lets it run. */
+class SleepyContext {
+  static made: SleepyContext[] = []
+  static wakes = false
+  state = 'suspended'
+  resumes = 0
+  currentTime = 0
+  // Keeps every context made, so the test can read it.
+  constructor() {
+    SleepyContext.made.push(this)
+  }
+  // Counts the resume and runs only once the test allows it.
+  resume() {
+    this.resumes++
+    if (SleepyContext.wakes) this.state = 'running'
+    return Promise.resolve()
+  }
+  // Suspends the context.
+  suspend() {
+    this.state = 'suspended'
+    return Promise.resolve()
+  }
+}
+
+// Checks a context still suspended after the first press is resumed again, right inside every later press, until it runs, and then left alone.
+test('a context a touch phone keeps suspended is resumed inside every later press until it runs', async () => {
+  SleepyContext.made = []
+  SleepyContext.wakes = false
+  vi.stubGlobal('AudioContext', SleepyContext)
+  render(<App storage={memoryStorage()} arena={arena} />)
+  fireEvent.pointerDown(document.body)
+  expect(SleepyContext.made).toHaveLength(1)
+  const ctx = SleepyContext.made[0]
+  expect(ctx.resumes).toBe(1)
+  await act(() => new Promise((r) => setTimeout(r, 50)))
+  for (const press of [fireEvent.pointerUp, fireEvent.touchEnd, fireEvent.click, fireEvent.keyDown]) {
+    const before = ctx.resumes
+    press(document.body)
+    expect(ctx.resumes).toBe(before + 1)
+  }
+  SleepyContext.wakes = true
+  fireEvent.pointerUp(document.body)
+  expect(ctx.state).toBe('running')
+  const after = ctx.resumes
+  fireEvent.click(document.body)
+  fireEvent.keyDown(document.body)
+  expect(ctx.resumes).toBe(after)
+  expect(SleepyContext.made).toHaveLength(1)
+})
+
+// Checks a game with sound off makes no audio context on a press, and the Settings press that turns sound on makes one and resumes it.
+test('sound off makes no audio context until Settings turns it on', async () => {
+  SleepyContext.made = []
+  SleepyContext.wakes = true
+  vi.stubGlobal('AudioContext', SleepyContext)
+  render(<App storage={memoryStorage()} initial={initialGame(saveWith({ sound: false }), false)} arena={arena} />)
+  const user = userEvent.setup()
+  await user.click(document.body)
+  await openSettings(user)
+  expect(SleepyContext.made).toHaveLength(0)
+  await user.click(screen.getByRole('checkbox', { name: /Sound effects/ }))
+  expect(SleepyContext.made).toHaveLength(1)
+  expect(SleepyContext.made[0].resumes).toBeGreaterThan(0)
 })
 
 // Checks a browser with no AudioContext plays silently through the real player and still shows the sound controls.
@@ -237,12 +371,15 @@ test('noAudioContextPlaysSilently', async () => {
   errors.mockRestore()
 })
 
-// Checks a browser whose AudioContext throws when made, or refuses to resume, plays silently with no error and keeps the controls.
+// Checks a browser whose AudioContext throws when made, or refuses to resume, plays silently with no error and keeps the controls, and that each was really asked.
 test('resumeRejectionIsSwallowed', async () => {
+  const made = vi.fn()
+  const resumed = vi.fn()
   for (const Context of [
     class {
       // Refuses to be made, as a locked down browser can.
       constructor() {
+        made()
         throw new Error('not allowed')
       }
     },
@@ -250,6 +387,7 @@ test('resumeRejectionIsSwallowed', async () => {
       state = 'suspended'
       // Refuses to resume, as a browser that blocks audio does.
       resume() {
+        resumed()
         return Promise.reject(new Error('not allowed'))
       }
     },
@@ -269,4 +407,6 @@ test('resumeRejectionIsSwallowed', async () => {
     expect(screen.getByRole('group', { name: 'Volume' })).toBeInTheDocument()
     unmount()
   }
+  expect(made).toHaveBeenCalled()
+  expect(resumed).toHaveBeenCalled()
 })

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.0
- * Intent: Gives every screen the sound: useSound plays an effect at the player's volume, or nothing when the sound switch is off; Settings passes a volume to play its sample. The player itself loads on the first press anywhere and is suspended while the page is hidden.
- * Decision: Only this small provider sits in the first screen; the recipes and the Web Audio player are a lazy chunk fetched on the first pointerdown or keydown, so sound costs the first screen almost nothing and nothing can play on load. The audio context is still made and resumed inside that first press, before the chunk arrives, because some browsers only let audio start during a press. The loader is passed in so tests can hand in a fake player. Any failure along the way (no AudioContext, a constructor that throws, a resume that rejects, a chunk that fails to load) leaves the game silent and never throws, since every sound has words beside it. Reduced motion does not touch sound; only the sound switch does.
+ * Version: 1.1
+ * Intent: Gives every screen the sound: useSound plays an effect at the player's volume, or nothing when the sound switch is off; Settings passes a volume to play its sample. The player itself loads on the first press with sound on (or on the Settings press that turns it on), keeps waking its audio context inside each later press until it runs, and is suspended while the page is hidden.
+ * Decision: Only this small provider sits in the first screen; the recipes and the Web Audio player are a lazy chunk fetched on the first pointerdown or keydown with sound on, so sound costs the first screen almost nothing, nothing can play on load, and a player who keeps sound off never gets an audio context at all. The audio context is still made and resumed inside that first press, before the chunk arrives, because some browsers only let audio start during a press. A touch's pointerdown grants no audio (a touch only counts as it lifts), and Safari only lets resume work inside the press itself, so the context made there can stay suspended: until it runs, every pointerup, touchend, click and keydown calls resume again, right inside that press, and the listeners go once it runs. A Settings sample asked for while the player is still loading plays once it arrives, so turning sound on is heard; any other sound asked for before then is dropped, never played late. The loader is passed in so tests can hand in a fake player. Any failure along the way (no AudioContext, a constructor that throws, a resume that rejects, a chunk that fails to load) leaves the game silent and never throws, since every sound has words beside it. Reduced motion does not touch sound; only the sound switch does. Arrival sounds are keyed by what arrived (a report, a run), so the bug report's flourish plays once even when the player comes back to it from The Repo.
  */
 import { createContext, useCallback, useContext, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
@@ -29,14 +29,28 @@ function browserContext(): AudioContext | null {
   }
 }
 
-// Makes and resumes the context during the press, then fetches the player and hands it that context.
+/** The presses that may let audio start: a touch only does as it lifts, and Safari only resumes inside a press. */
+const WAKE = ['pointerup', 'touchend', 'click', 'keydown']
+
+// Resumes the context inside this press, and inside every later one until it runs; then stops listening.
+function wake(ctx: AudioContext): void {
+  // Resumes the context during a press, or stops listening once it runs.
+  const again = () => {
+    if (ctx.state === 'running') return WAKE.forEach((e) => removeEventListener(e, again, true))
+    try {
+      void ctx.resume().catch(() => undefined)
+    } catch {
+      // The next press asks again.
+    }
+  }
+  again()
+  WAKE.forEach((e) => addEventListener(e, again, true))
+}
+
+// Makes the context during the press and keeps waking it, then fetches the player and hands it that context.
 const realSound: LoadSound = () => {
   const ctx = browserContext()
-  try {
-    void ctx?.resume().catch(() => undefined)
-  } catch {
-    // The player asks again once it loads.
-  }
+  if (ctx) wake(ctx)
   return import('../sound/sfx.ts').then((sfx) => sfx.createSoundPlayer(() => ctx))
 }
 
@@ -45,57 +59,62 @@ export function useSound(): Play {
   return useContext(SoundContext)
 }
 
-// Plays an effect once when a screen arrives, never again on later renders.
-export function useSoundOnArrive(sfx: Sfx): void {
+/** What the last arrival sound played for, so a screen shown again for the same thing (back from The Repo, or StrictMode's second effect) stays quiet. */
+let heard: unknown
+
+// Plays an effect when a screen arrives for something new, keyed by that thing (a report, a run); none when given null.
+export function useSoundOnArrive(sfx: Sfx | null, key: object): void {
   const play = useSound()
-  const played = useRef(false)
   useEffect(() => {
-    if (played.current) return
-    played.current = true
+    if (!sfx || heard === key) return
+    heard = key
     play(sfx)
-  }, [play, sfx])
+  }, [play, sfx, key])
 }
 
-// Holds the sound player for its children: loaded on the first press, suspended while the page is hidden, silent when sound is off.
+// Holds the sound player for its children: loaded on the first press with sound on, suspended while the page is hidden, silent when sound is off.
 export function SoundProvider({ load = realSound, children }: { load?: LoadSound; children: ReactNode }) {
   const { sound, volume } = useGame().state.save.settings
   const player = useRef<SoundPlayer | null>(null)
-  const started = useRef(false)
+  const loading = useRef<Promise<void> | null>(null)
 
-  useEffect(() => {
-    // Loads the player on the first press only, then lets it make its context.
-    const unlock = () => {
-      if (started.current) return
-      started.current = true
-      removeEventListener('pointerdown', unlock, true)
-      removeEventListener('keydown', unlock, true)
-      load().then(
+  // Loads the player once, during a press, then lets it make its context; later calls get the same load.
+  const start = useCallback(
+    () =>
+      (loading.current ??= load().then(
         (p) => {
           player.current = p
           p.unlock()
         },
         () => undefined,
-      )
-    }
+      )),
+    [load],
+  )
+
+  useEffect(() => {
+    // Starts the sound on a press, only while the sound switch is on.
+    const press = () => sound && start()
     // Suspends the sound while the page is hidden and resumes it when it shows.
     const onVisibility = () => (document.hidden ? player.current?.suspend() : player.current?.resume())
-    addEventListener('pointerdown', unlock, true)
-    addEventListener('keydown', unlock, true)
+    addEventListener('pointerdown', press, true)
+    addEventListener('keydown', press, true)
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
-      removeEventListener('pointerdown', unlock, true)
-      removeEventListener('keydown', unlock, true)
+      removeEventListener('pointerdown', press, true)
+      removeEventListener('keydown', press, true)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [load])
+  }, [start, sound])
 
-  // Plays an effect at the given volume, or at the saved one when sound is on.
+  // Plays an effect at the given volume, or at the saved one when sound is on; a given volume (Settings' sample) comes from a press, so it may start the sound and plays once the player loads.
   const play = useCallback<Play>(
     (sfx, at) => {
       const level = at ?? (sound ? volume : null)
-      if (level) player.current?.play(sfx, level)
+      if (!level) return
+      if (player.current) player.current.play(sfx, level)
+      else if (at) void start().then(() => player.current?.play(sfx, level))
     },
-    [sound, volume],
+    [start, sound, volume],
   )
   return <SoundContext.Provider value={play}>{children}</SoundContext.Provider>
 }
