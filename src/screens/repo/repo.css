@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.0
+ * Version: 1.1
  * Intent: Layout of The Repo: the perk shelf as rows and the reference cards as sketched cards on the page, proved ones solid and the rest dashed.
- * Decision: This file loads with The Repo's own part, so the first screen's CSS budget never pays for it. The shelf rows are split by dashed rules, not boxed, and the reference cards sit straight on the page, so nothing is a card inside a card. A row puts the words on the left and the price with Buy on the right once there is room, and stacks them on a phone. A Buy that is off is dashed and soft, so it reads as off before the note is read. A proved card wears the same hand-drawn edge as the bug report; an unproved one is a dashed outline in soft ink, so it reads as a space still to fill. Examples wrap rather than scroll sideways, which keeps the page inside 360 pixels at text size 1.5. Every color is a palette variable, so both themes and high contrast need nothing extra, and nothing moves, so reduced motion needs nothing either.
+ * Decision: This file loads with The Repo's own part, so the first screen's CSS budget never pays for it. The shelf rows are split by dashed rules, not boxed, and the reference cards sit straight on the page, so nothing is a card inside a card. A row puts the words on the left and the price with Buy on the right once there is room, and stacks them on a phone. A Buy that is off is dashed and soft, so it reads as off before the note is read. A proved card wears the same hand-drawn edge as the bug report; an unproved one is a dashed outline in soft ink, so it reads as a space still to fill. Examples wrap rather than scroll sideways, which keeps the page inside 360 pixels at text size 1.5 and every line in view with no second scroll to find; a sideways scroll region would also need its own tab stop and label on every card. So that a wrap never reads as a dedent, which in Python changes the meaning, each line is its own block with a hanging indent: the first line starts at the left edge and its leading spaces draw its indent, and every wrapped piece starts 2ch right of where that line's code starts (padding of the indent plus 2ch, pulled back by a negative text indent of the same). ch is one character of the code font, so the spaces and the padding line up. An empty line keeps a line's height. Every color is a palette variable, so both themes and high contrast need nothing extra, and nothing moves, so reduced motion needs nothing either.
  */
 
 .repo-shelf,
@@ -158,6 +158,13 @@
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.ref-line {
+  display: block;
+  min-height: 1.5em;
+  padding-inline-start: calc(var(--indent, 0ch) + 2ch);
+  text-indent: calc(-1 * (var(--indent, 0ch) + 2ch));
 }
 
 :root[data-contrast='high'] .ref-card {

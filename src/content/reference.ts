@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.0
- * Intent: The Repo's reference cards: for each concept tier, its name, its concepts in one sentence and one short example in real Python, plus the bug a player beats to prove the tier.
- * Decision: Only The Repo's lazy part imports this file, so the first screen never downloads it. Names come from TIER_NAMES so every screen calls a tier the same thing. Examples are written for a phone: at most 24 characters a line, so they fit 360 pixels at the base text size, and every print carries a comment with exactly what it prints (one line each, joined with ", " for a loop), which a Pyodide test runs and checks. Tier 1 is proved only by finishing the first day, so its prover names the first day's Logic Bomb; the other tiers name a typed bug whose round proves them, the floor 1 spider for loops and its floor 2 return for lists.
+ * Version: 1.1
+ * Intent: The Repo's reference cards: for each concept tier, its name, its concepts in one sentence and one short example in real Python, plus every bug a player can beat to prove the tier.
+ * Decision: Only The Repo's lazy part imports this file, so the first screen never downloads it. Names come from TIER_NAMES so every screen calls a tier the same thing. Examples are written for a phone: at most 24 characters a line, so they fit 360 pixels at the base text size, and every print carries a comment with exactly what it prints (one line each, joined with ", " for a loop), which a Pyodide test runs and checks. Tier 1 is proved only by finishing the first day, so its prover names the first day's Logic Bomb; the other tiers name every typed bug whose round proves them, read from the challenge data: the Logic Bomb's later rounds prove loops beside the floor 1 spider, and the Hydra proves lists, functions and errors beside the floor 2 elite for each, since an elite is one of three picked by seed and a player may never meet it.
  */
 import { TIER_NAMES } from '../screens/between/words.ts'
 
@@ -54,13 +54,13 @@ export const REFERENCE_CARDS: Record<Tier, ReferenceCard> = {
   },
 }
 
-/** The bug to beat to prove each tier, as the dashed card names it after "Prove this by beating". */
+/** Every bug to beat to prove each tier, as the dashed card names them after "Prove this by beating". */
 export const TIER_PROVER: Record<Tier, string> = {
   1: 'the Logic Bomb on your first day',
   2: 'the Logic Bomb',
-  3: 'the Off-by-One Spider on floor 1',
-  4: 'the Off-by-One Spider on floor 2',
-  5: 'Scope Creep',
-  6: 'the Type Error Toad',
+  3: 'the Off-by-One Spider on floor 1 or the Logic Bomb',
+  4: 'the Off-by-One Spider on floor 2 or the Spaghetti Code Hydra',
+  5: 'Scope Creep or the Spaghetti Code Hydra',
+  6: 'the Type Error Toad or the Spaghetti Code Hydra',
 }
 

@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.0
- * Intent: Checks The Repo: the perk shelf (name, words, price and Buy, or Owned), buying and the refusal note, Buy off with the fixed note while a run is saved (Review Focus 3), the reference cards in tier order with unproved ones dashed and pointing at their bug, the empty state, the one accent, where focus goes, and the ways in from the title, a bug report and the end of a run.
+ * Version: 1.1
+ * Intent: Checks The Repo: the perk shelf (name, words, price and Buy, or Owned), buying and the refusal note (shown and read out), Buy off with the fixed note while a run is saved (Review Focus 3), the reference cards in tier order with each example line holding its own indent and unproved ones dashed and pointing at their bug, the empty state, the one accent, where focus goes, and the ways in from the title, a bug report and the end of a run.
  * Decision: The Repo is a lazy part of the app, so every test waits for its Perks heading before looking, the way a player waits for it to draw. Saves and run logs are made through the same pure reducers the page uses and handed to the app as stored data, which is what a reload does.
  */
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -116,7 +116,7 @@ test('Buy spends banked Bug Bounty and the perk shows Owned', async () => {
   expect(savedData(storage)).toMatchObject({ bankedBounty: 40, perks: ['extraRam'] })
 })
 
-// Checks a perk the bank can't cover is refused with the fixed note beside it, and nothing is spent.
+// Checks a perk the bank can't cover is refused with the fixed note beside it, the note is read out through the live region, and nothing is spent.
 test('too little banked Bug Bounty shows the refusal note', async () => {
   const user = userEvent.setup()
   const storage = memoryStorage({ initial: stored([1, 2, 3], 10) })
@@ -127,6 +127,7 @@ test('too little banked Bug Bounty shows the refusal note', async () => {
   const note = within(perkRow('Linter')).getByRole('status')
   expect(note).toHaveTextContent(PERK_SHORT_NOTE)
   expect(note.textContent).not.toMatch(/\u2014/)
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(PERK_SHORT_NOTE))
   expect(screen.getByText('Bug Bounty banked: 10', { ignore: NOT_SHOWN })).toBeInTheDocument()
   expect(savedData(storage)).toMatchObject({ bankedBounty: 10, perks: [] })
 })
@@ -167,7 +168,9 @@ test('reference cards in tier order, unproved ones dashed with their bug', async
     const card = referenceCard(tier)
     expect(card).toHaveAttribute('data-proved', 'true')
     expect(within(card).getByText(REFERENCE_CARDS[tier].concepts)).toBeInTheDocument()
-    expect(card.querySelector('pre code')?.textContent).toBe(REFERENCE_CARDS[tier].example)
+    const lines = [...card.querySelectorAll<HTMLElement>('pre code .ref-line')]
+    expect(lines.map((line) => line.textContent).join('\n')).toBe(REFERENCE_CARDS[tier].example)
+    for (const line of lines) expect(line.style.getPropertyValue('--indent')).toBe(`${/^ */.exec(line.textContent!)![0].length}ch`)
     expect(within(card).queryByText(/Prove this by beating/)).toBeNull()
   }
   for (const tier of [3, 5, 6] as const) {

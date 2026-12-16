@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.0
- * Intent: Checks The Repo's reference cards: one per concept tier, named as the rest of the game names the tier, short enough to read on a phone, and for each tier the bug that proves it.
- * Decision: The bug a card points to is checked against the challenge data, so a card can never send a player to a bug that doesn't prove its tier; tier 1 is proved only by finishing the first day, so its card names the first day's Logic Bomb. That every example is real Python is checked in Pyodide in tests/python/program-compiles.test.ts.
+ * Version: 1.1
+ * Intent: Checks The Repo's reference cards: one per concept tier, named as the rest of the game names the tier, short enough to read on a phone, and for each tier every bug that proves it.
+ * Decision: The bug a card points to is checked against the challenge data, so a card can never send a player to a bug that doesn't prove its tier, and names every bug that does, since an elite is one of three picked by seed and a player may never meet it; tier 1 is proved only by finishing the first day, so its card names the first day's Logic Bomb. That every example is real Python is checked in Pyodide in tests/python/program-compiles.test.ts.
  */
 import { expect, test } from 'vitest'
 import { REFERENCE_CARDS, TIER_PROVER } from '../../src/content/reference.ts'
@@ -40,13 +40,14 @@ test('every reference card reads on a phone', () => {
   }
 })
 
-// Checks each tier's prover is a bug whose typed round really proves that tier, and tier 1 points to the first day.
-test('TIER_PROVER names a bug that proves each tier', () => {
+// Checks each tier's words name every bug whose typed round really proves that tier, and tier 1 points to the first day.
+test('TIER_PROVER names every bug that proves each tier', () => {
   expect(TIER_PROVER[1]).toBe('the Logic Bomb on your first day')
   for (const tier of TIERS.slice(1)) {
     const provers = Object.values(PYTHON_CHALLENGES)
       .filter((c) => c.tier === tier && c.bug !== 'seniorDev')
       .map((c) => bugName(c.bug as AnyBugId))
-    expect(provers.some((name) => TIER_PROVER[tier].includes(name)), `tier ${tier}: ${TIER_PROVER[tier]}`).toBe(true)
+    expect(provers.length).toBeGreaterThan(0)
+    for (const name of provers) expect(TIER_PROVER[tier], `tier ${tier}: ${name}`).toContain(name)
   }
 })
