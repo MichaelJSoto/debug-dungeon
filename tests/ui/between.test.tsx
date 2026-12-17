@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.5
- * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run, whose New run starts with the owned perks and whose bank line says Warm cache's starting Bug Bounty isn't banked.
+ * Date: 2026-12-17
+ * Version: 1.6
+ * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run, whose New run starts with the owned perks and whose bank line says Warm cache's starting Bug Bounty isn't banked. The rest and walk down heal lines keep their HP pair joined so a wrap can't split it.
  * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring.
  */
 import { render, screen, within } from '@testing-library/react'
@@ -278,6 +278,19 @@ test('the between floors screen at full HP says so', async () => {
   expect(screen.getByText("You're at full health, so you'll start floor 2 with 40 of 40.", { ignore: NOT_SHOWN })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Go down to floor 2' }))
   expect(await screen.findByRole('heading', { level: 1, name: 'Floor 2 map' })).toBeInTheDocument()
+})
+
+// Checks the walk down's heal line joins its HP pair with non-breaking spaces, so a wrap can't leave "22" on one row and "of 40" on the next.
+test('the between floors heal line keeps its HP pair together', () => {
+  renderAt(onBetweenFloors(10))
+  const heal = screen.getByText("The walk down heals 30% of your max HP: 12 HP, so you'll start floor 2 with 22 of 40.", { ignore: NOT_SHOWN })
+  expect(heal.textContent).toContain('22 of 40')
+})
+
+// Checks the rest heal line joins its HP pair with non-breaking spaces, the same as the walk down's.
+test('the rest heal line keeps its HP pair together', () => {
+  renderAt(onRest(20))
+  expect(screen.getByText("Resting heals 12 HP, so you'll have 32 of 40.").textContent).toContain('32 of 40')
 })
 
 // Checks every concept tier a challenge proves has a name in the same style, so no report ever says Tier 4.

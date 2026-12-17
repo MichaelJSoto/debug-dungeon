@@ -1,12 +1,12 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.3
+ * Date: 2026-12-17
+ * Version: 1.4
  * Intent: The Repo, the office between runs: the bank, the perk shelf (each perk's name, words, price and Buy, or Owned) and a reference card for every concept tier, proved ones with a short Python example and the rest as dashed outlines naming the bug that proves them.
- * Decision: Two sections on one page, laid straight on the page with no sheet around them, so a reference card is never a card inside a card; the shelf is a list of rows split by dashed rules rather than boxes for the same reason. Back is the one accent, as Leave is in the shop, since buying is optional, and every Buy is plain. An owned perk shows only Owned, since its price no longer matters, and the reference section says how many of the six tiers are proved, so progress reads at a glance. While a run is on the go every Buy is off and the fixed note says why, because the run log only replays while the bank is what it was when the run started (spec call 13). A short bank is refused with the fixed note under the row that was pressed, where the eye already is, and the same words go to the app's live region, because a status that mounts already holding its text is not reliably read out. Each example line is its own block: its leading spaces, then its code in a span of its own that wraps inside itself with a 2ch hanging indent, so at text size 1.5 on a phone a wrapped tail sits right of its line's code and never reads as a dedent. The spaces and the code share one row that never breaks, because when the spaces were loose text the browser could break straight after them and leave a row that looked blank with the code on the next; the spaces stay real text, so copied code and a screen reader's character reading keep the indent. After a buy, focus moves to the row's Owned, since the Buy that had it is gone. Opened from a report's concept link, focus lands on that tier's card heading, which the browser scrolls into view; otherwise on The Repo's heading. The screen focuses its own target when its part finishes loading, and marks the tier heading data-focus-first so the app's own focus on a screen change picks the same place when the part was already loaded. This file and its words load as their own part, only when The Repo opens. A perk the bank covers plays the coin tick once as it is bought, the same sound as spending in the shop.
+ * Decision: Two sections on one page, laid straight on the page with no sheet around them, so a reference card is never a card inside a card; the shelf is a list of rows split by dashed rules rather than boxes for the same reason. Back is the one accent, as Leave is in the shop, since buying is optional, and every Buy is plain. An owned perk shows only Owned, since its price no longer matters, and the reference section says how many of the six tiers are proved, so progress reads at a glance. While a run is on the go every Buy is off and the fixed note says why, because the run log only replays while the bank is what it was when the run started (spec call 13). A short bank is refused with the fixed note under the row that was pressed, where the eye already is, and the same words go to the app's live region, because a status that mounts already holding its text is not reliably read out. Each example line is its own block: its leading spaces, then its code in a span of its own that wraps inside itself with a 2ch hanging indent, so at text size 1.5 on a phone a wrapped tail sits right of its line's code and never reads as a dedent. The spaces and the code share one row that never breaks, because when the spaces were loose text the browser could break straight after them and leave a row that looked blank with the code on the next; the spaces stay real text, so copied code and a screen reader's character reading keep the indent. A wrap falls between a call and what it is given: a <wbr> after each opening bracket outside a string gives the browser that break, so print("low") wraps as print( and "low") instead of splitting the string, and a piece is only broken elsewhere when it is too wide for its row on its own. A <wbr> adds no character, so copied code is unchanged. After a buy, focus moves to the row's Owned, since the Buy that had it is gone. Opened from a report's concept link, focus lands on that tier's card heading, which the browser scrolls into view; otherwise on The Repo's heading. The screen focuses its own target when its part finishes loading, and marks the tier heading data-focus-first so the app's own focus on a screen change picks the same place when the part was already loaded. This file and its words load as their own part, only when The Repo opens. A perk the bank covers plays the coin tick once as it is bought, the same sound as spending in the shop.
  */
 import { useEffect, useId, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { useGame } from '../app/GameProvider.tsx'
 import { useSound } from '../app/SoundProvider.tsx'
 import { PERKS, PERKS_AFTER_RUN_NOTE, PERK_SHORT_NOTE } from '../content/perkWords.ts'
@@ -66,6 +66,28 @@ function PerkRow({ id, owned, locked, refused, onBuy, ownedRef }: {
   )
 }
 
+// Splits a line of example code after each opening bracket that starts a call's arguments, outside any string or comment, with a <wbr> so a wrap can fall between a call and what it is given.
+function withBreaks(code: string): ReactNode[] {
+  const parts: ReactNode[] = []
+  let quote: string | null = null
+  let from = 0
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i]
+    if (quote !== null) {
+      if (ch === quote) quote = null
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '#') {
+      break
+    } else if (ch === '(' && code[i + 1] !== ')') {
+      parts.push(code.slice(from, i + 1), <wbr key={i} />)
+      from = i + 1
+    }
+  }
+  if (from < code.length) parts.push(code.slice(from))
+  return parts
+}
+
 // Renders one reference card: proved, with its concepts and example, or a dashed outline naming the bug that proves it.
 function ReferenceCard({ tier, proved, first, headingRef }: { tier: Tier; proved: boolean; first: boolean; headingRef: (el: HTMLHeadingElement | null) => void }) {
   const card = REFERENCE_CARDS[tier]
@@ -85,7 +107,7 @@ function ReferenceCard({ tier, proved, first, headingRef }: { tier: Tier; proved
                 return (
                   <span key={i} className="ref-line" style={{ '--indent': `${indent}ch` } as CSSProperties}>
                     {line.slice(0, indent)}
-                    <span className="ref-code">{line.slice(indent)}</span>
+                    <span className="ref-code">{withBreaks(line.slice(indent))}</span>
                   </span>
                 )
               })}

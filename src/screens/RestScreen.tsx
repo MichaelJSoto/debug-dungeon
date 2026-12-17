@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-17
- * Version: 1.2
+ * Version: 1.3
  * Intent: The rest stop: heal 30% of max HP, with the HP before and after shown, or a plain note when the player is already at full health.
- * Decision: The heal amount and the HP after are worked out with the same rest rule the game flow uses, so the button never promises a number the game won't give. At full HP the rest button would do nothing, so it isn't offered and Continue becomes the accent. In the tutorial the senior dev note explains the 30% heal under the header. Resting plays the same heal chirp a bug's heal plays, as the press heals.
+ * Decision: The heal amount and the HP after are worked out with the same rest rule the game flow uses, so the button never promises a number the game won't give. At full HP the rest button would do nothing, so it isn't offered and Continue becomes the accent. In the tutorial the senior dev note explains the 30% heal under the header. Resting plays the same heal chirp a bug's heal plays, as the press heals. The heal line is written the same way as the walk down's: its HP pair joined with non-breaking spaces so a wrap never splits it, and no wider than a note (between-heal).
  */
 import { useGame } from '../app/GameProvider.tsx'
 import { useSound } from '../app/SoundProvider.tsx'
@@ -43,8 +43,8 @@ export function RestScreen() {
       {full ? (
         <p>You're already at full health.</p>
       ) : (
-        <p>
-          Resting heals {heal} HP, so you'll have {after} of {run.maxHp}.
+        <p className="between-heal">
+          Resting heals {heal} HP, so you'll have {after}&nbsp;of&nbsp;{run.maxHp}.
         </p>
       )}
       <div className="actions">
