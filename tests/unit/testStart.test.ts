@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.1
- * Intent: Checks the test-only start helper: a test build opens the screen the address asks for, with any perks it names, and any other build ignores the address.
+ * Date: 2026-12-17
+ * Version: 1.2
+ * Intent: Checks the test-only start helper: a test build opens the screen the address asks for, with any perks it names and on floor 2 when it asks, and any other build ignores the address.
  * Decision: The production check runs the helper with the production mode string, the same value Vite puts in the game players get, so a player's address can never skip ahead.
  */
 import { expect, test } from 'vitest'
@@ -46,4 +46,22 @@ test('a perks parameter starts the seeded run with those perks', () => {
   expect(state.screen).toBe('fight')
   expect(state.run!.perks).toEqual(['linter'])
   expect(testStart('?seed=e2e-screens', 'test', structuredClone(DEFAULT_SAVE))!.run!.perks).toEqual([])
+})
+
+// Checks a floor parameter of 2 takes the seeded run down the stairs the way the game does, so the browser checks can open floor 2's map, its typed elites and the Hydra without playing floor 1.
+test('a floor parameter of 2 opens floor 2 of the seeded run', () => {
+  const map = testStart('?seed=e2e-screens&floor=2', 'test', structuredClone(DEFAULT_SAVE))!
+  expect(map.screen).toBe('map')
+  expect(map.run!.floor).toBe(2)
+  expect(map.floor!.bossId).toBe('f2-boss')
+  const boss = testStart('?seed=e2e-screens&floor=2&room=f2-boss', 'test', structuredClone(DEFAULT_SAVE))!
+  expect(boss.screen).toBe('typed')
+  expect(boss.floor!.rooms.find((room) => room.id === 'f2-boss')!.bugId).toBe('spaghettiHydra')
+  const elite = map.floor!.rooms.find((room) => room.kind === 'elite')!
+  expect(testStart(`?seed=e2e-screens&floor=2&room=${elite.id}`, 'test', structuredClone(DEFAULT_SAVE))!.screen).toBe('typed')
+})
+
+// Checks any other floor value leaves the run on floor 1.
+test('a floor parameter other than 2 leaves the run on floor 1', () => {
+  expect(testStart('?seed=e2e-screens&floor=3', 'test', structuredClone(DEFAULT_SAVE))!.run!.floor).toBe(1)
 })

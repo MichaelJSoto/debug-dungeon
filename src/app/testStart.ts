@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.1
- * Intent: For test builds only, reads ?tutorial, ?seed=, ?room=, ?theme=afterHours, ?contrast=high, ?scale= and ?perks= (a comma list of perk ids, for a seeded run) from the address and builds the game state they describe, so browser tests can open any screen of the real game directly.
- * Decision: The function returns nothing unless the build mode is test, and main.tsx only calls it in a test build, so a player's address can never skip ahead or change a run. A room is reached through the real game flow by standing in the room that leads to it, so the screen opens exactly as a player would find it.
+ * Date: 2026-12-17
+ * Version: 1.2
+ * Intent: For test builds only, reads ?tutorial, ?seed=, ?room=, ?theme=afterHours, ?contrast=high, ?scale= and ?perks= (a comma list of perk ids, for a seeded run) and ?floor=2 (a seeded run gone down to floor 2) from the address and builds the game state they describe, so browser tests can open any screen of the real game directly.
+ * Decision: The function returns nothing unless the build mode is test, and main.tsx only calls it in a test build, so a player's address can never skip ahead or change a run. A room is reached through the real game flow by standing in the room that leads to it, so the screen opens exactly as a player would find it; floor 2 is reached the same way, by standing on the between floors screen and taking the stairs, so it is the floor, HP and heal the run would have.
  */
 import { cleanPerks } from '../core/perks.ts'
 import type { SaveData } from '../core/save.ts'
@@ -28,6 +28,7 @@ export function testStart(search: string, mode: string, save: SaveData): GameSta
   else if (params.has('seed')) {
     const perks = cleanPerks((params.get('perks') ?? '').split(','))
     state = gameReducer(state, { type: 'startRun', seed: params.get('seed')!, difficulty: 'student', perks })
+    if (params.get('floor') === '2') state = gameReducer({ ...state, screen: 'betweenFloors' }, { type: 'descend' })
   }
   const roomId = params.get('room')
   if (roomId === null || state.floor === null) return state

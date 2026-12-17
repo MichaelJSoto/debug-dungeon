@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.3
+ * Date: 2026-12-17
+ * Version: 1.4
  * Intent: The list of every game screen the browser checks visit, and how to open each one in a chosen look, shared by the accessibility and screen-size specs.
- * Decision: Screens the game reaches from a run open on the real game page through the test-only address parameters; the report, reward, run end and The Repo open on the between rooms page, which builds them from the same game flow. Each opener waits for the screen's own heading (and the arena canvas for a fight, and a heading only the loaded screen has for a lazy one like The Repo, whose loading stand-in shares its title), so a check never runs on a half-drawn page. The fight opens twice, plain and with the Linter perk, so the checks cover the bug header as most players see it and at its tallest, with two moves. The Repo opens in its three states: nothing proved, some proved with a perk owned, and with a run saved so Buy is off.
+ * Decision: Screens the game reaches from a run open on the real game page through the test-only address parameters; the report, reward, run end and The Repo open on the between rooms page, which builds them from the same game flow. Each opener waits for the screen's own heading (and the arena canvas for a fight, and a heading only the loaded screen has for a lazy one like The Repo, whose loading stand-in shares its title), so a check never runs on a half-drawn page. Floor 2's map, its typed elite (Scope Creep, in f2-r3b for this seed) and the Hydra open through ?floor=2, which takes the seeded run down the stairs the way the game does, so floor 2 gets the same checks and screenshots as floor 1 without playing floor 1 first. The fight opens twice, plain and with the Linter perk, so the checks cover the bug header as most players see it and at its tallest, with two moves. The Repo opens in its three states: nothing proved, some proved with a perk owned, and with a run saved so Buy is off.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -38,6 +38,9 @@ export const SCREENS: GameScreen[] = [
   { name: 'fight', path: '/?seed=e2e-screens&room=start', heading: null },
   { name: 'fight-linter', path: '/?seed=e2e-screens&room=start&perks=linter', heading: null },
   { name: 'typed', path: '/?seed=e2e-screens&room=boss', heading: 'Logic Bomb' },
+  { name: 'map-floor-2', path: '/?seed=e2e-screens&floor=2', heading: 'Floor 2 map' },
+  { name: 'typed-floor-2', path: '/?seed=e2e-screens&floor=2&room=f2-r3b', heading: 'Scope Creep' },
+  { name: 'typed-hydra', path: '/?seed=e2e-screens&floor=2&room=f2-boss', heading: 'Spaghetti Code Hydra' },
   { name: 'report', path: '/tests/e2e/between.html?screen=report', heading: null },
   { name: 'reward', path: '/tests/e2e/between.html?screen=reward', heading: 'Pick a card' },
   { name: 'shop', path: '/?seed=e2e-screens&room=r1b', heading: 'Shop' },
