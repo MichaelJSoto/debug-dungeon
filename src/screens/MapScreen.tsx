@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.4
+ * Date: 2026-12-17
+ * Version: 1.5
  * Intent: The floor map: which floor it is, where the player has been, which rooms they can enter next, their HP, Bug Bounty and deck.
- * Decision: The lines are a picture, but every room is a real button placed over it, named in words with "next" or "done", so keyboard, touch and screen readers get the same map. Only the rooms ahead are enabled and they form one tab stop; the arrow keys move between them and the focused one is the single accent, so the thing to press next is always the thing in focus. On the tutorial's first map the senior dev note sits under the header. A shuffled run's heading names its floor, "Floor 1 map" or "Floor 2 map", so the floor is the first thing a screen reader hears when focus lands there, after the walk down too; the tutorial has one floor and keeps "The floor map".
+ * Decision: The lines are a picture, but every room is a real button placed over it, named in words with "next" or "done", so keyboard, touch and screen readers get the same map. Only the rooms ahead are enabled and they form one tab stop; the arrow keys move between them and the focused one is the single accent, so the thing to press next is always the thing in focus. On the tutorial's first map the senior dev note sits under the header. A shuffled run's heading names its floor, "Floor 1 map" or "Floor 2 map", so the floor is the first thing a screen reader hears when focus lands there, after the walk down too; the tutorial has one floor and keeps "The floor map". The boss room shows the boss that waits in it, the Hydra's icon on floor 2 and the bomb on floor 1.
  */
 import { useId, useMemo, useState } from 'react'
 import type { KeyboardEvent } from 'react'
@@ -51,7 +51,7 @@ function RoomButton(props: {
       onFocus={props.onFocus}
       onKeyDown={props.onKeyDown}
     >
-      <RoomIcon kind={room.kind} />
+      <RoomIcon kind={room.bugId === 'spaghettiHydra' ? 'hydra' : room.kind} />
       {hidden ? (
         <>
           <span className="room-word" aria-hidden="true">

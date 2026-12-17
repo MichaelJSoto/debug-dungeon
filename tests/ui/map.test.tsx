@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.1
- * Intent: Checks the floor map screen: its heading, which rooms can be entered, how each room is named, moving between rooms with the arrow keys, entering a room, and the deck list.
+ * Date: 2026-12-17
+ * Version: 1.2
+ * Intent: Checks the floor map screen: its heading, which rooms can be entered, how each room is named, the boss room's icon on each floor, moving between rooms with the arrow keys, entering a room, and the deck list.
  * Decision: Runs start through the real game flow with a fixed seed, so the map is a real floor; the arena is faked because entering a fight here only needs the fight screen's heading.
  */
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import App from '../../src/App.tsx'
@@ -124,4 +124,20 @@ test('the tutorial map is one path with the first fight open', () => {
   expect(rooms()).toHaveLength(7)
   expect(screen.getByRole('button', { name: 'Fight room, next' })).toBeEnabled()
   expect(screen.getAllByRole('button', { name: /^Note room/ })).toHaveLength(3)
+})
+
+// Returns the drawing of the boss room's icon on a map.
+function bossIcon(): string | null {
+  return document.querySelector('[data-kind="boss"] .room-icon path')!.getAttribute('d')
+}
+
+// Checks floor 2's boss room draws its own boss, the Hydra, rather than floor 1's bomb, so the icon never promises the wrong fight.
+test('the boss room icon on floor 2 is not the bomb from floor 1', () => {
+  renderMap(newRun())
+  const bomb = bossIcon()
+  cleanup()
+  const down = gameReducer({ ...newRun(), screen: 'betweenFloors' }, { type: 'descend' })
+  renderMap(down)
+  expect(screen.getByRole('heading', { level: 1, name: 'Floor 2 map' })).toBeInTheDocument()
+  expect(bossIcon()).not.toBe(bomb)
 })
