@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.2
+ * Date: 2026-12-17
+ * Version: 1.3
  * Intent: Layout of The Repo: the perk shelf as rows and the reference cards as sketched cards on the page, proved ones solid and the rest dashed.
- * Decision: This file loads with The Repo's own part, so the first screen's CSS budget never pays for it. The shelf rows are split by dashed rules, not boxed, and the reference cards sit straight on the page, so nothing is a card inside a card. A row puts the words on the left and the price with Buy on the right once there is room, and stacks them on a phone. A Buy that is off is dashed and soft, so it reads as off before the note is read. A proved card wears the same hand-drawn edge as the bug report; an unproved one is a dashed outline in soft ink, so it reads as a space still to fill. Examples wrap rather than scroll sideways, which keeps the page inside 360 pixels at text size 1.5 and every line in view with no second scroll to find; a sideways scroll region would also need its own tab stop and label on every card. So that a wrap never reads as a dedent, which in Python changes the meaning, each line is its own block holding its leading spaces and then its code in an inline block: the line itself never wraps, so the spaces can never break away from the code and leave a row that looks blank (loose spaces in wrapping text are a break point), and the code block, at most the line's width less its indent, wraps inside itself with a hanging indent, so every wrapped piece starts 2ch right of where that line's code starts (2ch of padding pulled back by a negative text indent of the same). The spaces stay real text, so copied code keeps its indent in every browser, which an indent drawn only by padding would lose. ch is one character of the code font, so the spaces and the width left for the code line up. An empty line keeps a line's height. Every color is a palette variable, so both themes and high contrast need nothing extra, and nothing moves, so reduced motion needs nothing either.
+ * Decision: This file loads with The Repo's own part, so the first screen's CSS budget never pays for it. The shelf rows are split by dashed rules, not boxed, and the reference cards sit straight on the page, so nothing is a card inside a card. A row puts the words on the left and the price with Buy on the right once there is room, and stacks them on a phone. A Buy that is off is dashed and soft, so it reads as off before the note is read. A proved card wears the same hand-drawn edge as the bug report; an unproved one is a dashed outline in soft ink, so it reads as a space still to fill. Examples wrap rather than scroll sideways, which keeps the page inside 360 pixels at text size 1.5 and every line in view with no second scroll to find; a sideways scroll region would also need its own tab stop and label on every card. So that a wrap never reads as a dedent, which in Python changes the meaning, each line is its own block holding its leading spaces and then its code in an inline block: the line itself never wraps, so the spaces can never break away from the code and leave a row that looks blank (loose spaces in wrapping text are a break point), and the code block, at most the line's width less its indent, wraps inside itself with a hanging indent, so every wrapped piece starts 2ch right of where that line's code starts (2ch of padding pulled back by a negative text indent of the same). The spaces stay real text, so copied code keeps its indent in every browser, which an indent drawn only by padding would lose. ch is one character of the code font, so the spaces and the width left for the code line up. A comment's # and the word after it never wrap apart, so a # never ends a row with its words on the next; the rest of the comment wraps like any text. An empty line keeps a line's height. Every color is a palette variable, so both themes and high contrast need nothing extra, and nothing moves, so reduced motion needs nothing either.
  */
 
 .repo-shelf,
@@ -173,6 +173,11 @@
   padding-inline-start: 2ch;
   text-indent: -2ch;
   white-space: pre-wrap;
+}
+
+/* A comment's # and the word after it: kept on one row, so a # never ends a row alone. */
+.ref-comment {
+  white-space: nowrap;
 }
 
 :root[data-contrast='high'] .ref-card {

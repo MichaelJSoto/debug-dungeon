@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-17
- * Version: 1.4
- * Intent: Checks the screens between rooms in a real browser on laptop, tablet and phone sizes: each fits with no sideways scroll, shows at most one accent, passes an axe check in both themes, keeps every button and card big enough to tap, and a screenshot is kept of each. The between floors screen is also checked at 360 px wide with the largest text and high contrast, where the senior dev's longest line must wrap inside its note and the heal line must keep its HP pair on one row, and its heal line must be no wider than the note above it. The Repo's code examples are checked at 360 px with the largest text, where each line's code must start on that line's first row, a wrapped line must carry on right of its own code and never read as a dedent, and no wrap may split a name, a number or a string.
+ * Version: 1.5
+ * Intent: Checks the screens between rooms in a real browser on laptop, tablet and phone sizes: each fits with no sideways scroll, shows at most one accent, passes an axe check in both themes, keeps every button and card big enough to tap, and a screenshot is kept of each. The between floors screen is also checked at 360 px wide with the largest text and high contrast, where the senior dev's longest line must wrap inside its note and the heal line must keep its HP pair on one row, and its heal line must be no wider than the note above it. The Repo's code examples are checked at 360 px with the largest text, where each line's code must start on that line's first row, a wrapped line must carry on right of its own code and never read as a dedent, no wrap may split a name, a number or a string or leave a comment's # alone at the end of a row, and no row may run past its example's edge.
  * Decision: The between rooms test page opens each screen from the same fixed-seed run, so every device sees the same state. Buying in the shop is checked here too, since it is the one screen where a press changes the page in place and the layout must still hold afterwards.
  */
 import AxeBuilder from '@axe-core/playwright'
@@ -16,6 +16,9 @@ const HP_PAIR = /\d+\s+of\s+\d+/
 
 /** The pieces of a code example a wrap must never split: a string or a name or number, each with any brackets that close straight after it. */
 const CODE_PIECE = /"[^"]*"[)\]]*|'[^']*'[)\]]*|-?\w+[)\]]*/
+
+/** The start of a comment in a code example: its # and the first word after it, which must share a row so the # never ends one alone. */
+const COMMENT_START = /#\s*\S+/
 
 /** Each screen with the heading it opens on. */
 const SCREENS = [
@@ -161,10 +164,30 @@ test("The Repo's code examples keep their indent when they wrap at 360 px and th
   await saveShot(page, 'repo-examples-360-large')
 })
 
-// Checks The Repo's code examples at 360 px with the largest text never wrap inside a name, a number or a string, where print("low") once wrapped as print("lo and w").
-test("The Repo's code examples never split a name, number or string at 360 px and the largest text", async ({ page }) => {
+// Checks The Repo's code examples at 360 px with the largest text never wrap inside a name, a number or a string, never leave a comment's # alone at the end of a row, and never run past their own edge, where print("low") once wrapped as print("lo and w"), a # once ended a row with its 3 on the next, and a comment kept whole once ran out of its example.
+test("The Repo's code examples wrap only between pieces and stay inside their edge at 360 px and the largest text", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await page.goto('/tests/e2e/between.html?screen=repo&proved=1,2,3,4,5,6&scale=1.5')
   await expect(page.getByRole('heading', { level: 2, name: 'Perks' })).toBeVisible()
   expect(await splitAcrossRows(page.locator('.ref-code'), CODE_PIECE)).toEqual([])
+  expect(await splitAcrossRows(page.locator('.ref-code'), COMMENT_START)).toEqual([])
+  const outside = await page.locator('.ref-example').evaluateAll((blocks) =>
+    blocks.flatMap((block) => {
+      const edge = block.getBoundingClientRect().right - parseFloat(getComputedStyle(block).paddingRight)
+      const range = document.createRange()
+      const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+      const past: string[] = []
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        const text = node.textContent ?? ''
+        for (let i = 0; i < text.length; i++) {
+          if (/\s/.test(text[i])) continue
+          range.setStart(node, i)
+          range.setEnd(node, i + 1)
+          if (range.getBoundingClientRect().right > edge + 0.5) past.push(text)
+        }
+      }
+      return [...new Set(past)]
+    }),
+  )
+  expect(outside).toEqual([])
 })
