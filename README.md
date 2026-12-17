@@ -127,14 +127,14 @@ All randomness in the rules comes from a seeded RNG, and rule functions return n
 
 | Part (gzip) | Stage 4 build | Budget |
 | --- | --- | --- |
-| First screen JavaScript | 114.9 kB | 115 kB |
-| First screen CSS | 4.4 kB | 6 kB |
+| First screen JavaScript | 115.0 kB | 115 kB |
+| First screen CSS | 4.6 kB | 6 kB |
 | Phaser, loaded when the first fight opens | 411.2 kB | 430 kB |
 | CodeMirror editor, loaded when the first typed round opens | 121.3 kB | 130 kB |
-| The Repo, loaded when it opens | 2.4 kB | none |
+| The Repo, loaded when it opens | 2.7 kB | none |
 | Sound recipes, loaded on the first press | 1.1 kB | none |
 
-The first screen is now close to its budget, so the next stage has to load new screens lazily or make room before it adds to the first screen.
+The first screen is at its budget, about 15 bytes short of failing the check, so the next stage has to load new screens lazily or make room before it adds anything to the first screen.
 
 ## Privacy
 
