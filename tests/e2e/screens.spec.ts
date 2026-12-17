@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.1
- * Intent: Checks every screen on laptop, tablet and phone sizes: a screenshot of each in both themes, no sideways scroll at the device's own size or at 360 by 640, no clipped button at text size 1.5, and on touch devices the code keys and Run code still usable with the on-screen keyboard open, and Run code clear of the code keys with the editor focused on the Logic Bomb at the device's size and at 360 px with text size 1.5.
+ * Date: 2026-12-17
+ * Version: 1.2
+ * Intent: Checks every screen on laptop, tablet and phone sizes: a screenshot of each in both themes, no sideways scroll at the device's own size or at 360 by 640, no clipped button at text size 1.5, and on touch devices the code keys and Run code still usable with the on-screen keyboard open, and Run code clear of the code keys with the editor focused on the Logic Bomb at the device's size and at 360 px with text size 1.5. A shot of the editor below the fold must show each line number beside its line, the Hydra's 15 check dots must wrap into even rows, and a short bank's full hint reason must sit on its own row under the hint.
  * Decision: The on-screen keyboard is stood in for by shrinking the window to 360 by 360, which is about what a phone leaves above its keyboard. A button counts as clipped when its content is wider or taller than its box, which is what a reader at the largest text size would see cut off. The Run code check runs where the phone's floor 2 tap once went to the code keys row: the Logic Bomb's typed page with the editor focused, unscrolled, so a Run code that sits even partly under the row fails here.
  */
 import { expect, test } from '@playwright/test'
@@ -59,6 +59,71 @@ test('the code keys and Run code stay usable with the on-screen keyboard open', 
   expect(a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true)
   await expectNoSidewaysScroll(page)
   await saveShot(page, 'screen-typed-keyboard-open')
+})
+
+// Checks that a full-page shot of the Logic Bomb at 360 by 640 with text size 1.5, where the editor starts below the fold and its first line wraps, shows each line number level with its own line and no two numbers overlapping, as a player scrolling down sees them.
+test('a shot of the editor at the largest text shows each line number beside its own line', async ({ page }) => {
+  const typed = SCREENS.find((s) => s.name === 'typed')!
+  await page.setViewportSize({ width: 360, height: 640 })
+  await openScreen(page, typed, 'scale=1.5')
+  await saveShot(page, 'screen-typed-line-numbers')
+  const wrong = await page.locator('.cm-editor').evaluate((editor) => {
+    const numbers = [...editor.querySelectorAll<HTMLElement>('.cm-lineNumbers .cm-gutterElement')].filter((el) => el.style.visibility !== 'hidden')
+    const lines = [...editor.querySelectorAll('.cm-content .cm-line')]
+    const found: string[] = []
+    numbers.forEach((number, i) => {
+      const box = number.getBoundingClientRect()
+      const line = lines[i]?.getBoundingClientRect()
+      if (line === undefined || Math.abs(box.top - line.top) > 2) found.push(`line ${number.textContent} is not level with its line`)
+      const next = numbers[i + 1]?.getBoundingClientRect()
+      if (next !== undefined && next.top < box.bottom - 1) found.push(`line ${number.textContent} overlaps the next number`)
+    })
+    return found
+  })
+  expect(wrong).toEqual([])
+})
+
+// Checks the Hydra's 15 check dots, wherever they wrap (360 and 412 px wide, plain and at text size 1.5), split into rows that differ by at most one dot, where they once went 14 and then 1 alone on a phone.
+test("the Hydra's check dots wrap into even rows", async ({ page }) => {
+  const hydra = SCREENS.find((s) => s.name === 'typed-hydra')!
+  const seen: string[] = []
+  for (const width of [360, 412]) {
+    for (const look of ['', 'scale=1.5']) {
+      await page.setViewportSize({ width, height: 800 })
+      await openScreen(page, hydra, look)
+      const rows = await page.locator('.check-mark').evaluateAll((dots) => {
+        const tops = new Map<number, number>()
+        for (const dot of dots) {
+          const top = Math.round(dot.getBoundingClientRect().top)
+          tops.set(top, (tops.get(top) ?? 0) + 1)
+        }
+        return [...tops.values()]
+      })
+      if (Math.max(...rows) - Math.min(...rows) > 1) seen.push(`${width} px ${look || 'plain'}: ${rows.join(' + ')}`)
+    }
+  }
+  expect(seen).toEqual([])
+})
+
+// Checks that when the player is short of Bug Bounty, the full hint's reason (Needs 10 Bug Bounty) sits on a row of its own under the hint's name, at the device's size and at 360 px with text size 1.5, where it once ran on as one phrase.
+test("the full hint's reason sits on its own row under the hint", async ({ page }) => {
+  const hydra = SCREENS.find((s) => s.name === 'typed-hydra')!
+  const seen: string[] = []
+  for (const [size, look] of [[null, ''], [{ width: 360, height: 640 }, 'scale=1.5']] as const) {
+    if (size !== null) await page.setViewportSize(size)
+    await openScreen(page, hydra, look)
+    const full = page.getByRole('button', { name: /^Full hint/ })
+    await expect(full).toContainText('Needs 10 Bug Bounty')
+    const gap = await full.evaluate((button) => {
+      const range = document.createRange()
+      range.selectNodeContents(button)
+      range.setEndBefore(button.querySelector('.hint-needs')!)
+      const nameBottom = Math.max(...[...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.bottom))
+      return button.querySelector('.hint-needs')!.getBoundingClientRect().top - nameBottom
+    })
+    if (gap < -1) seen.push(`${look || 'device size'}: the reason starts ${Math.round(-gap)} px up inside the name's row`)
+  }
+  expect(seen).toEqual([])
 })
 
 // Checks that with the editor focused on the Logic Bomb, Run code sits wholly above the code keys row and takes a tap at its center and bottom edge, at the device's size and at 360 by 640 with text size 1.5.

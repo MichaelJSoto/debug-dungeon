@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.3
+ * Date: 2026-12-17
+ * Version: 1.4
  * Intent: Layout and look of the typed round screen: the speaker and numbers, the challenge, hints, the editor, Run code, the test list, printed output and the code keys row.
- * Decision: One readable column that never gets wider than a line of code wants, so the editor and the test list line up on every screen. The editor uses JetBrains Mono at the body size and wraps long lines instead of scrolling sideways. Passed and Didn't pass are words beside a drawn check or cross, so color only backs them up. A failed rule's why line takes its own full-width line under the rule in the soft ink, so it reads as an explanation, not another check. On touch screens the code keys sit fixed at the bottom with one set height, worked out from the touch target and the key's line of text so it holds at every text size. Room at the end of the page lets the last of the screen scroll clear of the row, but room alone did not keep Run code clear: on the tallest page (the Logic Bomb's third wire) the page sat unscrolled with Run code half under the row, and a tap on its lower half went to the row. So on touch screens the run row sticks just above the code keys whenever it would fall under them, which keeps Run code, Next challenge, Continue and Pass on this room whole and in thumb reach at any scroll, size or text size, with no script. The row is fixed to the layout viewport while the keys follow the on-screen keyboard, so with the keyboard open the run row stays where it was before, behind the keyboard until it closes.
+ * Decision: One readable column that never gets wider than a line of code wants, so the editor and the test list line up on every screen. The editor uses JetBrains Mono at the body size and wraps long lines instead of scrolling sideways. Passed and Didn't pass are words beside a drawn check or cross, so color only backs them up. A failed rule's why line takes its own full-width line under the rule in the soft ink, so it reads as an explanation, not another check. On touch screens the code keys sit fixed at the bottom with one set height, worked out from the touch target and the key's line of text so it holds at every text size. Room at the end of the page lets the last of the screen scroll clear of the row, but room alone did not keep Run code clear: on the tallest page (the Logic Bomb's third wire) the page sat unscrolled with Run code half under the row, and a tap on its lower half went to the row. So on touch screens the run row sticks just above the code keys whenever it would fall under them, which keeps Run code, Next challenge, Continue and Pass on this room whole and in thumb reach at any scroll, size or text size, with no script. The row is fixed to the layout viewport while the keys follow the on-screen keyboard, so with the keyboard open the run row stays where it was before, behind the keyboard until it closes. The check dots are inline blocks in balanced text rather than a wrapping flex row, so the Hydra's 15 wrap as 8 and 7 on a phone instead of 14 and one alone; a browser without balanced wrapping fills rows as before. When the bank is short, the full hint's reason sits on a row of its own under the hint's name and is not underlined, so Full hint (10 Bug Bounty) and Needs 10 Bug Bounty read as a link and the reason it is off, not one run-on phrase.
  */
 .typed {
   width: min(100%, 48rem);
@@ -54,15 +54,16 @@ html:has(.typed.has-keys) {
   white-space: nowrap;
 }
 
-/* One dot per check; on a narrow screen they wrap to a second row beside the count. */
+/* One dot per check; on a narrow screen they wrap into even rows beside the count, never one dot alone. */
 .check-marks {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
+  line-height: 0;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .check-mark {
-  flex: none;
+  display: inline-block;
+  margin: 0.125rem 0.25rem 0.125rem 0;
   width: 0.7rem;
   height: 0.7rem;
   border: 2px solid var(--ink);
@@ -102,7 +103,11 @@ html:has(.typed.has-keys) {
   margin: 0;
 }
 
+/* Why the full hint is off: a row of its own under the hint's name, and an inline block, so the link's underline stops at the name. It adds nothing to the button's width, which stays the name's. */
 .hint-needs {
+  display: inline-block;
+  width: 100%;
+  contain: inline-size;
   font-weight: 700;
 }
 
