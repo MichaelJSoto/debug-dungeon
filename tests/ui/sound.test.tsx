@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.1
- * Intent: Checks sound through the real screens: nothing loads before the first press, the sound switch silences everything and makes no audio context until it is turned on, a hidden page suspends, Settings shows Sound and Volume as native controls and plays one sample on a change, a skipped fight playback plays none of its queued sounds, the tests ticking in, a purchase and a won fight each play their effect, a won fight plays its flourish once on the bug report and never again on the screens after it, a context a touch phone keeps suspended is resumed again inside every later press until it runs, and a browser with no audio or one that refuses to resume stays silent and keeps its controls.
+ * Date: 2026-12-17
+ * Version: 1.2
+ * Intent: Checks sound through the real screens: nothing loads before the first press, the sound switch silences everything and makes no audio context until it is turned on, a hidden page suspends, Settings shows Sound and Volume as native controls and plays one sample on a change, a skipped fight playback plays none of its queued sounds, the tests ticking in, a purchase and a won fight each play their effect, resting and the walk down to floor 2 play the heal chirp only when they heal, a won fight plays its flourish once on the bug report and never again on the screens after it, a context a touch phone keeps suspended is resumed again inside every later press until it runs, and a browser with no audio or one that refuses to resume stays silent and keeps its controls.
  * Decision: The app is given a fake sound loader whose player records every call, so each test reads exactly which effects were asked for and when. The tests for a browser without audio, and for a phone whose context stays suspended, use the real loader and the real player over a stubbed AudioContext instead, since the presses that wake the context sit in the real loader. Presses there are fired with fireEvent, one at a time, so a resume counted right after a press is one the press made itself, as Safari needs.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -409,4 +409,49 @@ test('resumeRejectionIsSwallowed', async () => {
   }
   expect(made).toHaveBeenCalled()
   expect(resumed).toHaveBeenCalled()
+})
+
+// Builds a fixed-seed run standing on the given screen with the given HP.
+function standingOn(screenName: 'rest' | 'betweenFloors', hp: number): GameState {
+  const s = gameReducer(initialGame(structuredClone(DEFAULT_SAVE), false), { type: 'startRun', seed: 'sound-ui', difficulty: 'student' })
+  if (screenName === 'betweenFloors') return { ...s, screen: 'betweenFloors', run: { ...s.run!, hp, floorsCleared: 1 } }
+  const room = s.floor!.rooms.find((r) => r.kind === 'rest')!
+  return { ...s, screen: 'rest', roomId: room.id, visited: ['start', room.id], run: { ...s.run!, hp } }
+}
+
+// Checks resting plays the heal chirp once, the same chirp a bug's heal plays.
+test('resting plays the heal sound', async () => {
+  const sound = fakeSound()
+  renderWith(sound, standingOn('rest', 20))
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: /^Rest \(heal/ }))
+  expect(sound.played).toEqual(['heal@medium'])
+})
+
+// Checks leaving a rest stop without resting plays nothing.
+test('leaving a rest stop without resting plays no sound', async () => {
+  const sound = fakeSound()
+  renderWith(sound, standingOn('rest', 20))
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Leave without resting' }))
+  expect(sound.played).toEqual([])
+})
+
+// Checks the walk down to floor 2 plays the heal chirp once when it heals.
+test('going down to floor 2 with HP to heal plays the heal sound', async () => {
+  const sound = fakeSound()
+  renderWith(sound, standingOn('betweenFloors', 10))
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Go down to floor 2' }))
+  expect(sound.played).toEqual(['heal@medium'])
+})
+
+// Checks the walk down at full HP heals nothing, so it plays nothing.
+test('going down to floor 2 at full HP plays no sound', async () => {
+  const sound = fakeSound()
+  const s = standingOn('betweenFloors', 1)
+  renderWith(sound, { ...s, run: { ...s.run!, hp: s.run!.maxHp } })
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Go down to floor 2' }))
+  expect(sound.played).toEqual([])
 })

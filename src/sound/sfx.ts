@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.0
+ * Date: 2026-12-17
+ * Version: 1.1
  * Intent: Every sound effect in the game, made in code with the Web Audio API: the recipe for each effect, the gain for each volume, and the player that turns a recipe into oscillators or filtered noise with a short envelope.
  * Decision: No files and no library, so nothing new loads from anywhere and the Content Security Policy stays as it is. This module is imported only on the player's first press, so the recipes and the player stay out of the first screen's download. Each note's envelope is a few straight ramps that start and end at zero gain, with at least 5 ms of attack so nothing clicks; the same points are what the tests read. Notes inside one effect never overlap, so an effect is never louder than its volume. The player never throws: a browser with no audio, a context that can't be made and a resume that rejects all leave the game silent, because sound is never the only signal. Noise comes from a small fixed generator, so it needs no randomness from the browser.
  */
@@ -49,7 +49,7 @@ export const RECIPES: Record<Sfx, Recipe> = {
   bugHit: { source: 'sine', notes: [{ freq: 190, to: 90, at: 0, dur: 0.17 }], attack: 0.006, level: 0.95 },
   // A lower thump as the player is hit.
   playerHit: { source: 'sine', notes: [{ freq: 120, to: 55, at: 0, dur: 0.24 }], attack: 0.006, level: 1 },
-  // A rising chirp for a heal.
+  // A rising chirp for a heal: a bug's heal in a fight, and the player's own at a rest stop or on the walk down.
   heal: { source: 'sine', notes: [{ freq: 520, to: 1040, at: 0, dur: 0.2 }], attack: 0.012, level: 0.5 },
   // A clack as a block soaks the hit: a short knock of mid noise.
   block: { source: 'noise', notes: [{ freq: 1600, at: 0, dur: 0.07 }], attack: 0.005, level: 0.75 },
