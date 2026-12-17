@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Checks that a turn's fight log becomes the right playback steps for the arena and the screen reader.
+ * Version: 1.3
+ * Intent: Checks that a turn's fight log becomes the right playback steps for the arena and the screen reader, including the rats' gnaw and a raise that stops the program.
  * Decision: Each test runs a real program through the fight engine where it can, so the steps follow the events the game actually logs.
  */
 import { expect, test } from 'vitest'
@@ -109,4 +109,25 @@ test('a NameError step points at the line that was running', () => {
 // Checks an empty log plays nothing.
 test('an empty log gives no steps', () => {
   expect(stageScript([], [], 'Syntax Slug', { reducedMotion: true })).toEqual([])
+})
+
+// Checks the rats' gnaw becomes its own step that says how much shield it took, or that there was none.
+test('a gnaw step says how much shield the rats took', () => {
+  const rats = BUGS.raceConditionRats.name
+  const [took, none] = stageScript([{ kind: 'gnaw', removed: 2 }, { kind: 'gnaw', removed: 0 }], [], rats, { reducedMotion: false })
+  expect([took.kind, 'removed' in took && took.removed]).toEqual(['gnaw', 2])
+  expect(took.say).toBe('Gnaw: the Race Condition Rats chew through 2 shield.')
+  expect(none.say).toBe('Gnaw: you had no shield left to chew.')
+})
+
+// Checks a raise plays back as one step for every card it kept from running, naming their lines, then the bug's skipped turn instead of its move.
+test('a raise gives one unreached step for the rest of the program and an interrupted step', () => {
+  const { events, program } = runTurn(['raiseInterrupt', 'print', 'print'])
+  const lines = programLines(program, { unreached: ['c1', 'c2'] })
+  const steps = stageScript(events, lines, MOTH.name, { reducedMotion: false })
+  const unreached = steps.filter((s) => s.kind === 'unreached')
+  expect(unreached).toEqual([expect.objectContaining({ kind: 'unreached', lines: [1, 2] })])
+  expect(unreached[0].say).toContain('raise KeyboardInterrupt')
+  expect(steps.at(-1)).toMatchObject({ kind: 'interrupted', say: `Interrupted: the ${MOTH.name} skips this move.` })
+  expect(steps.some((s) => s.kind === 'bugTurn')).toBe(false)
 })

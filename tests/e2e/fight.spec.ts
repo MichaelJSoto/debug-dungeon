@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Checks the card fight screen in a real browser on laptop, tablet and phone sizes: the layout fits, the arena draws, a turn plays out, and a screenshot is kept of each.
+ * Version: 1.2
+ * Intent: Checks the card fight screen in a real browser on laptop, tablet and phone sizes: the layout fits, the arena draws, a turn plays out, and a screenshot is kept of each; with the Linter perk, the taller bug header still leaves a card and End turn on screen.
  * Decision: The fight test page opens the real app on the tutorial's moth fight, so these checks run through the real game flow, the real Phaser arena and the site's Content Security Policy.
  */
 import AxeBuilder from '@axe-core/playwright'
@@ -52,6 +52,28 @@ test('a card and End turn are on screen without scrolling', async ({ page }) => 
     })
     expect(shows, `the first card's visible height at ${name}`).toBeGreaterThanOrEqual(110)
   }
+})
+
+// Checks the Linter's two-move header still leaves a card and End turn on screen with no scrolling, on each device and on short screens.
+test('with the Linter, a card and End turn are on screen without scrolling', async ({ page }) => {
+  const device = page.viewportSize()!
+  for (const size of [device, ...SHORT_SCREENS]) {
+    await page.setViewportSize(size)
+    await page.goto('/?seed=e2e-screens&room=start&perks=linter')
+    await expect(page.locator('.arena canvas')).toHaveCount(1)
+    await expect(page.locator('.bug-header .intent')).toHaveCount(2)
+    const name = `${size.width} by ${size.height}`
+    await expect(page.getByRole('button', { name: 'End turn' }), `End turn at ${name}`).toBeInViewport({ ratio: 1 })
+    // Measures how much of the first card shows above the bottom of the screen, and above End turn's bar when the bar is pinned over the hand.
+    const shows = await page.evaluate(() => {
+      const card = document.querySelector('.hand .card')!.getBoundingClientRect()
+      const end = document.querySelector('.end-bar')!.getBoundingClientRect()
+      const floor = end.left < card.right ? Math.min(innerHeight, end.top) : innerHeight
+      return floor - card.top
+    })
+    expect(shows, `the first card's visible height with the Linter at ${name}`).toBeGreaterThanOrEqual(110)
+  }
+  await saveShot(page, 'fight-linter')
 })
 
 // Checks End turn can be pressed with no scrolling while each of the tutorial's fight notes is open, since some run longer than others.

@@ -31,3 +31,6 @@ npm-debug.log*
 
 # Cloudflare Wrangler local state
 .wrangler/
+
+# Python bytecode left by the runner tests
+__pycache__/

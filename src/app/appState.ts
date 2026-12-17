@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The app's state around the game: the game itself and the log of the run in progress, kept in step by one pure reducer, plus loading both from storage.
- * Decision: Keeping the log beside the game in one reducer means every action that changes the run is logged exactly once, an action the game ignores is never logged, and the provider only has to store what this returns. Going to the title keeps the log, so the run can be continued later; the end of a run clears it, so a finished run is never banked twice. Continue run plays the log back here, not in the game flow, because the flow never sees storage.
+ * Decision: Keeping the log beside the game in one reducer means every action that changes the run is logged exactly once, an action the game ignores is never logged, and the provider only has to store what this returns. Going to the title keeps the log, so the run can be continued later; the end of a run clears it, so a finished run is never banked twice. Continue run plays the log back here, not in the game flow, because the flow never sees storage. For the same reason a perk can't be bought here while a run log is kept: buying spends the bank the log started from, which would strand the saved run, so it is refused with the note and nothing changes.
  */
 import { loadSave } from '../core/save.ts'
 import type { GameAction } from '../game/actions.ts'
@@ -34,6 +34,7 @@ function continueRun(state: AppState): AppState {
 // Returns the app state after an action: the game moves as gameReducer says, and the run log starts, grows or clears to match.
 export function appReducer(state: AppState, action: GameAction): AppState {
   if (action.type === 'continueRun') return continueRun(state)
+  if (action.type === 'buyPerk' && state.log !== null) return { ...state, game: { ...state.game, notes: ['perksAfterRun'] } }
   const game = gameReducer(state.game, action)
   if (game === state.game) return state
   let log = state.log

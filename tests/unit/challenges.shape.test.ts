@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.0
- * Intent: Shape tests for the typed challenges: every first-playable challenge exists and carries the fields, values and wording rules the game relies on.
- * Decision: This file checks shape and data only; whether references pass and wrong answers fail is proved in real Python by the runner tests, so this suite stays fast and needs no Pyodide.
+ * Version: 1.2
+ * Intent: Shape tests for the typed challenges: every challenge (the first playable's seven and floor 2's six) exists and carries the fields, values and wording rules the game relies on.
+ * Decision: This file checks shape and data only; whether references pass and wrong answers fail is proved in real Python by the runner tests, so this suite stays fast and needs no Pyodide. A function answer may define helpers before its entry (the Hydra's bite before bites), so programs need to define the entry, not start with it.
  */
 import { expect, test } from 'vitest'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
@@ -34,6 +34,30 @@ const EXPECTED: Record<string, Expected> = {
     behaviorChecks: [{ kind: 'usesLoop' }, { kind: 'noLibraryCall', name: 'sum' }],
   },
   'bomb-3': { tier: 3, bug: 'logicBomb', entry: 'function', damageOnFail: 6, behaviorChecks: [{ kind: 'usesLoop' }] },
+  'toad-flies': { tier: 6, bug: 'typeErrorToad', entry: 'function', damageOnFail: 6, behaviorChecks: [{ kind: 'usesTry' }] },
+  'creep-grow': { tier: 5, bug: 'scopeCreep', entry: 'function', damageOnFail: 6, behaviorChecks: [{ kind: 'noGlobal' }] },
+  'spider-eggs': { tier: 4, bug: 'spiderEggs', entry: 'function', damageOnFail: 6, behaviorChecks: [] },
+  'hydra-1': { tier: 4, bug: 'spaghettiHydra', entry: 'function', damageOnFail: 7, behaviorChecks: [{ kind: 'usesLoop' }] },
+  'hydra-2': {
+    tier: 5,
+    bug: 'spaghettiHydra',
+    entry: 'function',
+    damageOnFail: 7,
+    behaviorChecks: [
+      {
+        kind: 'callsFunction',
+        caller: 'bites',
+        callee: 'bite',
+        why: 'Copying the same code into two places is how spaghetti starts. Call bite() instead.',
+      },
+    ],
+  },
+  'hydra-3': { tier: 6, bug: 'spaghettiHydra', entry: 'function', damageOnFail: 7, behaviorChecks: [{ kind: 'usesTry' }] },
+}
+
+/** Challenges whose input can never be empty, with the reason, so the empty-list rule skips them. */
+const NO_EMPTY_INPUT: Record<string, string> = {
+  'spider-eggs': 'a nest always holds at least one egg, so an empty list has no last item to return',
 }
 
 const ALL = Object.entries(PYTHON_CHALLENGES)
@@ -41,11 +65,12 @@ const DASHES = /[\u2013\u2014]/
 
 // Lists every string in a challenge that the player reads.
 function playerStrings(challenge: Challenge): string[] {
-  return [challenge.prompt, challenge.hints.syntax, challenge.hints.full, ...challenge.wrongAnswers.map((wrong) => wrong.why)]
+  const checkWhys = challenge.behaviorChecks.flatMap((check) => (check.why === undefined ? [] : [check.why]))
+  return [challenge.prompt, challenge.hints.syntax, challenge.hints.full, ...challenge.wrongAnswers.map((wrong) => wrong.why), ...checkWhys]
 }
 
-// Checks that the seven first-playable challenges are present and nothing else.
-test('PYTHON_CHALLENGES holds exactly the seven first-playable ids', () => {
+// Checks that the seven first-playable challenges and the six floor 2 challenges are present and nothing else.
+test('PYTHON_CHALLENGES holds exactly the thirteen expected ids', () => {
   expect(Object.keys(PYTHON_CHALLENGES).sort()).toEqual(Object.keys(EXPECTED).sort())
 })
 
@@ -92,21 +117,29 @@ test.each(ALL)('%s has the right value tests for its entry kind', (_key, challen
   }
 })
 
-// Checks a function that takes a number has a zero test and one that takes a list has an empty-list test.
-test.each(ALL)('%s tests zero or an empty list where its input allows it', (_key, challenge) => {
+// Checks a function that takes a number has a zero test and one that takes a list has an empty-list test, unless its input can't be empty.
+test.each(ALL)('%s tests zero or an empty list where its input allows it', (key, challenge) => {
   const firstArgs = challenge.valueTests.flatMap((valueTest) => ('args' in valueTest ? [valueTest.args[0]] : []))
   if (firstArgs.some((arg) => typeof arg === 'number')) expect(firstArgs).toContain(0)
-  if (firstArgs.some((arg) => Array.isArray(arg))) expect(firstArgs).toContainEqual([])
+  if (firstArgs.some((arg) => Array.isArray(arg)) && NO_EMPTY_INPUT[key] === undefined) expect(firstArgs).toContainEqual([])
 })
 
-// Checks the reference and wrong answers are complete programs, and function ones define the entry function.
+// Checks the spider's list round tests lists of length 1, 3 and 5, as spec section 2 sets.
+test('spider-eggs tests lists of length 1, 3 and 5', () => {
+  const lengths = PYTHON_CHALLENGES['spider-eggs'].valueTests.flatMap((valueTest) =>
+    'args' in valueTest && Array.isArray(valueTest.args[0]) ? [valueTest.args[0].length] : [],
+  )
+  expect(lengths).toEqual([1, 3, 5])
+})
+
+// Checks the reference and wrong answers are complete programs, and function ones define the entry function at the top level.
 test.each(ALL)('%s has a runnable-shaped reference and at least one wrong answer', (_key, challenge) => {
   const programs = [challenge.reference, ...challenge.wrongAnswers.map((wrong) => wrong.code)]
   expect(challenge.wrongAnswers.length).toBeGreaterThanOrEqual(1)
   for (const code of programs) expect(code.trim().length).toBeGreaterThan(0)
   if (challenge.entry.kind === 'function') {
-    const def = `def ${challenge.entry.name}(`
-    for (const code of programs) expect(code.startsWith(def), code).toBe(true)
+    const def = new RegExp(`^def ${challenge.entry.name}\\(`, 'm')
+    for (const code of programs) expect(code, code).toMatch(def)
   }
   for (const wrong of challenge.wrongAnswers) {
     expect(wrong.code).not.toBe(challenge.reference)
@@ -125,4 +158,11 @@ test.each(ALL)('%s has a syntax hint and a full hint, each under 160 characters'
 // Checks no player-facing string carries an em dash or an en dash.
 test.each(ALL)('%s has no em dash or en dash in any player-facing string', (_key, challenge) => {
   for (const text of playerStrings(challenge)) expect(text, text).not.toMatch(DASHES)
+})
+
+// Checks hydra-2's callsFunction check and its copied-code wrong answer both carry the exact why line spec section 2 gives.
+test('hydra-2 names the spaghetti why line for copying bite', () => {
+  const why = 'Copying the same code into two places is how spaghetti starts. Call bite() instead.'
+  expect(PYTHON_CHALLENGES['hydra-2'].behaviorChecks[0].why).toBe(why)
+  expect(PYTHON_CHALLENGES['hydra-2'].wrongAnswers[0].why).toBe(why)
 })

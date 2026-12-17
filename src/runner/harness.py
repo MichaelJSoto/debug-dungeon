@@ -1,8 +1,8 @@
 # Programmer: Michael Soto
 # Date: 2026-12-15
-# Version: 1.1
+# Version: 1.3
 # Intent: Runs a player's Python answer against one typed challenge and reports the tests, behavior checks, output and any error as JSON.
-# Decision: Everything crosses the JS boundary as JSON text, and the player's code is compiled as "<your code>" so error lines come only from the player's own frames (or the def line when calling the entry fails), never from this file. Values are shown with repr, but printed text is shown as the lines the player would see, unless it holds something the eye would miss.
+# Decision: Everything crosses the JS boundary as JSON text, and the player's code is compiled as "<your code>" so error lines come only from the player's own frames (or the def line when calling the entry fails), never from this file. Values are shown with repr, but printed text is shown as the lines the player would see, unless it holds something the eye would miss. Behavior checks read the parsed tree, never the text, so a word in a comment or a string can't pass or fail one; usesLoop counts comprehensions and generator expressions as loops. callsFunction looks only inside the last top-level def of the caller, the one Python keeps, and passes on any load of the callee's name there (a direct call, map(bite, ...), or an alias), but not one inside a nested def or lambda body, which may never run. A check's own why line, when it has one, is echoed into its result row for the screen to show under a failed rule.
 
 import ast
 import json
@@ -13,6 +13,9 @@ PLAYER_FILE = "<your code>"
 OUTPUT_CAP = 10_000
 REPR_CAP = 300
 PRINTED_LINE_CAP = 10
+TRY_NODES = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
+LOOP_NODES = (ast.For, ast.While, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+SCOPE_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
 class TooMuchOutput(BaseException):
@@ -78,7 +81,7 @@ def check_behavior(tree, check):
     kind = check["kind"]
     nodes = list(ast.walk(tree))
     if kind == "usesLoop":
-        return any(isinstance(n, (ast.For, ast.While)) for n in nodes)
+        return any(isinstance(n, LOOP_NODES) for n in nodes)
     if kind == "usesIf":
         return any(isinstance(n, ast.If) for n in nodes)
     if kind == "noLibraryCall":
@@ -89,7 +92,43 @@ def check_behavior(tree, check):
                 if (isinstance(f, ast.Name) and f.id == name) or (isinstance(f, ast.Attribute) and f.attr == name):
                     return False
         return True
+    if kind == "usesTry":
+        return any(isinstance(n, TRY_NODES) for n in nodes)
+    if kind == "noGlobal":
+        return not any(isinstance(n, (ast.Global, ast.Nonlocal)) for n in nodes)
+    if kind == "callsFunction":
+        return calls_function(tree, check["caller"], check["callee"])
     return False
+
+
+# Yields node and every node under it that runs in the same scope: a def or lambda gives only its decorators and defaults, never its body.
+def same_scope_nodes(node):
+    if isinstance(node, SCOPE_NODES):
+        outer = list(getattr(node, "decorator_list", []))
+        outer += node.args.defaults + [d for d in node.args.kw_defaults if d is not None]
+        for part in outer:
+            yield from same_scope_nodes(part)
+        return
+    yield node
+    for child in ast.iter_child_nodes(node):
+        yield from same_scope_nodes(child)
+
+
+# Says whether the last top-level def named caller loads callee by name in its own body, nested blocks included, nested def and lambda bodies left out.
+def calls_function(tree, caller, callee):
+    defs = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == caller]
+    if not defs:
+        return False
+    body = [n for stmt in defs[-1].body for n in same_scope_nodes(stmt)]
+    return any(isinstance(n, ast.Name) and n.id == callee and isinstance(n.ctx, ast.Load) for n in body)
+
+
+# Builds one behavior result row: the check's kind, whether it passed, and the check's why line when it has one.
+def behavior_row(check, passed):
+    row = {"kind": check["kind"], "passed": passed}
+    if isinstance(check.get("why"), str):
+        row["why"] = check["why"]
+    return row
 
 
 # Finds the player's line for an exception: a SyntaxError in the player's file uses its own lineno, anything else the last player frame.
@@ -143,11 +182,11 @@ def run(payload_json):
         compiled = compile(code, PLAYER_FILE, "exec")
         tree = ast.parse(code, PLAYER_FILE)
     except SyntaxError as exc:
-        result["behavior"] = [{"kind": c["kind"], "passed": False} for c in checks]
+        result["behavior"] = [behavior_row(c, False) for c in checks]
         result["status"], result["error"] = describe_error(exc, blocked_message)
         return json.dumps(result)
 
-    result["behavior"] = [{"kind": c["kind"], "passed": check_behavior(tree, c)} for c in checks]
+    result["behavior"] = [behavior_row(c, check_behavior(tree, c)) for c in checks]
     out = CappedOutput()
     namespace = {"__name__": "__main__"}
     tests = result["tests"]

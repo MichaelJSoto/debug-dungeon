@@ -1,17 +1,18 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule.
+ * Version: 1.7
+ * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule, how a raise and for h in hits show, a tougher floor 2 bug's own numbers and words, and the Linter perk's next two moves.
  * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules.
  */
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import App from '../../src/App.tsx'
 import type { ArenaCommand, ArenaHandle } from '../../src/arena/types.ts'
-import { BUGS } from '../../src/core/bugs.ts'
-import type { BugId } from '../../src/core/bugs.ts'
+import { BUGS, INTERRUPTED_TEXT, toughen } from '../../src/core/bugs.ts'
+import type { BugDef, BugId } from '../../src/core/bugs.ts'
+import type { PerkId } from '../../src/core/perks.ts'
 import { makeCard } from '../../src/core/cards.ts'
 import type { CardId } from '../../src/core/cards.ts'
 import { cardFace } from '../../src/core/cardText.ts'
@@ -19,6 +20,7 @@ import { startFight } from '../../src/core/fight.ts'
 import { createRng } from '../../src/core/rng.ts'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
 import { gameReducer, initialGame } from '../../src/game/flow.ts'
+import { SHOVE_WARNING } from '../../src/screens/FightScreen.tsx'
 import { NULL_POINT_WARNING } from '../../src/screens/fight/ProgramPanel.tsx'
 import type { GameState } from '../../src/game/flow.ts'
 import { memoryStorage } from './support/memoryStorage.ts'
@@ -249,9 +251,113 @@ test('an armed null pointer warns on the turn it hits and not before or after', 
   expect(programPanel()).not.toHaveTextContent(NULL_POINT_WARNING)
 }, 15_000)
 
+// Checks an armed shove is read out at the start of the turn it hits, since the bug's header has moved on to its next move by then.
+test('an armed shove is read out on the turn it hits', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['print', 'assign', 'break', 'tryExcept', 'squash'], { bug: 'indentationImp' }))
+  expect(screen.getByTestId('live-region')).not.toHaveTextContent(SHOVE_WARNING)
+  await user.click(screen.getByRole('button', { name: 'End turn' }))
+  await waitFor(() => expect(screen.getByText('Turn 2')).toBeInTheDocument(), PLAYBACK_WAIT)
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(SHOVE_WARNING))
+}, 15_000)
+
 // Checks the reshuffle note shows after a turn that ran the draw pile out.
 test('a reshuffle shows the sticky note', () => {
   const state = fightWith(['print', 'assign', 'break', 'tryExcept', 'squash'])
   renderFight({ ...state, notes: ['reshuffled'] })
   expect(screen.getByText('Your draw pile ran out, so your discards were shuffled back in.')).toBeInTheDocument()
 })
+
+// Checks a played raise greys the cards after it, says so to screen readers, and the bug's header says it is interrupted.
+test('a played raise greys the lines after it and the header says the bug is interrupted', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['raiseInterrupt', 'print', 'assign', 'break', 'squash']))
+  expect(screen.queryByText(INTERRUPTED_TEXT)).toBeNull()
+  await user.click(handCard('raiseInterrupt'))
+  await user.click(handCard('print'))
+  const printLine = within(programPanel()).getByText('print("hit")').closest('li')!
+  expect(printLine).toHaveAttribute('data-unreached', 'true')
+  expect(printLine).toHaveTextContent('never runs')
+  expect(within(programPanel()).getByText('raise KeyboardInterrupt').closest('li')).not.toHaveAttribute('data-unreached')
+  const intent = screen.getByText(INTERRUPTED_TEXT)
+  expect(intent.closest('.intent')!.querySelector('svg[data-icon="interrupted"]')).not.toBeNull()
+})
+
+// Checks for h in hits in the hand prints how many items hits has this turn.
+test('for h in hits in the hand shows the current hits count', () => {
+  renderFight(fightWith(['forHits', 'print', 'print', 'print', 'print']))
+  expect(within(screen.getByRole('group', { name: 'Your hand' })).getByText(/hits has 1 item,/)).toBeInTheDocument()
+})
+
+// Checks a tough room on floor 2 shows the tougher bug everywhere the fight shows it: name, HP and the damage in its intent words.
+test("a tough room shows the tougher bug's HP and damage words", async () => {
+  let state = gameReducer(initialGame(structuredClone(DEFAULT_SAVE), false), { type: 'startRun', seed: 'tough-ui', difficulty: 'student' })
+  state = gameReducer({ ...state, screen: 'betweenFloors' }, { type: 'descend' })
+  const rooms = state.floor!.rooms.map((r) => (r.id === 'f2-start' ? { ...r, bugId: 'nullPointerBeetle' as const, tough: true } : r))
+  state = gameReducer({ ...state, floor: { ...state.floor!, rooms } }, { type: 'enterRoom', roomId: 'f2-start' })
+  const tough = toughen(BUGS.nullPointerBeetle)
+  renderFight(state)
+  expect(screen.getByRole('heading', { level: 1, name: 'Null Pointer Beetle' })).toBeInTheDocument()
+  expect(screen.getByText('HP 30 of 30')).toBeInTheDocument()
+  expect(screen.getByText(tough.intentText.attack!)).toBeInTheDocument()
+  expect(tough.intentText.attack).toBe('Chomps for 8 damage.')
+  expect(screen.queryByText(BUGS.nullPointerBeetle.intentText.attack!)).toBeNull()
+})
+
+// Builds a shuffled run started with these perks, standing in a card fight against this bug with exactly these cards (uids c0, c1, ...).
+function runFightWith(perks: PerkId[], bug: BugDef, ids: CardId[] = ['print', 'assign', 'break', 'tryExcept', 'squash']): GameState {
+  const state = gameReducer(initialGame(structuredClone(DEFAULT_SAVE), false), { type: 'startRun', seed: 'linter-ui', difficulty: 'student', perks })
+  const room = state.floor!.rooms.find((r) => r.id === 'start')!
+  const deck = ids.map((id, i) => makeCard(id, `c${i}`))
+  const fight = startFight(bug, deck, { hp: state.run!.hp, maxHp: state.run!.maxHp }, createRng('ui'))
+  const rooms = state.floor!.rooms.map((r) => (r.id === room.id ? { ...r, bugId: bug.id, tough: false } : r))
+  return { ...state, screen: 'fight', floor: { ...state.floor!, rooms }, roomId: room.id, visited: [room.id], fight }
+}
+
+// Returns the words of every move line in the bug's header, in order.
+function intentLines(): string[] {
+  return [...document.querySelectorAll('.bug-header .intent')].map((p) => p.textContent ?? '')
+}
+
+// Checks the Linter perk lists the bug's next move and the one after, in words with their own icons, and a run without it lists one.
+test('linterShowsTwoIntents', () => {
+  renderFight(runFightWith(['linter'], BUGS.indentationImp))
+  const imp = BUGS.indentationImp.intentText
+  expect(intentLines()).toEqual([`Next move: ${imp.shove}`, `After that: ${imp.attack}`])
+  const after = screen.getByText(imp.attack!).closest('.intent')!
+  expect(after.querySelector('svg[data-icon="attack"]')).not.toBeNull()
+  cleanup()
+  renderFight(runFightWith([], BUGS.indentationImp))
+  expect(intentLines()).toEqual([`Next move: ${imp.shove}`])
+  expect(screen.queryByText(imp.attack!)).toBeNull()
+})
+
+// Checks the Linter shows the rats' race both times, since they only ever race, in its own words.
+test('the Linter shows the rats racing twice', () => {
+  renderFight(runFightWith(['linter'], BUGS.raceConditionRats))
+  const race = BUGS.raceConditionRats.intentText.race!
+  expect(intentLines()).toEqual([`Next move: ${race}`, `After that: ${race}`])
+})
+
+// Checks a raise with the Linter: the next move is the skip, and the move after it is the one the bug skipped, not the one after that.
+test('the Linter after a played raise shows the skip and then the skipped move', async () => {
+  const user = userEvent.setup()
+  renderFight(runFightWith(['linter'], BUGS.indentationImp, ['raiseInterrupt', 'print', 'assign', 'break', 'squash']))
+  await user.click(handCard('raiseInterrupt'))
+  const imp = BUGS.indentationImp.intentText
+  expect(intentLines()).toEqual([`Next move: ${INTERRUPTED_TEXT}`, `After that: ${imp.shove}`])
+  expect(screen.getByText(imp.shove!).closest('.intent')!.querySelector('svg[data-icon="shove"]')).not.toBeNull()
+})
+
+// Checks the Linter in a tough floor 2 room shows the tougher damage in both moves' words.
+test("the Linter shows a tough room's tougher words", () => {
+  let state = gameReducer(initialGame(structuredClone(DEFAULT_SAVE), false), { type: 'startRun', seed: 'tough-ui', difficulty: 'student', perks: ['linter'] })
+  state = gameReducer({ ...state, screen: 'betweenFloors' }, { type: 'descend' })
+  const rooms = state.floor!.rooms.map((r) => (r.id === 'f2-start' ? { ...r, bugId: 'typoTermite' as const, tough: true } : r))
+  state = gameReducer({ ...state, floor: { ...state.floor!, rooms } }, { type: 'enterRoom', roomId: 'f2-start' })
+  const tough = toughen(BUGS.typoTermite)
+  renderFight(state)
+  expect(intentLines()).toEqual([`Next move: ${tough.intentText.rename}`, `After that: ${tough.intentText.attack}`])
+  expect(tough.intentText.attack).toBe('Nibbles you for 7 damage.')
+})
+

@@ -1,22 +1,24 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: The game flow: one reducer that takes the player from the title through a run's rooms, fights, typed rounds, reports, rewards, shop and rest to the end of the run, and keeps the save up to date.
- * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it.
+ * Version: 1.7
+ * Intent: The game flow: one reducer that takes the player from the title through a run's rooms, fights, typed rounds, reports, rewards, shop and rest, down the stairs between floors, to the end of the run, and keeps the save up to date.
+ * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it. A shuffled run is two floors long: Continue from the Logic Bomb's report counts floor 1 as cleared and opens the between floors screen (nothing is banked yet, so a run is banked once, at its end), and descend heals 30% of max HP and builds floor 2 from the run's seed forked with floor:2, so it replays exactly. The tutorial stays one floor long and ends at its Logic Bomb. A tough room fights toughen() of its bug, and bugForFight gives the fight screen that same bug, so the words it shows always match the numbers the fight uses. Rewards and the shop pass the run's floor, so floor 2 offers the floor 2 cards while floor 1 offers stay as they were. startRun builds the run with the perks the action carries, never the save's, so a replay builds the same run whatever the save owns later; the tutorial never takes perks. buyPerk is handled here only between runs (the title, or a run that has ended): mid-run it is refused with a note, and the app refuses it too while a run is saved for Continue, which only the app can see. The Repo is a screen of its own: it opens from the title, from the end of a run (which leaves the finished run behind, since it is banked) or from a bug report's concept link (which keeps the run and comes back to the same report), at a tier when one is named; it never opens in the middle of a room, and opening or closing it changes nothing but the screen, so it is never logged and a reload there resumes where the run was. passRoom is Pass on this room: on a typed screen it clears the whole room (every challenge in it, so all three Hydra heads at once) for moving on with no Bug Bounty, bonuses, proof, card offers or HP lost, and marks the run as having passed a typed room. A passed boss still moves on (between floors on floor 1 of a shuffled run, the run end as won otherwise) but is not a floor cleared, and a tutorial with a pass proves nothing. The reducer never asks whether Python can run here, so a logged pass replays to the same run on any browser; only the typed screen limits the button to a browser that can't run Python.
  */
-import { BUGS } from '../core/bugs.ts'
-import type { AnyBugId, BugId } from '../core/bugs.ts'
+import { BUGS, toughen } from '../core/bugs.ts'
+import type { AnyBugId, BugDef, BugId } from '../core/bugs.ts'
 import type { Card } from '../core/cards.ts'
 import { endTurn, playCard, startFight, takeBack } from '../core/fight.ts'
 import type { FightState } from '../core/fight.ts'
 import { generateFloor, tutorialFloor } from '../core/floor.ts'
 import type { Floor, Room } from '../core/floor.ts'
+import { buyPerk, isPerkId } from '../core/perks.ts'
+import type { PerkId } from '../core/perks.ts'
 import { addCard, applyUpgrade, buyCard, removeCard, rewardOffers, tutorialOffers, upgradeCard, upgradeable } from '../core/rewards.ts'
 import type { ShopResult } from '../core/rewards.ts'
 import { createRng } from '../core/rng.ts'
 import type { Rng } from '../core/rng.ts'
-import { bankOnEnd, fightReward, newRun, proveTiers, rest } from '../core/run.ts'
+import { bankOnEnd, fightReward, healBetweenFloors, newRun, proveTiers, rest } from '../core/run.ts'
 import type { FightBonuses, FightKind, RunState } from '../core/run.ts'
 import type { SaveData } from '../core/save.ts'
 import { FULL_HINT_COST, applyRound, startTypedFight, typedBonuses, useHint } from '../core/typedFight.ts'
@@ -25,7 +27,13 @@ import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
 import type { GameAction } from './actions.ts'
 
 /** Which screen is showing. */
-export type Screen = 'title' | 'map' | 'fight' | 'typed' | 'report' | 'reward' | 'shop' | 'rest' | 'runEnd'
+export type Screen = 'title' | 'map' | 'fight' | 'typed' | 'report' | 'reward' | 'shop' | 'rest' | 'betweenFloors' | 'runEnd' | 'repo'
+
+/** Where The Repo is open: the tier card it opened at, if any, and the screen Back returns to. */
+export interface RepoView {
+  tier: number | null
+  from: 'title' | 'report'
+}
 
 /** The tutorial's fixed seed, so it plays the same for everyone. */
 export const TUTORIAL_SEED = 'first-day'
@@ -58,7 +66,8 @@ export interface GameState {
   offers: Card[]
   outcome: 'won' | 'lost' | null
   banked: number
-  notes: ('reshuffled' | 'notEnoughBounty' | 'runDropped')[]
+  notes: ('reshuffled' | 'notEnoughBounty' | 'runDropped' | 'perksAfterRun')[]
+  repo: RepoView | null
 }
 
 // Builds the title screen state around a loaded save.
@@ -79,6 +88,7 @@ export function initialGame(save: SaveData, saveFailed: boolean): GameState {
     outcome: null,
     banked: 0,
     notes: [],
+    repo: null,
   }
 }
 
@@ -102,6 +112,18 @@ function roomRng(run: RunState, label: string): Rng {
 // Tells whether a bug id is one of the card fight bugs.
 function isCardBug(id: AnyBugId | undefined): id is BugId {
   return id !== undefined && id in BUGS
+}
+
+// Gives the bug a card room is fought against: its tougher copy in a tough room, the bug as it is anywhere else.
+function roomBug(room: Room, id: BugId): BugDef {
+  return room.tough ? toughen(BUGS[id]) : BUGS[id]
+}
+
+// Gives the bug the current card fight is against, tougher copy included, so the screen shows the same words and numbers the fight uses; null when no card fight is on.
+export function bugForFight(state: GameState): BugDef | null {
+  const room = currentRoom(state)
+  if (state.fight === null || room === undefined || !isCardBug(room.bugId)) return null
+  return roomBug(room, room.bugId)
 }
 
 // Says what kind of fight a room is for Bug Bounty: elite and boss pay more, everything else is normal.
@@ -133,22 +155,22 @@ function enterRoom(state: GameState, roomId: string): GameState {
     return { ...entered, screen: 'typed', typed: startTypedFight(room, player, 0), fight: null }
   }
   if (isCardBug(room.bugId)) {
-    const fight = startFight(BUGS[room.bugId], run.deck, player, roomRng(run, `room:${roomId}`))
+    const fight = startFight(roomBug(room, room.bugId), run.deck, player, roomRng(run, `room:${roomId}`))
     return { ...entered, screen: 'fight', fight, typed: null }
   }
   if (room.kind === 'shop') {
-    return { ...entered, screen: 'shop', offers: rewardOffers(roomRng(run, `room:${roomId}`), roomId) }
+    return { ...entered, screen: 'shop', offers: rewardOffers(roomRng(run, `room:${roomId}`), roomId, run.floor) }
   }
   if (room.kind === 'rest') return { ...entered, screen: 'rest' }
   return { ...entered, screen: 'map' }
 }
 
-// Ends the run: counts the floor if it was won, proves the tutorial's tiers, banks Bug Bounty and adds it and the proved tiers to the save.
-function endRun(state: GameState, outcome: 'won' | 'lost'): GameState {
+// Ends the run: counts the floor if its boss was beaten (a passed boss is not), proves the tutorial's tiers unless a typed room was passed, banks Bug Bounty and adds it and the proved tiers to the save.
+function endRun(state: GameState, outcome: 'won' | 'lost', bossPassed = false): GameState {
   let run = state.run!
   if (outcome === 'won') {
-    run = { ...run, floorsCleared: run.floorsCleared + 1 }
-    if (state.tutorial) run = proveTiers(run, TUTORIAL_TIERS)
+    if (!bossPassed) run = { ...run, floorsCleared: run.floorsCleared + 1 }
+    if (state.tutorial && !run.passedTyped) run = proveTiers(run, TUTORIAL_TIERS)
   }
   const banked = bankOnEnd(run)
   const provedTiers = [...new Set([...state.save.provedTiers, ...run.provedTiers])].sort((a, b) => a - b)
@@ -206,14 +228,28 @@ function hint(state: GameState, kind: 'syntax' | 'full'): GameState {
   return { ...state, typed: useHint(typed, 'full'), run: { ...run, bounty: run.bounty - FULL_HINT_COST }, notes: [] }
 }
 
-// Moves on from the report: the boss ends the run won; other rooms show their card rewards, or the map if there are none.
+// Moves on from the report: the floor 1 boss of a shuffled run opens the between floors screen with the floor counted as cleared; any other boss ends the run won; other rooms show their card rewards, or the map if there are none.
 function continueFromReport(state: GameState): GameState {
   const room = currentRoom(state)!
+  const run = state.run!
+  if (room.kind === 'boss' && !state.tutorial && run.floor === 1) {
+    return { ...state, screen: 'betweenFloors', run: { ...run, floorsCleared: run.floorsCleared + 1 }, fight: null, typed: null, report: null, offers: [], notes: [] }
+  }
   if (room.kind === 'boss') return endRun(state, 'won')
-  const offers = state.tutorial ? tutorialOffers(room.id) : rewardOffers(roomRng(state.run!, `room:${room.id}`), room.id)
+  const offers = state.tutorial ? tutorialOffers(room.id) : rewardOffers(roomRng(run, `room:${room.id}`), room.id, run.floor)
   const cleared: GameState = { ...state, fight: null, typed: null, report: null, notes: [] }
   if (offers.length === 0) return { ...cleared, screen: 'map' }
   return { ...cleared, screen: 'reward', offers }
+}
+
+// Passes the typed room: no pay, proof, offers or HP lost; a passed boss moves on without counting its floor, and any other room goes back to the map.
+function passRoom(state: GameState): GameState {
+  const room = currentRoom(state)!
+  const run = { ...state.run!, passedTyped: true }
+  const passed: GameState = { ...state, run, fight: null, typed: null, report: null, offers: [], notes: [] }
+  if (room.kind !== 'boss') return { ...passed, screen: 'map' }
+  if (!state.tutorial && run.floor === 1) return { ...passed, screen: 'betweenFloors' }
+  return endRun(passed, 'won', true)
 }
 
 // Takes a reward card, a free upgrade of a deck card, or nothing, then returns to the map.
@@ -249,6 +285,43 @@ function shop(state: GameState, buy: Extract<GameAction, { type: 'shop' }>['buy'
   return { ...state, run: result.run, offers, notes: [] }
 }
 
+// Goes down to floor 2: heals for the walk, builds floor 2 from the run's seed forked with floor:2, and opens its map with no room entered yet.
+function descend(state: GameState): GameState {
+  const run = healBetweenFloors({ ...state.run!, floor: 2 })
+  const floor = generateFloor(createRng(run.seed).fork('floor:2'), { rooms: 8, floor: 2 })
+  return { ...state, screen: 'map', run, floor, roomId: null, visited: [], fight: null, typed: null, report: null, offers: [], notes: [] }
+}
+
+// Buys a perk between runs: a run still on the go refuses with a note, a short bank adds the short note, an owned or unknown perk changes nothing.
+function perk(state: GameState, id: PerkId): GameState {
+  if (!isPerkId(id)) return state
+  const result = buyPerk(state.save, id, state.run !== null && state.screen !== 'runEnd')
+  if (result.ok) return { ...state, save: result.save, notes: [] }
+  if (result.reason === 'owned') return state
+  return { ...state, notes: [result.reason === 'run_in_progress' ? 'perksAfterRun' : 'notEnoughBounty'] }
+}
+
+// Keeps a tier The Repo is asked to open at only when it is one of the six concept tiers.
+function repoTier(tier: number | undefined): number | null {
+  return tier !== undefined && Number.isInteger(tier) && tier >= 1 && tier <= 6 ? tier : null
+}
+
+// Opens The Repo: from the title, from the end of a run (leaving the banked run behind, so Back goes to the title), or from a bug report (keeping the run, so Back returns to it).
+function openRepo(state: GameState, tier: number | undefined): GameState {
+  const at = repoTier(tier)
+  if (state.screen === 'title' || state.screen === 'report') {
+    return { ...state, screen: 'repo', repo: { tier: at, from: state.screen }, notes: [] }
+  }
+  if (state.screen === 'runEnd') return { ...initialGame(state.save, state.saveFailed), screen: 'repo', repo: { tier: at, from: 'title' } }
+  return state
+}
+
+// Closes The Repo and goes back to the screen it was opened from.
+function closeRepo(state: GameState): GameState {
+  if (state.screen !== 'repo' || state.repo === null) return state
+  return { ...state, screen: state.repo.from, repo: null, notes: [] }
+}
+
 // Answers Continue on each screen that has one; anywhere else it does nothing.
 function continueOn(state: GameState): GameState {
   if (state.screen === 'report') return continueFromReport(state)
@@ -264,7 +337,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return state.screen === 'title' ? beginRun(state, newRun(TUTORIAL_SEED, 'beginner'), tutorialFloor(), true) : state
     case 'startRun': {
       if (state.screen !== 'title') return state
-      const run = newRun(action.seed, action.difficulty)
+      const run = newRun(action.seed, action.difficulty, action.perks ?? [])
       return beginRun(state, run, generateFloor(createRng(action.seed).fork('floor'), { rooms: 8 }), false)
     }
     case 'enterRoom':
@@ -288,6 +361,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return state.screen === 'typed' && state.typed !== null ? typedResult(state, action) : state
     case 'useHint':
       return state.screen === 'typed' && state.typed?.status === 'playing' ? hint(state, action.kind) : state
+    case 'passRoom':
+      return state.screen === 'typed' && state.typed?.status === 'playing' ? passRoom(state) : state
     case 'continue':
       return continueOn(state)
     case 'chooseReward':
@@ -296,6 +371,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return state.screen === 'shop' ? shop(state, action.buy) : state
     case 'rest':
       return state.screen === 'rest' ? { ...state, run: rest(state.run!), screen: 'map', notes: [] } : state
+    case 'descend':
+      return state.screen === 'betweenFloors' && state.run !== null ? descend(state) : state
     case 'toTitle':
       return initialGame(state.save, state.saveFailed)
     case 'settings':
@@ -304,5 +381,11 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return { ...state, saveFailed: !action.ok }
     case 'continueRun':
       return state
+    case 'buyPerk':
+      return perk(state, action.perk)
+    case 'openRepo':
+      return openRepo(state, action.tier)
+    case 'closeRepo':
+      return closeRepo(state)
   }
 }

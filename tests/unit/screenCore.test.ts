@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.1
+ * Date: 2026-12-16
+ * Version: 1.3
  * Intent: Checks the rule additions the screens need: turn playback events, program lines tagged by card, nested loop names, card text, typed bugs and bug reports.
  * Decision: The playback events are new kinds added beside the stage 1 events, so these tests also run the old fight and bug suites unchanged; card text is checked word for word because it is what the player reads.
  */
@@ -159,8 +159,31 @@ describe('typed bugs and bug reports', () => {
     expect(report.fix.length).toBeGreaterThan(0)
     expect(report.whatItDid.length).toBeGreaterThan(0)
     expect(report.concept.length).toBeGreaterThan(0)
-    expect([1, 2, 3]).toContain(report.tier)
+    expect([1, 2, 3, 4, 5, 6]).toContain(report.tier)
     expect(JSON.stringify(report)).not.toMatch(/\u2014/)
+  })
+
+  // Checks the floor 2 spider's list report is its own card at tier 4 (collections), apart from the floor 1 range report (call 15).
+  test('the spider eggs report is a tier 4 card of its own', () => {
+    expect(BUG_REPORTS.spiderEggs.tier).toBe(4)
+    expect(BUG_REPORTS.spiderEggs.fix).not.toBe(BUG_REPORTS.offByOneSpider.fix)
+  })
+
+  // Checks each floor 2 typed bug's report sits at a floor 2 tier and keeps to the voice rules: no long dashes and no Wrong or Invalid.
+  test.each(['typeErrorToad', 'scopeCreep', 'spiderEggs', 'spaghettiHydra'] as AnyBugId[])('%s has a floor 2 report in the house voice', (id) => {
+    const report = BUG_REPORTS[id]
+    expect([4, 5, 6]).toContain(report.tier)
+    const text = `${report.whatItDid} ${report.concept}`
+    expect(text).not.toMatch(/[\u2013\u2014]/)
+    expect(text).not.toMatch(/\b(wrong|invalid)\b/i)
+  })
+
+  // Checks the Hydra's report names what head 2 really copies, the doubling bite(power) should hand back, and its fix comment uses a contraction like the rest of the voice.
+  test('the Hydra report names the copied doubling in the house voice', () => {
+    const report = BUG_REPORTS.spaghettiHydra
+    expect(report.whatItDid).toMatch(/doubling/)
+    expect(report.whatItDid).not.toMatch(/same sum/)
+    expect(report.fix).toBe("total += bite(power)  # call it, don't copy it")
   })
 
   // Checks no intent text or typed bug intro uses an em dash.

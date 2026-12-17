@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.0
- * Intent: Checks how the Python runner treats messages it did not ask for (a late ready or bootFailed from a worker that already booted, and replies whose shape or id match no pending round) a worker that reports its reset failed, and an interrupt that has to be written again.
+ * Version: 1.1
+ * Intent: Checks how the Python runner treats messages it did not ask for (a late ready or bootFailed from a worker that already booted, and replies whose shape or id match no pending round, a behavior why line that isn't text included) a worker that reports its reset failed, and an interrupt that has to be written again.
  * Decision: A fake worker that answers only when the test says so stands in for the sandbox, so each stray message lands at a known moment without booting Pyodide.
  */
 import { afterEach, describe, expect, test } from 'vitest'
@@ -144,6 +144,7 @@ describe('python runner message guard', () => {
       { type: 'result', id, result: null },
       { type: 'result', id, result: { status: 'won', tests: [], behavior: [], stdout: '' } },
       { type: 'result', id, result: { status: 'passed', tests: 'all', behavior: [], stdout: '' } },
+      { type: 'result', id, result: { status: 'failed', tests: [], behavior: [{ kind: 'usesLoop', passed: false, why: 7 }], stdout: '' } },
       { type: 'interrupted', id: id + 1 },
       { type: 'crashed', id: id + 1, message: 'forged' },
       { type: 'crashed', id },

@@ -1,13 +1,15 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: The settings view: text size, theme, reduced motion and high contrast, each a native control with a visible label, applied the moment it changes.
- * Decision: Native radios and checkboxes give keyboard, touch and screen reader support for free. Each change is saved right away and announced in a few words, so there is no Save button to forget. The view replaces the title's content instead of opening over it, so no panel sits inside another.
+ * Version: 1.1
+ * Intent: The settings view: text size, theme, reduced motion, high contrast, sound and volume, each a native control with a visible label, applied the moment it changes.
+ * Decision: Native radios and checkboxes give keyboard, touch and screen reader support for free. Each change is saved right away and announced in a few words, so there is no Save button to forget. The view replaces the title's content instead of opening over it, so no panel sits inside another. Turning sound on, or picking a volume while it is on, plays one sample at the new volume, so the player hears what they picked; turning it off plays nothing. Volume stays usable while sound is off, so it can be set before sound goes back on. Sound sits after Comfort because it is a separate choice: reduced motion never turns sound off.
  */
 import { useEffect, useId, useRef } from 'react'
-import type { SaveData } from '../core/save.ts'
+import type { SaveData, Volume } from '../core/save.ts'
 import { useGame } from '../app/GameProvider.tsx'
+import { useSound } from '../app/SoundProvider.tsx'
+import type { Sfx } from '../sound/sfx.ts'
 import { Button } from '../ui/Button.tsx'
 import { announce } from '../ui/LiveRegion.tsx'
 
@@ -24,12 +26,22 @@ const THEMES: { value: Settings['theme']; label: string; hint: string }[] = [
   { value: 'afterHours', label: 'After hours', hint: 'Chalk lines on a dark board.' },
 ]
 
+/** The effect a sound or volume change plays, so the player hears what they picked. */
+const SAMPLE: Sfx = 'testPass'
+
+const VOLUMES: { value: Volume; label: string }[] = [
+  { value: 'quiet', label: 'Quiet' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'loud', label: 'Loud' },
+]
+
 // Renders the settings and calls onDone when the player is finished; focus starts on the heading.
 export function SettingsPanel({ onDone }: { onDone: () => void }) {
   const { state, dispatch } = useGame()
   const settings = state.save.settings
   const heading = useRef<HTMLHeadingElement>(null)
   const ids = useId()
+  const sound = useSound()
 
   useEffect(() => {
     heading.current?.focus()
@@ -113,6 +125,45 @@ export function SettingsPanel({ onDone }: { onDone: () => void }) {
             </span>
           </span>
         </label>
+      </fieldset>
+
+      <fieldset className="field">
+        <legend>Sound</legend>
+        <label className="choice">
+          <input
+            type="checkbox"
+            checked={settings.sound}
+            aria-describedby={`${ids}-sound`}
+            onChange={(e) => {
+              change({ sound: e.target.checked }, `Sound effects ${e.target.checked ? 'on' : 'off'}.`)
+              if (e.target.checked) sound(SAMPLE, settings.volume)
+            }}
+          />
+          <span>
+            Sound effects
+            <span id={`${ids}-sound`} className="choice-hint">
+              Short sounds, no music. Everything you hear is also on screen in words.
+            </span>
+          </span>
+        </label>
+      </fieldset>
+
+      <fieldset className="field">
+        <legend>Volume</legend>
+        {VOLUMES.map((volume) => (
+          <label key={volume.value} className="choice">
+            <input
+              type="radio"
+              name={`${ids}-volume`}
+              checked={settings.volume === volume.value}
+              onChange={() => {
+                change({ volume: volume.value }, `Volume set to ${volume.label}.`)
+                if (settings.sound) sound(SAMPLE, volume.value)
+              }}
+            />
+            <span>{volume.label}</span>
+          </label>
+        ))}
       </fieldset>
 
       <div className="actions">

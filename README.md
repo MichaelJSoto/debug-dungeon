@@ -10,13 +10,14 @@ You play an intern on their first day, sent into the company's buggy codebase. T
 
 ## Status
 
-Stage 3: the first playable is online. You can start a run, play the tutorial floor with notes from the senior dev, fight the four first-floor bugs with cards, type Python against the elite and the boss, and spend Bug Bounty in the shop.
+Stage 4, version 0.4.0: a run is now two floors long. Beat the Logic Bomb, heal a little on the stairs and go down to floor 2, where the Indentation Imp, the Race Condition Rats and tougher copies of the floor 1 bugs wait, along with typed elites (the new Type Error Toad and Scope Creep, and the Off-by-One Spider's nest) and the Spaghetti Code Hydra, a three-headed boss you beat by typing Python. Banked Bug Bounty now buys permanent perks in The Repo, which also keeps a reference card for every concept you have proved. Sound effects are made in code, with Quiet, Medium and Loud settings, and a browser that can't run Python can still finish a run with Pass on this room, which clears a typed room for no reward.
 
 - **Stage 1** built the rules: the seeded random number generator, the card fight rules, run state and Bug Bounty, floor generation with the fixed tutorial floor, the typed challenges, the sandboxed Python runner and the browser save.
 - **Stage 2** added every screen: the title and settings, the floor map, card fights in a sketched arena, typed rounds with a code editor and test list, the bug report, rewards, the shop, rest, the end of a run and the tutorial notes, in paper and after hours themes, with high contrast, text up to 1.5 times and reduced motion. Nothing has a countdown: typed challenges solved within a minute earn a small speed bonus, and taking longer costs nothing.
 - **Stage 3** put it online: deploys only after every test passes, a check of the live site after each deploy, a run that survives a reload or a new version, a note when a new version is out, performance budgets with a first fight under 3 seconds on a throttled phone, and tests in Chrome, Safari and Firefox.
+- **Stage 4** made the run longer and gave it somewhere to go: floor 2 and the Hydra, The Repo with its perks and reference cards, sound made in code, Pass on this room, a save that moved to version 2 without losing anything, and one CI job per browser so the browser tests finish sooner.
 
-Next is Stage 4: The Repo, more floors and sound.
+Next: floor 3, the Rubber Duck and more goods in The Repo.
 
 ## How it fits together
 
@@ -59,14 +60,14 @@ npm run preview
 npm test
 ```
 
-Runs the unit tests and the Python tests in Node, and the screen tests in jsdom, with Vitest. The Python tests run real Pyodide, and the sandbox suite takes about 70 seconds.
+Runs the unit tests and the Python tests in Node, and the screen tests in jsdom, with Vitest. The count isn't written down here because it changes with every stage, and `vitest list` shows fewer tests than a run does, since some Python tests are made at run time from the challenge data. The Python tests run real Pyodide, and the sandbox suite takes about 70 seconds. The balance tests play 200 seeded fights against every card bug and 200 whole two-floor runs per difficulty with a simple scripted player, so a change that makes a bug unbeatable, or floor 2 a wall, fails the build.
 
 ```sh
 npx playwright install chromium webkit firefox   # once
 npm run test:e2e
 ```
 
-Runs the browser tests against a test-mode build served by `vite preview` with the site's real headers, in Chromium at three sizes (a laptop, a tablet and a phone), plus Safari's WebKit on an iPhone and Firefox on a laptop for the tests that play a run and boot Python. The Chromium tests play the tutorial start to the map with only the keyboard on the laptop and only taps on the tablet and phone, run an accessibility check on every screen in all three looks, check that no screen scrolls sideways at 360 pixels wide or at text size 1.5, and save a screenshot of each screen in both themes. CI keeps the screenshots from every run as the `screens` artifact.
+Runs the browser tests (`npx playwright test --list` counts them) against a test-mode build served by `vite preview` with the site's real headers, in Chromium at three sizes (a laptop, a tablet and a phone), plus Safari's WebKit on an iPhone and Firefox on a laptop for the tests that play a run and boot Python. The Chromium tests play the tutorial start to the map with only the keyboard on the laptop and only taps on the tablet and phone, run an accessibility check on every screen in all three looks, check that no screen scrolls sideways at 360 pixels wide or at text size 1.5, and save a screenshot of each screen in both themes. CI runs each browser as its own job, side by side, and keeps the screenshots from every run, pass or fail, as one artifact per browser named `screens-` and the project, such as `screens-desktop`, `screens-phone` or `screens-webkit-phone`. Those artifacts are the place to look at each screen of a build without running it.
 
 A test-mode build also takes a few address options, so a test can open any screen directly, for example `?seed=e2e-screens&room=r1b` for a shop or `?tutorial&room=tut-t1` for a tutorial typed round, plus `theme=afterHours`, `contrast=high` and `scale=1.5`. The real build leaves this code out.
 
@@ -76,11 +77,11 @@ A test-mode build also takes a few address options, so a test can open any scree
 | --- | --- |
 | `npm run dev` | Starts the Vite dev server with the cross-origin isolation headers. |
 | `npm run build` | Type checks and builds the site into `dist/`. |
-| `npm run check:entry` | After a build, checks that the first screen does not load Phaser or CodeMirror and that every part fits its gzip budget. CI runs it. |
+| `npm run check:entry` | After a build, checks that the first screen does not load Phaser, CodeMirror, The Repo or the sound recipes and that every part fits its gzip budget. CI runs it. |
 | `npm run check:dist` | After a build, checks that the upload fits Cloudflare's free plan and holds no build-only or test files. CI runs it. |
 | `npm run build:e2e` | The same build in test mode, which adds the runner test page and the worker's network probe. Playwright runs it for you. |
 | `npm run preview` | Serves `dist/` with the isolation headers and the Content Security Policy. |
-| `npm test` | Runs the unit and Python tests with Vitest in Node. |
+| `npm test` | Runs the unit, Python and screen tests with Vitest. |
 | `npm run test:e2e` | Runs `build:e2e`, serves it on port 4173 and runs the Playwright tests in Chromium, WebKit and Firefox. |
 | `npm run record:demo` | Builds the site, plays the first fight in Chromium and writes `docs/media/demo.gif` (needs ffmpeg). |
 | `npm run deploy` | Publishes `dist/` to Cloudflare. CI does this after the tests pass; see [docs/deploying.md](docs/deploying.md). |
@@ -89,19 +90,21 @@ A test-mode build also takes a few address options, so a test can open any scree
 
 | Folder | What is in it |
 | --- | --- |
-| `src/core` | Game rules in plain TypeScript: seeded RNG, cards, bugs, fights, runs, floors and the save. |
+| `src/core` | Game rules in plain TypeScript: seeded RNG, cards, bugs and their tougher floor 2 copies, fights, runs, floors, perks and the save with its version 1 to 2 move. |
 | `src/challenges` | Typed challenges as data: the prompt, tests, a reference answer, hints and known wrong answers. |
 | `src/runner` | The Python runner: the worker, the sandbox, the test harness and the time limit. |
-| `src/game` | The game flow: one pure reducer and the list of actions a screen can send. |
-| `src/app` | The React shell: holds the game and the save, holds the Python runner for a run, and picks the screen to show. |
-| `src/screens` | One file per screen, with folders for the fight, the typed round, the map, the screens between rooms and the tutorial notes. |
+| `src/game` | The game flow: one pure reducer, the list of actions a screen can send, and the run log that replays a run after a reload. |
+| `src/app` | The React shell: holds the game and the save, holds the Python runner and the sound for a run, and picks the screen to show. |
+| `src/screens` | One file per screen, with folders for the fight, the typed round, the map, the screens between rooms, The Repo and the tutorial notes. |
 | `src/ui` | Shared pieces and the look: buttons, the sheet, card faces, the live region, design tokens, fonts and settings. |
 | `src/arena` | The Phaser arena that draws the fight in a hand-sketched style, loaded only when a fight opens. |
-| `src/content` | Words as data: bug report text and the senior dev's tutorial notes. |
+| `src/sound` | Every sound effect as a small recipe played with the Web Audio API, loaded on the first press. No audio files. |
+| `src/content` | Words as data: bug report text, the senior dev's notes, the perk words and The Repo's reference cards. |
 | `tests/unit` | Unit tests for the rules, the challenge data, the runner logic and the headers. |
 | `tests/ui` | Screen tests with Testing Library in jsdom, using a fake runner and in-memory storage. |
 | `tests/python` | Tests that run real Pyodide in Node: every challenge, error messages, card programs and the sandbox walls. |
 | `tests/e2e` | Playwright tests, with small test pages for the runner, arena, fight, typed round, map and between screens, and the live site check. |
+| `tests/support` | The scripted greedy player the balance tests and the game flow tests share. |
 | `scripts/` | The postinstall script that copies Pyodide into `public/`, the budget and upload checks, and the demo recorder. |
 | `public/` | Static files: `_headers` for hosting, the favicon, the sharing card, the 404 page and robots.txt. |
 | `docs/` | How the site is deployed and how player code is sandboxed. |
@@ -114,7 +117,7 @@ All randomness in the rules comes from a seeded RNG, and rule functions return n
 - **React owns every control and word.** Buttons, cards, the code editor, the test list and every line of text are React, so the keyboard, screen readers and text size all work the same on every screen. A live region reads out each step of a turn as it plays.
 - **Phaser only draws.** During a fight, Phaser draws the bug in a hand-sketched style with Rough.js, along with the hits on both sides, inside a canvas that screen readers skip. The fight screen plays the turn's steps on its own clock and the arena follows, and any key or tap skips to the end.
 - **One palette.** `src/ui/tokens.ts` holds the colors, spacing, type and motion. The page reads them as CSS variables and the arena reads the same values, so the two always match in every theme and in high contrast.
-- **Light first screen.** Phaser and the CodeMirror editor load only when a fight or a typed round opens. A plain text box stands in until the editor arrives, and a failed load offers Try again at no cost to the player. `npm run check:entry` fails the build if either one slips into the first screen.
+- **Light first screen.** Phaser and the CodeMirror editor load only when a fight or a typed round opens, The Repo only when it opens, and the sound recipes on the first press. A plain text box stands in until the editor arrives, and a failed load offers Try again at no cost to the player. `npm run check:entry` checks all four parts (Phaser, CodeMirror, The Repo and sound) and fails the build if any of them slips into the first screen.
 
 ## How it ships
 
@@ -122,12 +125,16 @@ All randomness in the rules comes from a seeded RNG, and rule functions return n
 - **Budgets.** `npm run check:entry` fails the build if a part grows past its budget, and a phone test fails if the first fight takes more than 3 seconds to become playable with a 4 times slower CPU on a Fast 4G connection. Python starts loading only once the first fight is on screen, so it never competes with it.
 - **Safe across updates.** Every build carries its version, and a page left open when a new version ships says "A new version of Debug Dungeon is out. Reload to play it, and your run picks up where you left off." The run is saved as a log of the player's own actions and replayed on load, so a reload, a closed tab or a new version offers Continue run. A run from an older version that no longer replays the same way is dropped with a note, and banked Bug Bounty is kept.
 
-| Part (gzip) | Stage 3 build | Budget |
+| Part (gzip) | Stage 4 build | Budget |
 | --- | --- | --- |
-| First screen JavaScript | 105.9 kB | 115 kB |
-| First screen CSS | 4.2 kB | 6 kB |
+| First screen JavaScript | 115.0 kB | 115 kB |
+| First screen CSS | 4.6 kB | 6 kB |
 | Phaser, loaded when the first fight opens | 411.2 kB | 430 kB |
 | CodeMirror editor, loaded when the first typed round opens | 121.3 kB | 130 kB |
+| The Repo, loaded when it opens | 2.7 kB | none |
+| Sound recipes, loaded on the first press | 1.1 kB | none |
+
+The first screen is at its budget, about 15 bytes short of failing the check, so the next stage has to load new screens lazily or make room before it adds anything to the first screen.
 
 ## Privacy
 

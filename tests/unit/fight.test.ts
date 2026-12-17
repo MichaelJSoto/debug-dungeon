@@ -1,15 +1,17 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.0
- * Intent: Unit tests for the card fight engine: running the program, the bug's turn, Compute, drawing and fight end.
+ * Date: 2026-12-16
+ * Version: 1.4
+ * Intent: Unit tests for the card fight engine: running the program, the bug's turn, Compute, drawing and fight end, that a fight replays the same against every kind of bug, and that code inside def strike() keeps Python's local scope.
  * Decision: Most tests use a five-card deck so the opening hand is the whole deck and plays never depend on shuffle order, and every number is the exact value from the card and bug rules.
  */
 import { expect, test } from 'vitest'
+import { BUGS } from '../../src/core/bugs.ts'
 import type { BugDef } from '../../src/core/bugs.ts'
-import { makeCard } from '../../src/core/cards.ts'
+import { STRIKE_UID, makeCard } from '../../src/core/cards.ts'
 import type { Card, CardId } from '../../src/core/cards.ts'
 import { endTurn, playCard, startFight, takeBack } from '../../src/core/fight.ts'
+import { programToPython } from '../../src/core/program.ts'
 import type { FightState } from '../../src/core/fight.ts'
 import { createRng } from '../../src/core/rng.ts'
 
@@ -124,13 +126,17 @@ test('empty draw pile reshuffles the discard with the rng', () => {
   expect(after.turn).toBe(2)
 })
 
-// Checks that two fights with the same seed and the same plays end in identical states.
-test('same seed and same plays give identical state', () => {
+// Checks that two fights with the same seed and the same plays end in identical states, against the test bug and each floor 2 card bug.
+test.each([
+  ['the test bug', dummy(60)],
+  ['the Indentation Imp', BUGS.indentationImp],
+  ['the Race Condition Rats', BUGS.raceConditionRats],
+])('same seed and same plays give identical state against %s', (_, bug) => {
   const ids: CardId[] = ['for', 'print', 'assign', 'if', 'tryExcept', 'squash', 'print', 'break', 'print', 'assign']
   // Plays the first card in hand each turn and ends three turns, all on one rng.
   const runFight = () => {
     const rng = createRng('same')
-    let s = startFight(dummy(60), deck(ids), { hp: 40, maxHp: 40 }, rng)
+    let s = startFight({ ...bug, hp: 60 }, deck(ids), { hp: 40, maxHp: 40 }, rng)
     for (let t = 0; t < 3; t++) {
       const result = playCard(s, s.hand[0].uid)
       if (result.ok) s = result.state
@@ -172,4 +178,274 @@ test('playCard and endTurn do not mutate their input', () => {
   const ended = endTurn(s, createRng('t'))
   expect(ended.bug.hp).toBe(30)
   expect(s).toEqual(snapshot)
+})
+
+// Builds a card list from card ids and ready-made cards, giving a plain id the uid c and its place (c0, c1, ...).
+function cards(items: (CardId | Card)[]): Card[] {
+  return items.map((item, i) => (typeof item === 'string' ? makeCard(item, `c${i}`) : item))
+}
+
+// Starts a fight against any bug with the given cards and a full-HP player.
+function fightWith(bug: BugDef, deckCards: Card[]): FightState {
+  return startFight(bug, deckCards, { hp: 40, maxHp: 40 }, createRng('fight'))
+}
+
+// Ends the turn with a fixed seed, so every test turn is the same each run.
+function end(state: FightState): FightState {
+  return endTurn(state, createRng(`turn-${state.turn}`))
+}
+
+// Gives the player more Compute this turn, for a test that needs a program longer than 3 Compute allows.
+function withCompute(state: FightState, compute: number): FightState {
+  const s = structuredClone(state)
+  s.player.compute = compute
+  return s
+}
+
+// Counts how many times a card ran in a list of events.
+function ranCount(events: readonly { kind: string; cardUid?: string }[], uid: string): number {
+  return events.filter((e) => e.kind === 'ran' && e.cardUid === uid).length
+}
+
+// Builds a looping test bug with two different attacks, so laps, heals and the intent index all show.
+function looper(): BugDef {
+  return { id: 'dummy', hp: 30, looping: true, intents: [{ kind: 'attack', amount: 5 }, { kind: 'attack', amount: 7 }] } as unknown as BugDef
+}
+
+// Checks hits grows by one each turn and for h in hits runs its body once per item: 3 times on turn 3, 4 times upgraded.
+test('forHitsRunsOncePerItem', () => {
+  let s = fightWith(dummy(), cards(['forHits', 'print', 'print', 'print', 'print']))
+  expect(s.hits).toBe(1)
+  s = end(end(s))
+  expect([s.turn, s.hits]).toEqual([3, 3])
+  s = end(play(s, 'c0', 'c1'))
+  expect(s.bug.hp).toBe(30 - 9)
+  let up = fightWith(dummy(), cards([makeCard('forHits', 'c0', { upgraded: true }), 'print', 'print', 'print', 'print']))
+  up = end(end(up))
+  up = end(play(up, 'c0', 'c1'))
+  expect(up.bug.hp).toBe(30 - 12)
+  const first = end(play(fightWith(dummy(), cards(['forHits', 'print', 'print', 'print', 'print'])), 'c0', 'c1'))
+  expect(first.bug.hp).toBe(27)
+})
+
+// Checks def strike() saves its body instead of running it, and from the next turn every program calls strike() first.
+test('defStrikeRunsFirstFromNextTurn', () => {
+  let s = end(play(fightWith(dummy(), cards(['defStrike', 'print', 'print', 'print', 'print'])), 'c0', 'c1'))
+  expect(s.bug.hp).toBe(30)
+  expect(s.effects.strike?.map((c) => c.id)).toEqual(['print'])
+  const from = s.log.length
+  s = end(play(s, 'c2'))
+  const turn = s.log.slice(from)
+  expect(turn[0]).toEqual({ kind: 'ran', cardUid: STRIKE_UID })
+  expect(turn.findIndex((e) => e.kind === 'ran' && e.cardUid === 'c2')).toBeGreaterThan(1)
+  expect(s.bug.hp).toBe(24)
+  s = end(s)
+  expect(s.bug.hp).toBe(21)
+})
+
+// Checks a second def replaces the first: the old strike() stops and the new body runs from the turn after.
+test('newDefReplacesOld', () => {
+  let s = end(play(fightWith(dummy(), cards(['defStrike', 'print', 'defStrike', 'assign', 'print'])), 'c0', 'c1'))
+  s = end(play(s, 'c2', 'c3'))
+  expect(s.bug.hp).toBe(27)
+  expect(s.player.vars.x).toBeNull()
+  expect(s.effects.strike?.map((c) => c.id)).toEqual(['assign'])
+  s = end(s)
+  expect(s.bug.hp).toBe(27)
+  expect(s.player.vars.x).toBeNull()
+})
+
+// Checks x = 5 inside strike() makes a local x, as Python does: the x outside never changes, the card says why, and a later print outside stays print("hit").
+test('strikeAssignStaysLocal', () => {
+  let s = end(play(fightWith(dummy(), cards(['defStrike', 'assign', 'print', 'print', 'print'])), 'c0', 'c1'))
+  expect(s.effects.strike?.map((c) => c.id)).toEqual(['assign'])
+  const from = s.log.length
+  s = end(s)
+  expect(s.player.vars.x).toBeNull()
+  expect(s.log.slice(from)).toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'strike:c1', reason: expect.stringContaining('stay inside it') }))
+  const played = play(s, 'c2')
+  expect(programToPython(played.program, { strike: played.effects.strike })).toBe('strike()\nprint("hit")')
+  s = end(played)
+  expect(s.bug.hp).toBe(27)
+  expect(s.player.vars.x).toBeNull()
+})
+
+// Checks the Typo Termite's rename holds across turns when strike() assigns x: the local x = 5 inside strike() never brings the global x back.
+test('strikeAssignKeepsTheTermitesRename', () => {
+  let s = end(play(fightWith(BUGS.typoTermite, cards(['assign', 'defStrike', 'assign', 'print', 'print'])), 'c0', 'c1', 'c2'))
+  expect(s.effects.strike?.map((c) => c.id)).toEqual(['assign'])
+  expect(s.player.vars.x).toBeNull()
+  s = end(s)
+  expect(s.player.vars.x).toBeNull()
+  s = end(s)
+  expect(s.player.vars.x).toBeNull()
+})
+
+// Checks an if x over x = 5 inside strike() reads the local x before it is set, so Python's UnboundLocalError shows as a NameError and the body does not run.
+test('strikeReadingXBeforeItsLocalAssignIsANameError', () => {
+  const guard = makeCard('if', 'c1', { condition: { subject: 'x', op: 'is not None' } })
+  let s = end(play(fightWith(dummy(), cards(['assign', guard, 'defStrike', 'assign', 'print'])), 'c0', 'c2', 'c1', 'c3'))
+  expect(s.effects.strike?.map((c) => c.id)).toEqual(['if', 'assign'])
+  expect(s.player.vars.x).toBe(5)
+  const from = s.log.length
+  s = end(s)
+  const turn = s.log.slice(from)
+  expect(turn).toContainEqual({ kind: 'nameError' })
+  expect(ranCount(turn, 'strike:c3')).toBe(0)
+  expect(s.player.vars.x).toBe(5)
+})
+
+// Checks a def strike() run inside strike() defines a local strike() and changes nothing: the saved strike() stays as it was.
+test('nestedDefInsideStrikeChangesNothing', () => {
+  const twoDefs = withCompute(fightWith(dummy(), cards(['defStrike', 'defStrike', 'print', 'print', 'print'])), 9)
+  let s = end(play(twoDefs, 'c0', 'c1', 'c2'))
+  expect(s.effects.strike?.map((c) => c.id)).toEqual(['defStrike', 'print'])
+  const saved = s.effects.strike
+  const from = s.log.length
+  s = end(s)
+  expect(s.effects.strike).toEqual(saved)
+  expect(s.log.slice(from)).toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'strike:c1', reason: expect.stringContaining('stay inside it') }))
+  expect(s.bug.hp).toBe(30)
+})
+
+// Checks an x = under a def inside strike() belongs to that inner def, so strike()'s own if x still reads the fight's x with no NameError.
+test('nestedDefsAssignIsNotStrikesOwn', () => {
+  const guard = makeCard('if', 'c2', { condition: { subject: 'x', op: 'is not None' } })
+  const deep = withCompute(fightWith(dummy(), cards(['assign', 'defStrike', guard, 'defStrike', 'assign'])), 9)
+  let s = end(play(deep, 'c0', 'c1', 'c2', 'c3', 'c4'))
+  expect(s.effects.strike?.map((c) => c.id)).toEqual(['if', 'defStrike', 'assign'])
+  const from = s.log.length
+  s = end(s)
+  const turn = s.log.slice(from)
+  expect(turn).not.toContainEqual({ kind: 'nameError' })
+  expect(turn).toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'strike:c3', reason: expect.stringContaining('stay inside it') }))
+  expect(s.player.vars.x).toBe(5)
+})
+
+// Checks a def strike() played last, with nothing after it, saves an empty strike(), the way the panel's def strike(): pass reads in Python.
+test('trailingDefSavesAnEmptyStrike', () => {
+  let s = end(play(fightWith(dummy(), cards(['defStrike', 'print', 'print', 'print', 'print'])), 'c1', 'c0'))
+  expect(programToPython([makeCard('print', 'c1'), makeCard('defStrike', 'c0')])).toBe('print("hit")\ndef strike():\n    pass')
+  expect(s.bug.hp).toBe(27)
+  expect(s.effects.strike).toEqual([])
+  expect(s.log).not.toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'c0' }))
+  const from = s.log.length
+  s = end(s)
+  expect(s.log.slice(from)[0]).toEqual({ kind: 'ran', cardUid: STRIKE_UID })
+  expect(s.bug.hp).toBe(27)
+})
+
+// Checks a print saved inside def strike() after an earlier x = 5 is print(x) on the panel and reads x when strike() runs, the way Python reads a global when the body assigns no x of its own, with a NameError once x goes missing. A def's body is one card (or one chain of headers), so a print and an x = never share a body: a body that assigns x holds no print.
+test('strikePrintAfterAssignReadsX', () => {
+  const played = play(fightWith(dummy(), cards(['assign', 'defStrike', 'print', 'print', 'print'])), 'c0', 'c1', 'c2')
+  expect(programToPython(played.program)).toBe('x = 5\ndef strike():\n    print(x)')
+  let s = end(played)
+  expect(s.bug.hp).toBe(30)
+  expect(s.player.vars.x).toBe(5)
+  s = end(s)
+  expect(s.bug.hp).toBe(25)
+  let termite = end(play(fightWith(BUGS.typoTermite, cards(['assign', 'defStrike', 'print', 'print', 'print'])), 'c0', 'c1', 'c2'))
+  expect(termite.player.vars.x).toBeNull()
+  const from = termite.log.length
+  termite = end(termite)
+  expect(termite.log.slice(from)).toContainEqual({ kind: 'nameError' })
+  expect(termite.bug.hp).toBe(18)
+})
+
+// Checks the strike() line is not a card: the Beetle's null pointer still stops the first played card, and the Imp's shove still lands on the first played header.
+test('strikeLineIsNotTheFirstCard', () => {
+  let beetle = end(play(fightWith(BUGS.nullPointerBeetle, cards(['defStrike', 'print', 'print', 'print', 'print'])), 'c0', 'c1'))
+  beetle = end(beetle)
+  expect(beetle.effects.nullPoint).toBe(true)
+  const hpBefore = beetle.bug.hp
+  const from = beetle.log.length
+  beetle = end(play(beetle, 'c2'))
+  const turn = beetle.log.slice(from)
+  expect(turn).toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'c2', reason: expect.stringContaining('null pointer') }))
+  expect(beetle.bug.hp).toBe(hpBefore - 3)
+
+  const strikeDef = makeCard('defStrike', 'c0', { upgraded: true })
+  let imp = end(play(fightWith(BUGS.indentationImp, cards([strikeDef, 'tryExcept', 'print', 'for', 'print'])), 'c0', 'c1', 'c2'))
+  expect(imp.effects.shove).toBe(true)
+  expect(imp.effects.strike?.map((c) => c.id)).toEqual(['tryExcept', 'print'])
+  const impFrom = imp.log.length
+  imp = end(play(imp, 'c3', 'c4'))
+  const impTurn = imp.log.slice(impFrom)
+  expect(impTurn).toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'c3', reason: expect.stringContaining('Indentation Imp') }))
+  expect(ranCount(impTurn, 'c4')).toBe(1)
+  expect(imp.bug.hp).toBe(20 - 3 - 3)
+  expect(impTurn).toContainEqual({ kind: 'blocked' })
+})
+
+// Checks a shoved def strike() saves an empty strike() (spec call 12) and its body runs once now, outside.
+test('shovedDefSavesAnEmptyStrike', () => {
+  let s = end(fightWith(BUGS.indentationImp, cards(['defStrike', 'print', 'print', 'print', 'print'])))
+  expect(s.effects.shove).toBe(true)
+  s = end(play(s, 'c0', 'c1'))
+  expect(s.effects.strike).toEqual([])
+  expect(s.bug.hp).toBe(17)
+  const from = s.log.length
+  s = end(s)
+  expect(s.log.slice(from)[0]).toEqual({ kind: 'ran', cardUid: STRIKE_UID })
+  expect(s.bug.hp).toBe(17)
+})
+
+// Checks raise KeyboardInterrupt stops the program: later cards log unreached, and a loop stops in the middle of its first pass.
+test('raiseStopsTheRestOfTheProgram', () => {
+  const s = end(play(fightWith(dummy(), cards(['print', 'raiseInterrupt', 'print', 'print', 'print'])), 'c0', 'c1', 'c2'))
+  expect(s.bug.hp).toBe(27)
+  expect(s.log).toContainEqual({ kind: 'unreached', cardUid: 'c2' })
+  expect(ranCount(s.log, 'c2')).toBe(0)
+
+  const loop = end(play(withCompute(fightWith(dummy(), cards(['for', 'tryExcept', 'raiseInterrupt', 'print', 'print'])), 9), 'c0', 'c1', 'c2', 'c3'))
+  expect(ranCount(loop.log, 'c1')).toBe(1)
+  expect(ranCount(loop.log, 'c2')).toBe(1)
+  expect(loop.player.shield).toBe(1)
+  expect(loop.log.filter((e) => e.kind === 'unreached')).toEqual([{ kind: 'unreached', cardUid: 'c3' }])
+  expect(loop.bug.hp).toBe(30)
+})
+
+// Checks an interrupted bug skips its next turn whole: no attack, no lap, no heal, and its intent index stays where it was.
+test('interruptSkipsTheBugsNextTurn', () => {
+  const s = end(play(fightWith(looper(), cards(['print', 'raiseInterrupt', 'print', 'print', 'print'])), 'c0', 'c1'))
+  expect(s.bug.hp).toBe(27)
+  expect(s.player.hp).toBe(40)
+  expect(s.bug.laps).toBe(0)
+  expect(s.bug.intentIndex).toBe(0)
+  expect(s.log).toContainEqual({ kind: 'interrupted' })
+  expect(s.log.some((e) => e.kind === 'bugTurn')).toBe(false)
+  expect(s.effects.interrupt).toBe('justSkipped')
+})
+
+// Checks a raise on the turn right after a skip still stops the program but does not skip the bug again; the turn after that it can.
+test('interruptNeverSkipsTwoTurnsInARow', () => {
+  let s = end(play(fightWith(dummy(), cards(['raiseInterrupt', 'print', 'print', 'print', 'print'])), 'c0'))
+  expect(s.player.hp).toBe(40)
+  const from = s.log.length
+  s = end(play(s, 'c0', 'c1'))
+  const turn = s.log.slice(from)
+  expect(turn).toContainEqual({ kind: 'unreached', cardUid: 'c1' })
+  expect(turn).not.toContainEqual({ kind: 'interrupted' })
+  expect(s.player.hp).toBe(35)
+  expect(s.effects.interrupt).toBeNull()
+  s = end(play(s, 'c0'))
+  expect(s.player.hp).toBe(35)
+  expect(s.effects.interrupt).toBe('justSkipped')
+})
+
+// Checks a strike() holding raise stops every program at its first line, so played cards never run, and the bug skips every other turn.
+test('strikeHoldingRaiseStopsEveryProgram', () => {
+  let s = end(play(fightWith(dummy(), cards(['defStrike', 'raiseInterrupt', 'print', 'print', 'print'])), 'c0', 'c1'))
+  expect(s.player.hp).toBe(35)
+  for (const [skipped, hpAfter] of [[true, 35], [false, 30], [true, 30]] as const) {
+    const from = s.log.length
+    s = end(play(s, 'c2'))
+    const turn = s.log.slice(from)
+    expect(turn[0]).toEqual({ kind: 'ran', cardUid: STRIKE_UID })
+    expect(turn).toContainEqual({ kind: 'unreached', cardUid: 'c2' })
+    expect(ranCount(turn, 'c2')).toBe(0)
+    expect(turn.some((e) => e.kind === 'interrupted')).toBe(skipped)
+    expect(s.bug.hp).toBe(30)
+    expect(s.player.hp).toBe(hpAfter)
+  }
 })

@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.1
+ * Date: 2026-12-17
+ * Version: 1.2
  * Intent: Layout and look of the floor map: the heading and numbers, the deck list, the pencil lines and the room buttons placed over them.
  * Decision: The board's height grows with its number of rows, and rooms sit at percentages of it, so the same floor fits a phone and a laptop without sideways scroll. A room is never wider than 40% of the board, so the two rooms of a row can't touch even at text size 1.5. Lines are drawn in the text colors: the path taken is solid ink, the ways ahead are ink, and links out of reach are dashed and lighter, so state never rests on color alone. Rooms out of reach keep their words in full ink with a dashed edge.
  */
@@ -114,4 +114,13 @@
 .room-icon,
 .room-done {
   flex: none;
+}
+
+/* The pen every map icon is drawn with: no fill, the text color, round ends and joins. */
+.room-icon path,
+.room-done path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }

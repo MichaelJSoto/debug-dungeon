@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: The title screen: start the first-day tutorial (or skip it), start a new run with a difficulty pick, and open the settings.
- * Decision: A new player gets one clear accent action, Start your first day, with skipping as a quiet side path; once the tutorial has proved tiers 1 to 3, New run takes that place. When a run is saved, Continue run takes the accent and the start button steps down to quiet, because picking up where they left off is what a returning player most likely wants. The difficulty pick and the settings each replace the title's content when opened, so there is only ever one accent button and focus always lands on the new content. A run that couldn't carry over gets a calm info note, not a warning, because nothing banked was lost. A browser that can't run Python is told so on the title, before a run starts, as an info note, because card fights still work.
+ * Version: 1.5
+ * Intent: The title screen: start the first-day tutorial (or skip it), start a new run with a difficulty pick, go to The Repo, and open the settings.
+ * Decision: A new player gets one clear accent action, Start your first day, with skipping as a quiet side path; once the tutorial has proved tiers 1 to 3, New run takes that place. When a run is saved, Continue run takes the accent and the start button steps down to quiet, because picking up where they left off is what a returning player most likely wants. The difficulty pick and the settings each replace the title's content when opened, so there is only ever one accent button and focus always lands on the new content. A run that couldn't carry over gets a calm info note, not a warning, because nothing banked was lost. A browser that can't run Python is told so on the title, before a run starts, as an info note, because card fights still work, and the note adds that typed rooms can be passed, for no reward. A new run starts with the perks the save owns, passed in the startRun action so the run log records them. Go to The Repo is always there as a plain button, so the one accent stays on the main action.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Difficulty } from '../core/run.ts'
@@ -14,7 +14,7 @@ import { Button } from '../ui/Button.tsx'
 import { Sheet } from '../ui/Sheet.tsx'
 import { StickyNote } from '../ui/StickyNote.tsx'
 import { useRunner } from '../app/RunnerProvider.tsx'
-import { UNSUPPORTED_NOTE } from '../app/support.ts'
+import { TITLE_UNSUPPORTED_NOTE } from '../app/support.ts'
 import { SettingsPanel } from './SettingsPanel.tsx'
 
 /** Which part of the title is showing. */
@@ -44,7 +44,7 @@ function DifficultyPick({ onBack }: { onBack: () => void }) {
   // Remembers the pick for next time and starts a freshly shuffled run.
   function start() {
     dispatch({ type: 'settings', patch: { difficulty } })
-    dispatch({ type: 'startRun', seed: newSeed(), difficulty })
+    dispatch({ type: 'startRun', seed: newSeed(), difficulty, perks: [...state.save.perks] })
   }
 
   return (
@@ -123,7 +123,7 @@ export function TitleScreen() {
               : "It's your first day as an intern, and the codebase is crawling with bugs. A little Python will sort them out."}
           </p>
           {state.notes.includes('runDropped') && <StickyNote tone="info">{RUN_DROPPED_NOTE}</StickyNote>}
-          {runner.status === 'unsupported' && <StickyNote tone="info">{UNSUPPORTED_NOTE}</StickyNote>}
+          {runner.status === 'unsupported' && <StickyNote tone="info">{TITLE_UNSUPPORTED_NOTE}</StickyNote>}
           {state.save.bankedBounty > 0 && <p className="meta">Bug Bounty banked: {state.save.bankedBounty}</p>}
           <div className="actions">
             {canContinue && (
@@ -150,6 +150,9 @@ export function TitleScreen() {
                 </Button>
               </>
             )}
+            <Button variant="plain" onClick={() => dispatch({ type: 'openRepo' })}>
+              Go to The Repo
+            </Button>
             <Button ref={settingsButton} variant="plain" onClick={() => setView('settings')}>
               Settings
             </Button>

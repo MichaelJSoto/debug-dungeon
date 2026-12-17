@@ -1,8 +1,8 @@
 # Programmer: Michael Soto
 # Date: 2026-12-15
-# Version: 1.7
+# Version: 1.8
 # Intent: Continuous integration that installs, tests and builds on every push and pull request, runs the browser tests, and on main deploys the game to Cloudflare and checks the live site.
-# Decision: Actions are on their Node 24 majors (checkout and setup-node v5, upload-artifact v6), since the older ones ran on Node 20, which GitHub has deprecated. Two Ubuntu jobs on Node 22 with npm ci and read-only repository access: one runs the Node and screen tests, the build the check that keeps Phaser and CodeMirror off the first screen and the check that the upload fits Cloudflare's free plan, the other installs Chromium, WebKit and Firefox and runs the Playwright tests at laptop, tablet and phone sizes, plus Safari on an iPhone and Firefox on a laptop, against the test-mode build. The screenshots are kept after every run, pass or fail, so each build step can be looked at; the report is kept when the tests fail. A deploy job runs only on a push to main after both test jobs pass, one deploy at a time and never cut off midway, in the production environment that holds the Cloudflare secrets; no other job reads them. Until the secrets exist it skips with a notice instead of failing, and the smoke job then checks the live site (headers, isolation, version, Pyodide, 404s and the first fight) only after a deploy went out.
+# Decision: Actions are on their Node 24 majors (checkout and setup-node v5, upload-artifact v6), since the older ones ran on Node 20, which GitHub has deprecated. Two Ubuntu jobs on Node 22 with npm ci and read-only repository access: one runs the Node and screen tests, the build the check that keeps Phaser and CodeMirror off the first screen and the check that the upload fits Cloudflare's free plan, the other runs the Playwright tests against the test-mode build as one job per Playwright project (Chromium at laptop, tablet and phone sizes, Safari on an iPhone, Firefox on a laptop), side by side so the wait is the slowest project rather than all five, and with fail-fast off so one failing browser never hides the others' results. Each job installs only its own browser, cached by Playwright version and browser, and on a cache hit installs only the system packages it needs. The screenshots are kept after every run, pass or fail, so each build step can be looked at; the report is kept when the tests fail; both are named for the project so the jobs never overwrite each other. A deploy job runs only on a push to main after the build job and every browser job pass, one deploy at a time and never cut off midway, in the production environment that holds the Cloudflare secrets; no other job reads them. Until the secrets exist it skips with a notice instead of failing, and the smoke job then checks the live site (headers, isolation, version, Pyodide, 404s and the first fight) only after a deploy went out.
 name: CI
 
 on:
@@ -29,6 +29,20 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: desktop
+            browser: chromium
+          - project: tablet
+            browser: chromium
+          - project: phone
+            browser: chromium
+          - project: webkit-phone
+            browser: webkit
+          - project: firefox-desktop
+            browser: firefox
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -36,19 +50,29 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit firefox
-      - run: npm run test:e2e
+      - id: playwright-version
+        run: echo "version=$(npx playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v5
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}-${{ matrix.browser }}
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps ${{ matrix.browser }}
+      - run: npx playwright test --project=${{ matrix.project }}
       - if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: screens
+          name: screens-${{ matrix.project }}
           path: test-results/screens/
           retention-days: 14
           if-no-files-found: warn
       - if: failure()
         uses: actions/upload-artifact@v6
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.project }}
           path: playwright-report/
           retention-days: 7
 

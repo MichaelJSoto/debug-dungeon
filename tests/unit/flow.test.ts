@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, banking and settings.
+ * Version: 1.4
+ * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, banking, settings, the perks a run starts with and buying them, and passing a typed room in a browser that can't run Python.
  * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results.
  */
 import { expect, test } from 'vitest'
@@ -11,11 +11,16 @@ import type { SaveData } from '../../src/core/save.ts'
 import type { Challenge } from '../../src/challenges/types.ts'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 import type { RoundResult } from '../../src/runner/types.ts'
-import { SHOP_PRICES } from '../../src/core/rewards.ts'
-import { TUTORIAL_SEED, fightAfterTurn, gameReducer, initialGame, reachable } from '../../src/game/flow.ts'
+import { SHOP_PRICES, rewardOffers } from '../../src/core/rewards.ts'
+import { BUGS, toughen } from '../../src/core/bugs.ts'
+import type { BugId } from '../../src/core/bugs.ts'
+import { generateFloor } from '../../src/core/floor.ts'
+import { createRng } from '../../src/core/rng.ts'
+import { TUTORIAL_SEED, bugForFight, fightAfterTurn, gameReducer, initialGame, reachable } from '../../src/game/flow.ts'
 import type { GameState } from '../../src/game/flow.ts'
 import type { GameAction } from '../../src/game/actions.ts'
 import { greedyPlays } from '../support/greedyPlayer.ts'
+import { cardFace } from '../../src/core/cardText.ts'
 
 const TURN_LIMIT = 40
 
@@ -69,6 +74,29 @@ function passTypedRoom(state: GameState): GameState {
 function beforeBoss(seed = 'flow-boss', run?: Partial<NonNullable<GameState['run']>>): GameState {
   const s = send(initialGame(freshSave(), false), { type: 'startRun', seed, difficulty: 'beginner' })
   return { ...s, roomId: 'r3a', visited: ['start', 'r1a', 'r2a', 'r3a'], run: { ...s.run!, ...run } }
+}
+
+// Wins the floor 1 boss of a seeded run and stands on the between floors screen.
+function betweenFloors(seed = 'flow-floors', run?: Partial<NonNullable<GameState['run']>>): GameState {
+  return send(passTypedRoom(send(beforeBoss(seed, run), { type: 'enterRoom', roomId: 'boss' })), { type: 'continue' })
+}
+
+// Goes down from the between floors screen and stands on floor 2's map with nothing entered yet.
+function onFloor2(seed = 'flow-floors', run?: Partial<NonNullable<GameState['run']>>): GameState {
+  return send(betweenFloors(seed, run), { type: 'descend' })
+}
+
+// Stands on floor 2 in the room that leads to the Hydra, the way a player would after floor 2's row 3.
+function beforeHydra(seed = 'flow-hydra', run?: Partial<NonNullable<GameState['run']>>): GameState {
+  const s = onFloor2(seed)
+  const parent = s.floor!.rooms.find((r) => r.next.includes('f2-boss'))!
+  return { ...s, roomId: parent.id, visited: ['f2-start', parent.id], run: { ...s.run!, ...run } }
+}
+
+// Stands on floor 2 in front of one room, with the start room leading straight to it.
+function inFrontOf(s: GameState, roomId: string): GameState {
+  const rooms = s.floor!.rooms.map((r) => (r.id === 'f2-start' ? { ...r, next: [roomId] } : r))
+  return { ...s, floor: { ...s.floor!, rooms }, roomId: 'f2-start', visited: ['f2-start'] }
 }
 
 // Checks the title screen has no run, floor or fight yet.
@@ -177,8 +205,8 @@ test('winning a normal fight pays 10 and offers 3 cards', () => {
   expect(reachable(s)).toEqual(s.floor!.rooms.find((r) => r.id === 'start')!.next)
 })
 
-// Checks beating the boss's three rounds pays boss Bug Bounty, proves tiers 2 and 3, then ends the run won.
-test('the boss win ends the run won with floorsCleared 1', () => {
+// Checks beating the floor 1 boss in a shuffled run pays boss Bug Bounty, proves tiers 2 and 3, then goes between floors with one floor cleared and nothing banked yet.
+test('winningFloor1BossInAShuffledRunGoesBetweenFloors', () => {
   let s = send(beforeBoss(), { type: 'enterRoom', roomId: 'boss' })
   expect(s.screen).toBe('typed')
   expect(s.typed!.speaker).toBe('logicBomb')
@@ -186,12 +214,18 @@ test('the boss win ends the run won with floorsCleared 1', () => {
   expect(s.screen).toBe('report')
   expect(s.report).toEqual({ bugId: 'logicBomb', bounty: 45, provedTiers: [2, 3], bonuses: ['noHints', 'firstTry', 'fast'] })
   s = send(s, { type: 'continue' })
-  expect(s.screen).toBe('runEnd')
-  expect(s.outcome).toBe('won')
+  expect(s.screen).toBe('betweenFloors')
+  expect(s.outcome).toBeNull()
   expect(s.run!.floorsCleared).toBe(1)
-  expect(s.banked).toBe(27)
-  expect(s.save.bankedBounty).toBe(27)
-  expect(s.save.provedTiers).toEqual([2, 3])
+  expect(s.run!.floor).toBe(1)
+  expect(s.run!.bounty).toBe(45)
+  expect(s.report).toBeNull()
+  expect(s.typed).toBeNull()
+  expect(s.banked).toBe(0)
+  expect(s.save.bankedBounty).toBe(0)
+  expect(s.save.provedTiers).toEqual([])
+  expect(send(s, { type: 'continue' })).toBe(s)
+  expect(send(s, { type: 'rest' })).toBe(s)
 })
 
 // Checks a fatal wrong answer ends the run lost and banks half of the Bug Bounty on Beginner.
@@ -209,8 +243,9 @@ test('losing at 0 HP ends the run lost and banks 50% on Beginner', () => {
 
 // Checks pressing Continue again after the run ended never banks a second time.
 test('run end adds to save.bankedBounty once even if continue is sent twice', () => {
-  let s = passTypedRoom(send(beforeBoss('flow-twice', { bounty: 10 }), { type: 'enterRoom', roomId: 'boss' }))
-  s = send(s, { type: 'continue' })
+  let s = send(beforeBoss('flow-twice', { hp: 5, bounty: 10 }), { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
+  s = send(s, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  expect(s.screen).toBe('runEnd')
   const banked = s.save.bankedBounty
   expect(banked).toBeGreaterThan(0)
   s = send(s, { type: 'continue' }, { type: 'continue' }, { type: 'continue' })
@@ -352,4 +387,365 @@ test('fightAfterTurn previews exactly the fight that endTurn makes', () => {
 test('continueRun changes nothing in the game flow', () => {
   const s = initialGame(freshSave(), false)
   expect(gameReducer(s, { type: 'continueRun' })).toBe(s)
+})
+
+// Checks the walk down heals 30% of max HP, builds floor 2 from the run's seed forked with floor:2, and opens its map; descend does nothing anywhere else.
+test('descendHealsThirtyPercentAndBuildsFloor2', () => {
+  const before = betweenFloors('flow-descend', { hp: 10 })
+  const frozen = structuredClone(before)
+  const s = send(before, { type: 'descend' })
+  expect(before).toEqual(frozen)
+  expect(s.screen).toBe('map')
+  expect(s.run!.floor).toBe(2)
+  expect(s.run!.hp).toBe(22)
+  expect(s.run!.floorsCleared).toBe(1)
+  expect(s.floor).toEqual(generateFloor(createRng('flow-descend').fork('floor:2'), { rooms: 8, floor: 2 }))
+  expect(s.roomId).toBeNull()
+  expect(s.visited).toEqual([])
+  expect(reachable(s)).toEqual(['f2-start'])
+  expect(send(s, { type: 'descend' })).toBe(s)
+  const onMap = beforeBoss('flow-descend')
+  expect(send(onMap, { type: 'descend' })).toBe(onMap)
+  expect(send(initialGame(freshSave(), false), { type: 'descend' }).screen).toBe('title')
+})
+
+// Checks the tutorial is still one floor long: beating its Logic Bomb ends the run won, never going between floors.
+test('tutorialStillEndsAtTheLogicBomb', () => {
+  let s = send(initialGame(freshSave(), false), { type: 'startTutorial' })
+  s = { ...s, roomId: 'tut-rest', visited: ['tut-moth', 'tut-t1', 'tut-beetle', 'tut-t2', 'tut-t3', 'tut-rest'] }
+  s = passTypedRoom(send(s, { type: 'enterRoom', roomId: 'boss' }))
+  expect(s.screen).toBe('report')
+  s = send(s, { type: 'continue' })
+  expect(s.screen).toBe('runEnd')
+  expect(s.outcome).toBe('won')
+  expect(s.run!.floor).toBe(1)
+  expect(s.run!.floorsCleared).toBe(1)
+  expect(s.save.provedTiers).toEqual([1, 2, 3])
+})
+
+// Checks beating the Hydra ends the run won with two floors cleared and banks the Beginner base plus 20%.
+test('hydraWinEndsTheRunWithTwoFloors', () => {
+  let s = send(beforeHydra('flow-hydra', { bounty: 100 }), { type: 'enterRoom', roomId: 'f2-boss' })
+  expect(s.screen).toBe('typed')
+  expect(s.typed!.speaker).toBe('spaghettiHydra')
+  s = passTypedRoom(s)
+  expect(s.report!.bounty).toBe(45)
+  s = send(s, { type: 'continue' })
+  expect(s.screen).toBe('runEnd')
+  expect(s.outcome).toBe('won')
+  expect(s.run!.floorsCleared).toBe(2)
+  expect(s.banked).toBe(Math.floor((145 * 70) / 100))
+  expect(s.save.bankedBounty).toBe(101)
+})
+
+// Checks the Hydra's three heads prove tiers 4, 5 and 6, and the run end adds them to the save beside floor 1's.
+test('hydraProvesTiers4To6', () => {
+  let s = passTypedRoom(send(beforeHydra('flow-hydra-tiers'), { type: 'enterRoom', roomId: 'f2-boss' }))
+  expect(s.report!.bugId).toBe('spaghettiHydra')
+  expect(s.report!.provedTiers).toEqual([4, 5, 6])
+  s = send(s, { type: 'continue' })
+  expect(s.save.provedTiers).toEqual([2, 3, 4, 5, 6])
+})
+
+// Checks a floor 2 fight against a floor 1 bug uses its tougher copy, and one against a floor 2 bug uses it as it is.
+test('toughRoomsUseToughen', () => {
+  for (const [bugId, tough] of [['nullPointerBeetle', true], ['infiniteLoopMoth', true], ['indentationImp', false]] as [BugId, boolean][]) {
+    let s = onFloor2('flow-tough')
+    const rooms = s.floor!.rooms.map(({ tough: _was, ...r }) => (r.id === 'f2-start' ? { ...r, bugId, ...(tough ? { tough } : {}) } : { ...r, ...(_was ? { tough: _was } : {}) }))
+    s = { ...s, floor: { ...s.floor!, rooms } }
+    s = send(s, { type: 'enterRoom', roomId: 'f2-start' })
+    const def = tough ? toughen(BUGS[bugId]) : BUGS[bugId]
+    expect(s.fight!.bug.maxHp).toBe(def.hp)
+    expect(s.fight!.bug.intents).toEqual(def.intents)
+    expect(bugForFight(s)).toEqual(def)
+  }
+  const beetle = toughen(BUGS.nullPointerBeetle)
+  expect(beetle.hp).toBe(30)
+  expect(beetle.intents[0]).toEqual({ kind: 'attack', amount: 8 })
+  const one = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'flow-tough', difficulty: 'student' }, { type: 'enterRoom', roomId: 'start' })
+  expect(bugForFight(one)).toEqual(BUGS[one.floor!.rooms[0].bugId as BugId])
+  expect(bugForFight(initialGame(freshSave(), false))).toBeNull()
+})
+
+// Checks floor 2 rewards and its shop draw from the floor 2 pool, while floor 1 rewards stay as they were.
+test('floor2RewardsUseFloor2Pool', () => {
+  let s = send(onFloor2('flow-pool'), { type: 'enterRoom', roomId: 'f2-start' })
+  s = { ...s, fight: { ...s.fight!, bug: { ...s.fight!.bug, hp: 1 } } }
+  s = send(playCardFight(s), { type: 'continue' })
+  expect(s.screen).toBe('reward')
+  expect(s.offers).toEqual(rewardOffers(createRng('flow-pool').fork('room:f2-start'), 'f2-start', 2))
+
+  const shopId = s.floor!.rooms.find((r) => r.kind === 'shop')!.id
+  const shop = send(inFrontOf({ ...s, screen: 'map', offers: [] }, shopId), { type: 'enterRoom', roomId: shopId })
+  expect(shop.screen).toBe('shop')
+  expect(shop.offers).toEqual(rewardOffers(createRng('flow-pool').fork(`room:${shopId}`), shopId, 2))
+
+  let one = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'flow-pool', difficulty: 'student' }, { type: 'enterRoom', roomId: 'start' })
+  one = { ...one, fight: { ...one.fight!, bug: { ...one.fight!.bug, hp: 1 } } }
+  one = send(playCardFight(one), { type: 'continue' })
+  expect(one.offers).toEqual(rewardOffers(createRng('flow-pool').fork('room:start'), 'start'))
+})
+
+// Checks a whole shuffled run plays through both floors with the greedy player and passing typed rounds, and ends won at the Hydra.
+test('a seeded greedy run plays through floor 1 and floor 2 to the Hydra', () => {
+  let s = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'flow-two-floors', difficulty: 'beginner' })
+  const screens = new Set<string>()
+  for (let guard = 0; guard < 200 && s.screen !== 'runEnd'; guard++) {
+    screens.add(s.screen)
+    if (s.screen === 'map') s = send(s, { type: 'enterRoom', roomId: reachable(s)[0] })
+    else if (s.screen === 'fight') s = playCardFight(s)
+    else if (s.screen === 'typed') s = passTypedRoom(s)
+    else if (s.screen === 'report') s = send(s, { type: 'continue' })
+    else if (s.screen === 'reward') s = send(s, { type: 'chooseReward', pick: { card: s.offers[0].uid } })
+    else if (s.screen === 'rest') s = send(s, { type: 'rest' })
+    else if (s.screen === 'shop') s = send(s, { type: 'continue' })
+    else if (s.screen === 'betweenFloors') s = send(s, { type: 'descend' })
+    else throw new Error(`Unexpected screen ${s.screen}`)
+  }
+  expect(screens.has('betweenFloors')).toBe(true)
+  expect(s.screen).toBe('runEnd')
+  expect(s.outcome).toBe('won')
+  expect(s.run!.floor).toBe(2)
+  expect(s.run!.floorsCleared).toBe(2)
+  expect(s.visited.at(-1)).toBe('f2-boss')
+  expect(s.visited.every((id) => id.startsWith('f2-'))).toBe(true)
+})
+
+// Checks a startRun with perks starts the run with them, and one with no perks (as every log before The Repo has) starts plain.
+test('startRun applies the perks it carries, and none when it carries none', () => {
+  const perked = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'perk-run', difficulty: 'beginner', perks: ['extraRam', 'warmCache'] })
+  expect(perked.run).toMatchObject({ hp: 45, maxHp: 45, bounty: 15, startBounty: 15, perks: ['extraRam', 'warmCache'] })
+  const plain = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'perk-run', difficulty: 'beginner' })
+  expect(plain.run).toMatchObject({ hp: 40, maxHp: 40, bounty: 0, startBounty: 0, perks: [] })
+  expect(perked.floor).toEqual(plain.floor)
+})
+
+// Checks the first day is the same for everyone: a save that owns every perk still starts the tutorial plain.
+test('perksNeverApplyToTheTutorial', () => {
+  const save = { ...freshSave(), perks: ['extraRam', 'warmCache', 'cleanBuild', 'linter'] as SaveData['perks'] }
+  const s = send(initialGame(save, false), { type: 'startTutorial' })
+  expect(s.run).toMatchObject({ hp: 40, maxHp: 40, bounty: 0, startBounty: 0, perks: [] })
+  expect(s.run!.deck.some((c) => c.upgraded)).toBe(false)
+})
+
+// Checks a Warm cache run that ends without earning anything banks nothing, and one that earns banks only what it earned.
+test('a Warm cache run banks only what the run earned', () => {
+  const start = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'warm-bank', difficulty: 'beginner', perks: ['warmCache'] })
+  const atBoss = { ...start, roomId: 'r3a', visited: ['start', 'r1a', 'r2a', 'r3a'], run: { ...start.run!, hp: 5 } }
+  let s = send(atBoss, { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
+  s = send(s, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  expect(s.screen).toBe('runEnd')
+  expect(s.banked).toBe(0)
+  expect(s.save.bankedBounty).toBe(0)
+  let e = send({ ...atBoss, run: { ...atBoss.run!, bounty: 35 } }, { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
+  e = send(e, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  expect(e.banked).toBe(10)
+})
+
+// Checks buying a perk on the title spends banked Bug Bounty and records the perk, and is never stopped by a finished run.
+test('buyPerk on the title or after a run spends the bank and records the perk', () => {
+  const title = initialGame({ ...freshSave(), bankedBounty: 100 }, false)
+  const bought = send(title, { type: 'buyPerk', perk: 'extraRam' })
+  expect(bought.save.bankedBounty).toBe(40)
+  expect(bought.save.perks).toEqual(['extraRam'])
+  expect(bought.screen).toBe('title')
+  expect(title.save.bankedBounty).toBe(100)
+  let ended = send(beforeBoss('perk-end', { hp: 5 }), { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
+  ended = send(ended, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  expect(ended.screen).toBe('runEnd')
+  const afterEnd = send({ ...ended, save: { ...ended.save, bankedBounty: 60 } }, { type: 'buyPerk', perk: 'extraRam' })
+  expect(afterEnd.save).toMatchObject({ bankedBounty: 0, perks: ['extraRam'] })
+})
+
+// Checks every refusal: too little banked adds the note, an owned perk changes nothing, and a run on the go refuses with its note and spends nothing.
+test('buyPerk refusals in the game flow', () => {
+  const short = send(initialGame({ ...freshSave(), bankedBounty: 79 }, false), { type: 'buyPerk', perk: 'linter' })
+  expect(short.notes).toEqual(['notEnoughBounty'])
+  expect(short.save.bankedBounty).toBe(79)
+  const owned = initialGame({ ...freshSave(), bankedBounty: 500, perks: ['linter'] }, false)
+  expect(send(owned, { type: 'buyPerk', perk: 'linter' })).toBe(owned)
+  const onMap = send(initialGame({ ...freshSave(), bankedBounty: 500 }, false), { type: 'startRun', seed: 'perk-map', difficulty: 'beginner' })
+  const refused = send(onMap, { type: 'buyPerk', perk: 'extraRam' })
+  expect(refused.notes).toEqual(['perksAfterRun'])
+  expect(refused.save).toBe(onMap.save)
+  expect(refused.run).toBe(onMap.run)
+  const bogus = initialGame({ ...freshSave(), bankedBounty: 500 }, false)
+  expect(send(bogus, { type: 'buyPerk', perk: 'bogus' as SaveData['perks'][number] })).toBe(bogus)
+})
+
+// Checks The Repo opens from the title and goes back to it, with a tier only when a real one is asked for.
+test('openRepo from the title and closeRepo back', () => {
+  const title = initialGame(freshSave(), false)
+  const repo = send(title, { type: 'openRepo' })
+  expect(repo.screen).toBe('repo')
+  expect(repo.repo).toEqual({ tier: null, from: 'title' })
+  expect(send(title, { type: 'openRepo', tier: 4 }).repo).toEqual({ tier: 4, from: 'title' })
+  for (const tier of [0, 7, 2.5, Number.NaN]) expect(send(title, { type: 'openRepo', tier }).repo?.tier).toBeNull()
+  const back = send(repo, { type: 'closeRepo' })
+  expect(back.screen).toBe('title')
+  expect(back.repo).toBeNull()
+  expect(send(title, { type: 'closeRepo' })).toBe(title)
+})
+
+// Checks a report's concept link opens The Repo mid-run with the run kept, buying is refused there, and Back returns to the same report.
+test('openRepo from a report keeps the run and closeRepo returns to it', () => {
+  const start = send(initialGame({ ...freshSave(), bankedBounty: 500 }, false), { type: 'startRun', seed: 'repo-report', difficulty: 'student' })
+  const onReport = playCardFight(send(start, { type: 'enterRoom', roomId: 'start' }))
+  expect(onReport.screen).toBe('report')
+  const repo = send(onReport, { type: 'openRepo', tier: 2 })
+  expect(repo).toMatchObject({ screen: 'repo', repo: { tier: 2, from: 'report' } })
+  expect(repo.run).toBe(onReport.run)
+  expect(repo.report).toBe(onReport.report)
+  const refused = send(repo, { type: 'buyPerk', perk: 'extraRam' })
+  expect(refused.notes).toEqual(['perksAfterRun'])
+  expect(refused.save).toBe(repo.save)
+  const back = send(refused, { type: 'closeRepo' })
+  expect({ ...back, notes: onReport.notes }).toEqual(onReport)
+})
+
+// Checks The Repo from the run end leaves the finished run behind, keeps what it banked, and Back goes to the title.
+test('openRepo from the run end leaves the finished run behind', () => {
+  let ended = send(beforeBoss('repo-end', { hp: 5, bounty: 40 }), { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
+  ended = send(ended, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  expect(ended.screen).toBe('runEnd')
+  const repo = send(ended, { type: 'openRepo' })
+  expect(repo).toMatchObject({ screen: 'repo', run: null, floor: null, repo: { tier: null, from: 'title' } })
+  expect(repo.save).toBe(ended.save)
+  const bought = send({ ...repo, save: { ...repo.save, bankedBounty: 50 } }, { type: 'buyPerk', perk: 'warmCache' })
+  expect(bought.save).toMatchObject({ bankedBounty: 0, perks: ['warmCache'] })
+  expect(send(repo, { type: 'closeRepo' }).screen).toBe('title')
+})
+
+// Checks The Repo can't be opened from a screen in the middle of a room, where leaving would lose the moment.
+test('openRepo does nothing on the map, in a fight or a typed round', () => {
+  const onMap = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'repo-map', difficulty: 'student' })
+  expect(send(onMap, { type: 'openRepo' })).toBe(onMap)
+  const inFight = send(onMap, { type: 'enterRoom', roomId: 'start' })
+  expect(send(inFight, { type: 'openRepo', tier: 1 })).toBe(inFight)
+  const typed = send(beforeBoss('repo-typed'), { type: 'enterRoom', roomId: 'boss' })
+  expect(typed.screen).toBe('typed')
+  expect(send(typed, { type: 'openRepo' })).toBe(typed)
+})
+
+// Stands a seeded floor 1 run in front of one of its elite typed rooms, with the start room leading straight to it.
+function beforeElite(seed: string, run?: Partial<NonNullable<GameState['run']>>): { state: GameState; eliteId: string } {
+  const s = send(initialGame(freshSave(), false), { type: 'startRun', seed, difficulty: 'beginner' })
+  const eliteId = s.floor!.rooms.find((r) => r.kind === 'elite')!.id
+  const rooms = s.floor!.rooms.map((r) => (r.id === 'start' ? { ...r, next: [eliteId] } : r))
+  return { state: { ...s, floor: { ...s.floor!, rooms }, roomId: 'start', visited: ['start'], run: { ...s.run!, ...run } }, eliteId }
+}
+
+// Checks passing a typed room clears it for moving on with no Bug Bounty, no bonuses, no proof, no card offers and no HP lost, after a miss too.
+test('passGivesNoBountyNoProofNoHpLoss', () => {
+  const { state, eliteId } = beforeElite('flow-pass', { bounty: 12 })
+  expect(state.run!.passedTyped).toBe(false)
+  let s = send(state, { type: 'enterRoom', roomId: eliteId }, { type: 'typedStart', nowMs: 0 })
+  const challenge = PYTHON_CHALLENGES[s.typed!.challengeIds[0]]
+  s = send(s, { type: 'typedResult', result: failFor(challenge), nowMs: 1000 })
+  const hpAfterMiss = s.run!.hp
+  expect(hpAfterMiss).toBeLessThan(state.run!.hp)
+  const passed = send(s, { type: 'passRoom' })
+  expect(passed.screen).toBe('map')
+  expect(passed.run).toMatchObject({ bounty: 12, hp: hpAfterMiss, provedTiers: [], passedTyped: true, floorsCleared: 0 })
+  expect(passed.report).toBeNull()
+  expect(passed.offers).toEqual([])
+  expect(passed.typed).toBeNull()
+  expect(passed.visited).toEqual(['start', eliteId])
+  expect(reachable(passed)).toEqual(state.floor!.rooms.find((r) => r.id === eliteId)!.next)
+})
+
+// Checks passRoom is refused anywhere but a typed room: the title, the map, a card fight and a report all stay as they were.
+test('passRoom does nothing off the typed screen', () => {
+  const title = initialGame(freshSave(), false)
+  expect(send(title, { type: 'passRoom' })).toBe(title)
+  const onMap = send(title, { type: 'startRun', seed: 'flow-pass-off', difficulty: 'student' })
+  expect(send(onMap, { type: 'passRoom' })).toBe(onMap)
+  const inFight = send(onMap, { type: 'enterRoom', roomId: 'start' })
+  expect(send(inFight, { type: 'passRoom' })).toBe(inFight)
+  const report = playCardFight(inFight)
+  expect(report.screen).toBe('report')
+  expect(send(report, { type: 'passRoom' })).toBe(report)
+})
+
+// Checks a passed floor 1 boss still opens the between floors screen but is not a floor cleared, and a passed Hydra ends the run won with its three heads passed at once, banking with no floor share and no proof.
+test('passedBossMovesOnButIsNotAFloorCleared', () => {
+  let s = send(beforeBoss('flow-pass-boss', { bounty: 30 }), { type: 'enterRoom', roomId: 'boss' }, { type: 'passRoom' })
+  expect(s.screen).toBe('betweenFloors')
+  expect(s.run).toMatchObject({ floor: 1, floorsCleared: 0, bounty: 30, provedTiers: [], passedTyped: true })
+  expect(s.report).toBeNull()
+  s = send(s, { type: 'descend' })
+  expect(s.screen).toBe('map')
+  expect(s.run!.floor).toBe(2)
+  const parent = s.floor!.rooms.find((r) => r.next.includes('f2-boss'))!
+  s = send({ ...s, roomId: parent.id, visited: ['f2-start', parent.id] }, { type: 'enterRoom', roomId: 'f2-boss' })
+  expect(s.typed!.challengeIds).toEqual(['hydra-1', 'hydra-2', 'hydra-3'])
+  expect(s.typed!.index).toBe(0)
+  const bankBefore = s.save.bankedBounty
+  s = send(s, { type: 'passRoom' })
+  expect(s.screen).toBe('runEnd')
+  expect(s.outcome).toBe('won')
+  expect(s.run).toMatchObject({ floorsCleared: 0, bounty: 30, provedTiers: [] })
+  expect(s.banked).toBe(15)
+  expect(s.save.bankedBounty).toBe(bankBefore + 15)
+  expect(s.save.provedTiers).toEqual([])
+})
+
+// Checks a passed Hydra after a beaten Logic Bomb keeps floor 1's count and its proof: only the floors whose bosses were beaten are counted, and the Hydra's tiers stay unproved.
+test('a passed Hydra after a beaten Logic Bomb counts one floor', () => {
+  let s = onFloor2('flow-pass-hydra')
+  expect(s.run!.floorsCleared).toBe(1)
+  const provedOnFloor1 = s.run!.provedTiers
+  expect(provedOnFloor1.length).toBeGreaterThan(0)
+  const parent = s.floor!.rooms.find((r) => r.next.includes('f2-boss'))!
+  s = send({ ...s, roomId: parent.id, visited: ['f2-start', parent.id] }, { type: 'enterRoom', roomId: 'f2-boss' }, { type: 'passRoom' })
+  expect(s.screen).toBe('runEnd')
+  expect(s.run!.floorsCleared).toBe(1)
+  expect(s.run!.provedTiers).toEqual(provedOnFloor1)
+  expect(s.save.provedTiers).toEqual(provedOnFloor1)
+})
+
+// Checks a tutorial with its typed rooms passed still finishes the first day won, banks its card fights, and proves no concepts.
+test('passedTutorialProvesNothing', () => {
+  let s = send(initialGame(freshSave(), false), { type: 'startTutorial' })
+  for (let guard = 0; guard < 50 && s.screen !== 'runEnd'; guard++) {
+    if (s.screen === 'map') s = send(s, { type: 'enterRoom', roomId: reachable(s)[0] })
+    else if (s.screen === 'fight') s = playCardFight(s)
+    else if (s.screen === 'typed') s = send(s, { type: 'passRoom' })
+    else if (s.screen === 'report') s = send(s, { type: 'continue' })
+    else if (s.screen === 'reward') s = send(s, { type: 'chooseReward', pick: { card: s.offers[0].uid } })
+    else if (s.screen === 'rest') s = send(s, { type: 'rest' })
+    else throw new Error(`Unexpected screen ${s.screen}`)
+  }
+  expect(s.screen).toBe('runEnd')
+  expect(s.outcome).toBe('won')
+  expect(s.visited).toEqual(['tut-moth', 'tut-t1', 'tut-beetle', 'tut-t2', 'tut-t3', 'tut-rest', 'boss'])
+  expect(s.run).toMatchObject({ passedTyped: true, provedTiers: [], floorsCleared: 0 })
+  expect(s.save.provedTiers).toEqual([])
+  expect(s.run!.bounty).toBe(20)
+  expect(s.banked).toBe(10)
+  expect(s.save.bankedBounty).toBe(10)
+})
+
+// Checks the browser test's simple moves (break, three prints and squash each turn, the first card on offer, rest) beat the first day's moth and beetle with every typed room passed, so the tutorial e2e with Python hidden can finish the day.
+test('the e2e moves finish a first day with its typed rooms passed', () => {
+  let s = send(initialGame(freshSave(), false), { type: 'startTutorial' })
+  for (let guard = 0; guard < 80 && s.screen !== 'runEnd'; guard++) {
+    if (s.screen === 'map') s = send(s, { type: 'enterRoom', roomId: reachable(s)[0] })
+    else if (s.screen === 'typed') s = send(s, { type: 'passRoom' })
+    else if (s.screen === 'reward') s = send(s, { type: 'chooseReward', pick: { card: s.offers[0].uid } })
+    else if (s.screen === 'rest') s = send(s, { type: 'rest' })
+    else if (s.screen === 'report') s = send(s, { type: 'continue' })
+    else if (s.screen === 'fight') {
+      for (let turn = 1; turn <= 12 && s.screen === 'fight'; turn++) {
+        for (const code of ['break', 'print', 'print', 'print', 'squash']) {
+          const card = s.fight!.hand.find((c) => c.cost <= s.fight!.player.compute && cardFace(c).code.startsWith(code))
+          if (card) s = send(s, { type: 'playCard', uid: card.uid })
+        }
+        s = send(s, { type: 'endTurn' })
+      }
+      expect(s.screen).toBe('report')
+    } else throw new Error(`Unexpected screen ${s.screen}`)
+  }
+  expect(s).toMatchObject({ screen: 'runEnd', outcome: 'won', banked: 10 })
+  expect(s.save.provedTiers).toEqual([])
 })

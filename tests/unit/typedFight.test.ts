@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the typed round rules: moving through a room's challenges, the damage a wrong answer costs, the checks left, hints, clean-code bonuses and the code the editor starts with.
  * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser.
  */
@@ -226,6 +226,18 @@ test("behaviorText for bomb-2's noLibraryCall says sum()", () => {
   expect(behaviorText({ kind: 'noLibraryCall' }, bomb2)).toBe("Doesn't call sum()")
   expect(behaviorText({ kind: 'usesLoop' }, bomb2)).toBe('Uses a loop')
   expect(behaviorText({ kind: 'usesIf' }, PYTHON_CHALLENGES['bomb-1'])).toBe('Uses an if')
+})
+
+// Checks the three floor 2 behavior rules read in plain words, the call rule naming both functions from the challenge's own check.
+test('behaviorText names the floor 2 rules', () => {
+  expect(behaviorText({ kind: 'usesTry' }, PYTHON_CHALLENGES['toad-flies'])).toBe('Uses try')
+  expect(behaviorText({ kind: 'noGlobal' }, PYTHON_CHALLENGES['creep-grow'])).toBe("Doesn't use global or nonlocal")
+  expect(behaviorText({ kind: 'callsFunction' }, PYTHON_CHALLENGES['hydra-2'])).toBe('bites() calls bite()')
+})
+
+// Checks a round with a helper before its entry starts the editor at the helper's def line, the first one the player writes.
+test('starterCode for hydra-2 opens on bite', () => {
+  expect(starterCode(PYTHON_CHALLENGES['hydra-2'])).toBe('def bite(power):\n    ')
 })
 
 // Checks the rules return new state and leave the old state as it was.

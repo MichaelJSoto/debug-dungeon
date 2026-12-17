@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Holds the game for every screen: loads the save and any saved run, runs the game flow, writes the save and the run log when they change, and puts the player's settings on the page.
- * Decision: The game flow stays pure, so everything that touches the browser lives here. The save is written only when the save object itself changes (a setting, or the end of a run), then the run log, so the bank is always stored before the run that paid it is cleared; a failed write goes back into the flow as saveResult, so the note shows and the run carries on. Tests may hand in a starting state, so a screen can be tested from the middle of a run; that state has no run log.
+ * Decision: The game flow stays pure, so everything that touches the browser lives here. The save is written only when the save object itself changes (a setting, or the end of a run), then the run log, so the bank is always stored before the run that paid it is cleared; a failed write goes back into the flow as saveResult, so the note shows and the run carries on. Tests may hand in a starting state, so a screen can be tested from the middle of a run; that state has no run log. runSaved tells The Repo a run is on the go, either kept in the log for Continue or open behind it (a report's concept link), since perks are bought only between runs.
  */
 import { createContext, useContext, useEffect, useReducer, useRef } from 'react'
 import type { ReactNode } from 'react'
@@ -22,6 +22,8 @@ export interface GameContextValue {
   dispatch: (action: GameAction) => void
   /** True on the title when a saved run can be continued. */
   canContinue: boolean
+  /** True while a run is on the go: saved for Continue, or open behind The Repo. Perks can't be bought then. */
+  runSaved: boolean
 }
 
 const GameContext = createContext<GameContextValue | null>(null)
@@ -63,5 +65,6 @@ export function GameProvider({ storage, initial, children }: { storage: Storage 
   }, [app.log, storage])
 
   const canContinue = app.log !== null && state.screen === 'title'
-  return <GameContext.Provider value={{ state, dispatch, canContinue }}>{children}</GameContext.Provider>
+  const runSaved = app.log !== null || (state.run !== null && state.screen !== 'runEnd')
+  return <GameContext.Provider value={{ state, dispatch, canContinue, runSaved }}>{children}</GameContext.Provider>
 }

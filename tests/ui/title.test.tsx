@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.0
- * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view and where focus goes.
+ * Date: 2026-12-16
+ * Version: 1.5
+ * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view, where focus goes, the plain Go to The Repo button, the sound and volume controls, and that a new run starts with the owned perks while the first day never does.
  * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here.
  */
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -56,8 +56,8 @@ test('Start run begins a run on the picked difficulty', async () => {
   await user.click(screen.getByRole('button', { name: 'Skip the tutorial' }))
   await user.click(screen.getByRole('radio', { name: /Student/ }))
   await user.click(screen.getByRole('button', { name: 'Start run' }))
-  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
-  expect(JSON.parse(storage.getItem('debug-dungeon:save:v1')!).settings.difficulty).toBe('student')
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeInTheDocument()
+  expect(JSON.parse(storage.getItem('debug-dungeon:save:v2')!).settings.difficulty).toBe('student')
 })
 
 // Checks Back from the difficulty pick returns to the title with focus on the button that opened it.
@@ -85,9 +85,9 @@ test('every settings control has a label', async () => {
   await user.click(screen.getByRole('button', { name: 'Settings' }))
   const view = screen.getByRole('heading', { name: 'Settings' }).parentElement!
   const controls = [...within(view).getAllByRole('radio'), ...within(view).getAllByRole('checkbox')]
-  expect(controls).toHaveLength(7)
+  expect(controls).toHaveLength(11)
   for (const control of controls) expect(control).toHaveAccessibleName()
-  for (const legend of ['Text size', 'Theme', 'Comfort']) expect(within(view).getByRole('group', { name: legend })).toBeInTheDocument()
+  for (const legend of ['Text size', 'Theme', 'Comfort', 'Sound', 'Volume']) expect(within(view).getByRole('group', { name: legend })).toBeInTheDocument()
   expect(accentButtons()).toEqual(['Done'])
 })
 
@@ -100,4 +100,33 @@ test('Done closes the settings and returns focus to Settings', async () => {
   await user.click(screen.getByRole('button', { name: 'Done' }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Settings' })).toHaveFocus())
   expect(accentButtons()).toEqual(['Start your first day'])
+})
+
+// Checks the title starts a new run with the perks the save owns, and the first day without any.
+test('Start run passes the owned perks and the first day ignores them', async () => {
+  const user = userEvent.setup()
+  const stored = storedSave([1, 2, 3])
+  const save = JSON.parse(stored['debug-dungeon:save:v2'])
+  stored['debug-dungeon:save:v2'] = JSON.stringify({ ...save, perks: ['extraRam', 'warmCache'] })
+  const { unmount } = render(<App storage={memoryStorage({ initial: stored })} />)
+  await user.click(screen.getByRole('button', { name: 'New run' }))
+  await user.click(screen.getByRole('button', { name: 'Start run' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeInTheDocument()
+  expect(screen.getByText('HP 45 of 45')).toBeInTheDocument()
+  expect(screen.getByText('Bug Bounty 15')).toBeInTheDocument()
+  unmount()
+  render(<App storage={memoryStorage({ initial: stored })} />)
+  await user.click(screen.getByRole('button', { name: 'Play the first day again' }))
+  expect(await screen.findByText('HP 40 of 40')).toBeInTheDocument()
+})
+
+// Checks the title offers The Repo as a plain button for new and returning players, and the accent stays on the main action.
+test('Go to The Repo is a plain button and the accent stays on the main action', () => {
+  const { unmount } = render(<App storage={memoryStorage()} />)
+  expect(screen.getByRole('button', { name: 'Go to The Repo' })).toHaveAttribute('data-variant', 'plain')
+  expect(accentButtons()).toEqual(['Start your first day'])
+  unmount()
+  render(<App storage={memoryStorage({ initial: storedSave([1, 2, 3]) })} />)
+  expect(screen.getByRole('button', { name: 'Go to The Repo' })).toHaveAttribute('data-variant', 'plain')
+  expect(accentButtons()).toEqual(['New run'])
 })

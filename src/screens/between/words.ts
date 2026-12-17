@@ -1,17 +1,17 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: The words the screens between rooms share: any bug's name, the concept tier names, bonus lines, a list joined with "and", and the banking percent said out loud.
- * Decision: Kept apart from the screens so the report, reward, shop, rest and run end all say the same thing the same way, and the wording can be checked in one place against the voice rules (no dashes, no mocking, plain words).
+ * Version: 1.2
+ * Intent: The words the screens between rooms share: any bug's name, the concept tier names, bonus lines, a list joined with "and", and the banking percent said out loud, with the note that Warm cache's starting Bug Bounty isn't banked.
+ * Decision: Kept apart from the screens so the report, reward, shop, rest and run end all say the same thing the same way, and the wording can be checked in one place against the voice rules (no dashes, no mocking, plain words). The bank line names Warm cache in words here rather than importing The Repo's perk words, which would pull every perk's words into the first screen; a screen test checks the name matches The Repo's.
  */
 import { BUGS, TYPED_BUGS } from '../../core/bugs.ts'
 import type { AnyBugId } from '../../core/bugs.ts'
 import type { Difficulty, FightBonuses, RunState } from '../../core/run.ts'
 import { BANK_BASE_PERCENT, BANK_PERCENT_PER_FLOOR } from '../../core/run.ts'
 
-/** The concept tiers by number: 1 basics, 2 decisions, 3 loops. */
-export const TIER_NAMES: Record<number, string> = { 1: 'Basics', 2: 'Decisions', 3: 'Loops' }
+/** The concept tiers by number: floor 1's 1 basics, 2 decisions, 3 loops, and floor 2's 4 lists, 5 functions, 6 errors. */
+export const TIER_NAMES: Record<number, string> = { 1: 'Basics', 2: 'Decisions', 3: 'Loops', 4: 'Lists', 5: 'Functions', 6: 'Errors' }
 
 /** How each paid bonus reads on the bug report. */
 export const BONUS_WORDS: Record<keyof FightBonuses, string> = { noHints: '+5 no hints', firstTry: '+5 first try', fast: '+5 speed bonus' }
@@ -35,11 +35,12 @@ export function tiersInWords(tiers: readonly number[]): string {
   return listInWords([...tiers].sort((a, b) => a - b).map((t) => TIER_NAMES[t] ?? `Tier ${t}`))
 }
 
-// Says how much of a run's Bug Bounty was banked and why: the difficulty's share plus the share for floors cleared.
+// Says how much of a run's Bug Bounty was banked and why: the difficulty's share plus the share for floors cleared, and that Warm cache's starting Bug Bounty stays out of the bank.
 export function bankedInWords(run: RunState, banked: number): string {
   const base = `${BANK_BASE_PERCENT[run.difficulty]}% on ${DIFFICULTY_NAMES[run.difficulty]}`
   const floors = run.floorsCleared
-  if (floors === 0) return `You banked ${banked} Bug Bounty: ${base}.`
   const extra = floors === 1 ? `${BANK_PERCENT_PER_FLOOR}% for the floor you cleared` : `${BANK_PERCENT_PER_FLOOR * floors}% for ${floors} floors cleared`
-  return `You banked ${banked} Bug Bounty: ${base}, plus ${extra}.`
+  const line = floors === 0 ? `You banked ${banked} Bug Bounty: ${base}.` : `You banked ${banked} Bug Bounty: ${base}, plus ${extra}.`
+  if (run.startBounty <= 0) return line
+  return `${line} The ${run.startBounty} Bug Bounty you started with from Warm cache isn't banked.`
 }

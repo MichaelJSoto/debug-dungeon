@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.5
  * Intent: Every action a screen can send to the game flow, in one list, so each screen only ever speaks this small vocabulary.
- * Decision: Actions carry plain data only (uids, seeds, times, runner results); anything random or time based is chosen by the caller and passed in, so the reducer stays pure and every run can be replayed from its actions.
+ * Decision: Actions carry plain data only (uids, seeds, times, runner results); anything random or time based is chosen by the caller and passed in, so the reducer stays pure and every run can be replayed from its actions. startRun carries the perks the run starts with, so a replay never reads them from the save; a startRun with no perks (every log from before The Repo) means none. buyPerk changes the save between runs and is never logged. openRepo and closeRepo only change which screen shows, so they are never logged either; openRepo may name a tier, so a report's concept link opens The Repo at that tier's reference card. passRoom carries nothing: it is a typed room's clear with no reward, and only the screen decides when to offer it.
  */
+import type { PerkId } from '../core/perks.ts'
 import type { Difficulty } from '../core/run.ts'
 import type { SaveData } from '../core/save.ts'
 import type { RoundResult } from '../runner/types.ts'
@@ -12,7 +13,7 @@ import type { RoundResult } from '../runner/types.ts'
 /** One thing the player (or the app around the game) did. */
 export type GameAction =
   | { type: 'startTutorial' }
-  | { type: 'startRun'; seed: string; difficulty: Difficulty }
+  | { type: 'startRun'; seed: string; difficulty: Difficulty; perks?: PerkId[] }
   | { type: 'enterRoom'; roomId: string }
   | { type: 'playCard'; uid: string }
   | { type: 'takeBack'; uid: string }
@@ -20,11 +21,16 @@ export type GameAction =
   | { type: 'typedResult'; result: RoundResult; nowMs: number }
   | { type: 'typedStart'; nowMs: number }
   | { type: 'useHint'; kind: 'syntax' | 'full' }
+  | { type: 'passRoom' }
   | { type: 'continue' }
   | { type: 'chooseReward'; pick: { card: string } | { upgrade: string } | 'skip' }
   | { type: 'shop'; buy: { card: string } | { upgrade: string } | { remove: string } }
   | { type: 'rest' }
+  | { type: 'descend' }
   | { type: 'toTitle' }
   | { type: 'settings'; patch: Partial<SaveData['settings']> }
   | { type: 'saveResult'; ok: boolean }
   | { type: 'continueRun' }
+  | { type: 'buyPerk'; perk: PerkId }
+  | { type: 'openRepo'; tier?: number }
+  | { type: 'closeRepo' }

@@ -1,12 +1,12 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.0
- * Intent: Unit tests for run state: the starter run, fight rewards, rest healing, Bug Bounty banking and proving tiers.
+ * Version: 1.2
+ * Intent: Unit tests for run state: the starter run, fight rewards, rest and between floors healing, Bug Bounty banking (Warm cache's starting Bug Bounty left out) and proving tiers.
  * Decision: Tests use the exact numbers from the plan, so a balance change shows up as a failing test before it reaches a player.
  */
 import { expect, test } from 'vitest'
-import { bankOnEnd, fightReward, newRun, proveTiers, rest } from '../../src/core/run.ts'
+import { BETWEEN_FLOORS_HEAL_PERCENT, bankOnEnd, fightReward, healBetweenFloors, newRun, proveTiers, rest } from '../../src/core/run.ts'
 
 const NO_BONUS = { noHints: false, firstTry: false, fast: false }
 const ALL_BONUS = { noHints: true, firstTry: true, fast: true }
@@ -18,6 +18,7 @@ test('new run starts at 40 HP with 10 cards', () => {
   expect(run.maxHp).toBe(40)
   expect(run.bounty).toBe(0)
   expect(run.floorsCleared).toBe(0)
+  expect(run.floor).toBe(1)
   expect(run.provedTiers).toEqual([])
   expect(run.deck).toHaveLength(10)
   expect(run.deck.map((c) => c.id)).toEqual([
@@ -77,4 +78,29 @@ test('proveTiers merges without duplicates', () => {
   const run = { ...newRun('s', 'student'), provedTiers: [3, 1] }
   expect(proveTiers(run, [2, 3, 2]).provedTiers).toEqual([1, 2, 3])
   expect(run.provedTiers).toEqual([3, 1])
+})
+
+// Checks the walk down heals 30% of max HP, rounded down, never past max, and leaves the input run unchanged.
+test('between floors heals 30% of max HP', () => {
+  expect(BETWEEN_FLOORS_HEAL_PERCENT).toBe(30)
+  const run = { ...newRun('s', 'student'), hp: 10 }
+  expect(healBetweenFloors(run).hp).toBe(22)
+  expect(run.hp).toBe(10)
+  expect(healBetweenFloors({ ...run, hp: 39 }).hp).toBe(40)
+  expect(healBetweenFloors({ ...run, maxHp: 45, hp: 10 }).hp).toBe(23)
+})
+
+// Checks a run on two floors banks the difficulty base plus 20%.
+test('beginner bank with 100 held and 2 floors cleared is 70', () => {
+  expect(bankOnEnd({ ...newRun('s', 'beginner'), bounty: 100, floorsCleared: 2 })).toBe(70)
+})
+
+// Checks Warm cache's 15 starting Bug Bounty is left out of the bank: only what the run earned on top of it is banked, and a run that spent into it banks nothing.
+test('warmCacheIsNotBanked', () => {
+  const warm = newRun('s', 'beginner', ['warmCache'])
+  expect(bankOnEnd(warm)).toBe(0)
+  expect(bankOnEnd({ ...warm, bounty: 115 })).toBe(50)
+  expect(bankOnEnd({ ...warm, bounty: 115, floorsCleared: 2 })).toBe(70)
+  expect(bankOnEnd({ ...warm, bounty: 5 })).toBe(0)
+  expect(bankOnEnd({ ...newRun('s', 'beginner'), bounty: 115 })).toBe(57)
 })

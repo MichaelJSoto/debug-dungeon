@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: Checks the site loads on laptop, tablet and phone sizes, in each theme, and keeps a screenshot of each.
  * Decision: The first screen check every later step builds on: the page has its main heading, nothing scrolls sideways, no console error appears (a CSP block or a missing file would show up here), the fonts come from the site itself, and a saved theme and text size show on first paint. It also checks the files around the game (favicon, 404 page, no-JavaScript note, sharing tags) and the sharing card image, and that an answer to a repeat request still carries the isolation headers, since Safari checks a worker's COEP on that answer.
  */
@@ -25,12 +25,23 @@ function watch(page: Page): { errors: string[]; offsite: string[] } {
 // Stores a save before the page loads, the way a returning player's browser would have it.
 async function withSettings(page: Page, settings: Record<string, unknown>): Promise<void> {
   const save = {
-    version: 1,
+    version: 2,
     provedTiers: [],
     bankedBounty: 0,
-    settings: { difficulty: 'beginner', textScale: 1, reducedMotion: false, highContrast: false, theme: 'paper', ...settings },
+    perks: [],
+    v1BankSeen: 0,
+    settings: {
+      difficulty: 'beginner',
+      textScale: 1,
+      reducedMotion: false,
+      highContrast: false,
+      theme: 'paper',
+      sound: true,
+      volume: 'medium',
+      ...settings,
+    },
   }
-  await page.addInitScript((value) => window.localStorage.setItem('debug-dungeon:save:v1', value), JSON.stringify(save))
+  await page.addInitScript((value) => window.localStorage.setItem('debug-dungeon:save:v2', value), JSON.stringify(save))
 }
 
 // Loads the home page, checks the heading, width, fonts and colors, and saves a screenshot.

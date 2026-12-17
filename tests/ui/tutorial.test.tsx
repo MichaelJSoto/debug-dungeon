@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.0
+ * Date: 2026-12-16
+ * Version: 1.1
  * Intent: Checks the tutorial run's senior dev notes on screen: the first map, the moth fight before and after a card is played, the beetle fight, the rest stop and the end of the tutorial.
  * Decision: Each screen is reached through the real tutorial flow, with only the room changed by hand where reaching it would take whole fights, so the notes are checked in the places a new player meets them.
  */
@@ -101,7 +101,7 @@ test('finishing the tutorial shows the run-end note and New run', async () => {
   const user = userEvent.setup()
   expect(within(note()).getByText('First day done')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'New run' }))
-  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeInTheDocument()
   expect(screen.queryByRole('complementary', { name: 'Note from the senior dev' })).toBeNull()
   expect(screen.getByText('Pick your next room. The lines show where each room leads.')).toBeInTheDocument()
 })

@@ -1,8 +1,8 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.0
- * Intent: Unit tests for floor generation and the fixed tutorial floor.
+ * Version: 1.1
+ * Intent: Unit tests for floor generation (floor 1, floor 2) and the fixed tutorial floor.
  * Decision: Shape rules are checked across 500 seeds, so a layout bug that only shows on some seeds still fails the suite.
  */
 import { expect, test } from 'vitest'
@@ -137,4 +137,86 @@ test('tutorial floor is identical every call and lists t1, t2, t3 before the bos
 
   a.rooms[0].next.push('changed')
   expect(tutorialFloor()).toEqual(b)
+})
+
+/** The floor 2 normal fights: the two new card bugs as they are, and the four floor 1 bugs as tougher copies. */
+const FLOOR_2_FIGHTS = [
+  'indentationImp:plain',
+  'raceConditionRats:plain',
+  'nullPointerBeetle:tough',
+  'syntaxSlug:tough',
+  'typoTermite:tough',
+  'infiniteLoopMoth:tough',
+]
+
+/** The floor 2 elites and the one challenge each brings. */
+const FLOOR_2_ELITES: Record<string, string[]> = {
+  typeErrorToad: ['toad-flies'],
+  scopeCreep: ['creep-grow'],
+  spiderEggs: ['spider-eggs'],
+}
+
+// Builds the floor 2 map for test seed i, forked the way a run forks it.
+function floor2For(i: number): Floor {
+  return generateFloor(createRng('run-' + i).fork('floor:2'), { rooms: 8, floor: 2 })
+}
+
+// Checks floor 2 is seeded, every id starts f2-, its rooms follow the floor 2 tables and every room still reaches the Hydra.
+test('floor2IsSeededAndPrefixed', () => {
+  expect(floor2For(3)).toEqual(floor2For(3))
+  expect(new Set(Array.from({ length: 50 }, (_, i) => JSON.stringify(floor2For(i)))).size).toBeGreaterThan(1)
+  const elitesSeen = new Set<string>()
+  const fightsSeen = new Set<string>()
+  for (let i = 0; i < SEEDS; i++) {
+    const floor = floor2For(i)
+    expect(floor.rooms).toHaveLength(8)
+    expect(floor.startId).toBe('f2-start')
+    expect(floor.bossId).toBe('f2-boss')
+    for (const room of floor.rooms) {
+      expect(room.id.startsWith('f2-')).toBe(true)
+      for (const next of room.next) expect(next.startsWith('f2-')).toBe(true)
+      expect(reachableFrom(floor, room.id).has(floor.bossId)).toBe(true)
+      if (room.kind === 'fight' || room.kind === 'mystery') {
+        const entry = `${room.bugId}:${room.tough ? 'tough' : 'plain'}`
+        expect(FLOOR_2_FIGHTS).toContain(entry)
+        fightsSeen.add(entry)
+      } else {
+        expect(room.tough).toBeUndefined()
+      }
+    }
+    expect(countKind(floor, 'elite')).toBe(1)
+    expect(countKind(floor, 'shop')).toBe(1)
+    expect(countKind(floor, 'rest')).toBe(1)
+    const elite = floor.rooms.find((room) => room.kind === 'elite') as Room
+    expect(elite.challengeIds).toEqual(FLOOR_2_ELITES[elite.bugId as string])
+    elitesSeen.add(elite.bugId as string)
+    expect(floor.rooms[floor.rooms.length - 1]).toEqual({
+      id: 'f2-boss',
+      kind: 'boss',
+      bugId: 'spaghettiHydra',
+      next: [],
+      challengeIds: ['hydra-1', 'hydra-2', 'hydra-3'],
+    })
+  }
+  expect([...elitesSeen].sort()).toEqual(Object.keys(FLOOR_2_ELITES).sort())
+  expect([...fightsSeen].sort()).toEqual([...FLOOR_2_FIGHTS].sort())
+})
+
+// Checks floor 1 is untouched by the floor option: the same seed gives the same floor with or without floor: 1, and no room is marked tough.
+test('floor 1 is the same with or without the floor option', () => {
+  for (let i = 0; i < 50; i++) {
+    const plain = floorFor(i)
+    expect(generateFloor(createRng('floor-' + i), { rooms: 8, floor: 1 })).toEqual(plain)
+    expect(plain.rooms.every((room) => !('tough' in room))).toBe(true)
+    expect(plain.rooms.every((room) => !room.id.startsWith('f2-'))).toBe(true)
+  }
+})
+
+/** The floor 1 map for the seed golden-1, written down before floor 2 existed, byte for byte. */
+const GOLDEN_FLOOR_1 =
+  '{"rooms":[{"id":"start","kind":"fight","bugId":"nullPointerBeetle","next":["r1a","r1b"]},{"id":"r1a","kind":"rest","next":["r2a","r2b"]},{"id":"r1b","kind":"shop","next":["r2a"]},{"id":"r2a","kind":"mystery","bugId":"typoTermite","next":["r3a","r3b"]},{"id":"r2b","kind":"fight","bugId":"typoTermite","next":["r3a","r3b"]},{"id":"r3a","kind":"elite","bugId":"offByOneSpider","next":["boss"],"challengeIds":["spider-range"]},{"id":"r3b","kind":"fight","bugId":"syntaxSlug","next":["boss"]},{"id":"boss","kind":"boss","bugId":"logicBomb","next":[],"challengeIds":["bomb-1","bomb-2","bomb-3"]}],"startId":"start","bossId":"boss"}'
+
+// Checks a floor 1 map is byte for byte what it was before floor 2, so old run logs still walk the same rooms.
+test('floor 1 maps are byte for byte unchanged', () => {
+  expect(JSON.stringify(generateFloor(createRng('golden-1').fork('floor'), { rooms: 8 }))).toBe(GOLDEN_FLOOR_1)
 })

@@ -1,0 +1,191 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-17
+ * Version: 1.3
+ * Intent: Layout of The Repo: the perk shelf as rows and the reference cards as sketched cards on the page, proved ones solid and the rest dashed.
+ * Decision: This file loads with The Repo's own part, so the first screen's CSS budget never pays for it. The shelf rows are split by dashed rules, not boxed, and the reference cards sit straight on the page, so nothing is a card inside a card. A row puts the words on the left and the price with Buy on the right once there is room, and stacks them on a phone. A Buy that is off is dashed and soft, so it reads as off before the note is read. A proved card wears the same hand-drawn edge as the bug report; an unproved one is a dashed outline in soft ink, so it reads as a space still to fill. Examples wrap rather than scroll sideways, which keeps the page inside 360 pixels at text size 1.5 and every line in view with no second scroll to find; a sideways scroll region would also need its own tab stop and label on every card. So that a wrap never reads as a dedent, which in Python changes the meaning, each line is its own block holding its leading spaces and then its code in an inline block: the line itself never wraps, so the spaces can never break away from the code and leave a row that looks blank (loose spaces in wrapping text are a break point), and the code block, at most the line's width less its indent, wraps inside itself with a hanging indent, so every wrapped piece starts 2ch right of where that line's code starts (2ch of padding pulled back by a negative text indent of the same). The spaces stay real text, so copied code keeps its indent in every browser, which an indent drawn only by padding would lose. ch is one character of the code font, so the spaces and the width left for the code line up. A comment's # and the word after it never wrap apart, so a # never ends a row with its words on the next; the rest of the comment wraps like any text. An empty line keeps a line's height. Every color is a palette variable, so both themes and high contrast need nothing extra, and nothing moves, so reduced motion needs nothing either.
+ */
+
+.repo-shelf,
+.ref-cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.repo-perk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 0;
+  border-top: 2px dashed var(--line);
+}
+
+.repo-perk:last-child {
+  border-bottom: 2px dashed var(--line);
+}
+
+.repo-perk-words {
+  flex: 1 1 14rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.repo-perk h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.repo-perk p {
+  margin: 0;
+}
+
+.repo-perk-buy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.repo-price {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* A Buy that is off while a run is on the go: dashed and soft, like an unproved card, and no hover. */
+.repo-perk .btn:disabled {
+  border-style: dashed;
+  color: var(--ink-soft);
+  border-color: var(--ink-soft);
+  cursor: not-allowed;
+}
+
+.repo-perk .btn:disabled:hover {
+  background: transparent;
+}
+
+:root[data-contrast='high'] .repo-perk .btn:disabled {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.repo-owned {
+  min-height: var(--target);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.25rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.repo-owned::before {
+  content: '\2713';
+  content: '\2713' / '';
+  margin-right: 0.35em;
+}
+
+.repo-owned:focus {
+  outline: none;
+}
+
+.repo-owned:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.repo-perk-note {
+  flex: 1 1 100%;
+}
+
+.repo-perk-note .note {
+  width: 100%;
+}
+
+.ref-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.ref-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 2px solid var(--ink);
+  border-radius: 255px 14px 225px 14px / 14px 225px 14px 255px;
+  box-shadow: 3px 4px 0 -2px var(--line);
+}
+
+.ref-card p,
+.ref-card h3 {
+  margin: 0;
+}
+
+.ref-card h3 {
+  font-size: 1.2rem;
+}
+
+.ref-card h3:focus {
+  outline: none;
+}
+
+.ref-card h3:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.ref-card[data-proved='false'] {
+  border-style: dashed;
+  border-color: var(--ink-soft);
+  box-shadow: none;
+  color: var(--ink-soft);
+}
+
+.ref-card[data-proved='false'] .kicker {
+  color: inherit;
+}
+
+.ref-example {
+  margin: 0.2rem 0 0;
+  padding: 0.6rem 0.75rem;
+  border-left: 3px solid var(--line);
+  font-family: var(--font-code);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ref-line {
+  display: block;
+  min-height: 1.5em;
+  white-space: pre;
+}
+
+.ref-code {
+  display: inline-block;
+  vertical-align: top;
+  max-width: calc(100% - var(--indent, 0ch));
+  padding-inline-start: 2ch;
+  text-indent: -2ch;
+  white-space: pre-wrap;
+}
+
+/* A comment's # and the word after it: kept on one row, so a # never ends a row alone. */
+.ref-comment {
+  white-space: nowrap;
+}
+
+:root[data-contrast='high'] .ref-card {
+  border-width: 3px;
+  box-shadow: none;
+}
+
+:root[data-contrast='high'] .ref-card[data-proved='false'] {
+  border-color: var(--ink);
+  color: var(--ink);
+}

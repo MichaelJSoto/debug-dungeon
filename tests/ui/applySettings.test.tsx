@@ -1,14 +1,26 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: Checks the player's settings reach the page as CSS variables and data attributes.
- * Decision: Tests run against a fresh element rather than the real document root, so no test leaves a theme behind for the next.
+ * Version: 1.1
+ * Intent: Checks the player's settings reach the page as CSS variables and data attributes, and that reduced motion leaves sound alone.
+ * Decision: Tests run against a fresh element rather than the real document root, so no test leaves a theme behind for the next. The sound check runs the real app with a fake sound loader, because reduced motion and sound meet only in the running game, and it cleans the root afterwards.
  */
-import { expect, test } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { afterEach, expect, test, vi } from 'vitest'
+import App from '../../src/App.tsx'
+import type { SoundPlayer } from '../../src/sound/sfx.ts'
 import { applySettings } from '../../src/ui/applySettings.ts'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
+import { initialGame } from '../../src/game/flow.ts'
+import { memoryStorage } from './support/memoryStorage.ts'
 import { HIGH_CONTRAST, PALETTES } from '../../src/ui/tokens.ts'
+
+// Clears what the app test put on the real root element.
+afterEach(() => {
+  document.documentElement.removeAttribute('style')
+  for (const key of ['theme', 'contrast', 'motion']) delete document.documentElement.dataset[key]
+})
 
 // Makes a root element to apply settings to.
 function freshRoot(): HTMLElement {
@@ -66,4 +78,18 @@ test('applying settings again switches back cleanly', () => {
   expect(root.dataset.motion).toBe('full')
   expect(root.style.getPropertyValue('--text-scale')).toBe('1')
   expect(root.style.getPropertyValue('--paper')).toBe(PALETTES.paper.paper)
+})
+
+// Checks reduced motion is on the page and sound still plays: only the sound switch turns sound off.
+test('reduced motion leaves sound on', async () => {
+  const played: string[] = []
+  const player: SoundPlayer = { unlock: vi.fn(), play: (sfx, volume) => void played.push(`${sfx}@${volume}`), suspend: vi.fn(), resume: vi.fn() }
+  const save = structuredClone(DEFAULT_SAVE)
+  const initial = initialGame({ ...save, settings: { ...save.settings, reducedMotion: true } }, false)
+  render(<App storage={memoryStorage()} initial={initial} sound={() => Promise.resolve(player)} />)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Settings' }))
+  expect(document.documentElement.dataset.motion).toBe('reduced')
+  await user.click(screen.getByRole('radio', { name: 'Quiet' }))
+  expect(played).toEqual(['testPass@quiet'])
 })

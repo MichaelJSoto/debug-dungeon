@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.0
- * Intent: Layout of the screens between fights: the bug report, the card reward, the shop, the rest stop and the end of a run.
- * Decision: These screens share one narrow column so the eye always starts in the same place. The bug report alone sits on a paper sheet, since it reads like a filed note; the reward and the shop lay their cards straight on the page so no card ever sits inside another box. Numbers use tabular figures so prices and Bug Bounty line up.
+ * Date: 2026-12-17
+ * Version: 1.2
+ * Intent: Layout of the screens between fights: the bug report, the card reward, the shop, the rest stop, the walk down between floors and the end of a run.
+ * Decision: These screens share one narrow column so the eye always starts in the same place. The bug report alone sits on a paper sheet, since it reads like a filed note; the reward and the shop lay their cards straight on the page so no card ever sits inside another box. Numbers use tabular figures so prices and Bug Bounty line up. The report's link to The Repo stays a quiet text link at its natural width. A heal line is no wider than a sticky note (34rem, as .note is), so on the walk down it keeps the right edge of the senior dev's note above it instead of running 2rem past it.
  */
 
 .between {
@@ -28,6 +28,11 @@
 .between-numbers {
   font-variant-numeric: tabular-nums;
   font-weight: 700;
+}
+
+/* A heal line: no wider than a sticky note, so it lines up with the note above it. */
+.between-heal {
+  max-width: 34rem;
 }
 
 .between-section {
@@ -101,4 +106,10 @@
 .run-end-bank {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+/* The concept's link to its reference card in The Repo: a quiet text link under the concept, never stretched. */
+.report-concept-link {
+  align-self: flex-start;
+  text-align: left;
 }

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The list of a round's checks: for each value test, what went in, what was expected and what came out, and one line per rule about how the code is written.
- * Decision: Every row says Passed or Didn't pass in words beside the check or cross, so the result never rests on an icon or a color. Rows appear one by one as the screen reveals them; the count shown is the screen's to decide. A printed output row puts Expected and Got next to each other with their real line breaks, so the two can be compared line by line.
+ * Decision: Every row says Passed or Didn't pass in words beside the check or cross, so the result never rests on an icon or a color. Rows appear one by one as the screen reveals them; the count shown is the screen's to decide. A printed output row puts Expected and Got next to each other with their real line breaks, so the two can be compared line by line. A failed rule row that carries a why line shows it under the rule as plain secondary text; a passed row holds it back.
  */
 import type { Challenge } from '../../challenges/types.ts'
 import { behaviorText } from '../../core/typedFight.ts'
@@ -48,6 +48,12 @@ export function TestList({ result, challenge, shown }: { result: RoundResult; ch
     ...result.behavior.map((check) => (
       <li key={`b-${check.kind}`} className="test-row" data-passed={check.passed}>
         <Mark passed={check.passed} /> <Verdict passed={check.passed} /> <span>{behaviorText(check, challenge)}</span>
+        {!check.passed && check.why !== undefined && (
+          <>
+            {' '}
+            <span className="test-why">{check.why}</span>
+          </>
+        )}
       </li>
     )),
   ]

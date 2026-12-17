@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: The rules of a typed round: which challenge the player is on, what a wrong answer costs, how many checks are left, hints, and the clean-code bonuses the fight earns.
  * Decision: Every function is pure and returns a new state, so the screens and the game flow can replay a fight in tests. A wrong answer costs one hit per attempt by default (TYPED_DAMAGE_RULE); the per-failed-test rule stays available as one setting if playtests call for it.
  */
@@ -149,13 +149,19 @@ export function typedBonuses(state: TypedFightState): FightBonuses {
   return { ...state.cleanSoFar }
 }
 
-// Says what a behavior rule asks for in plain words; a library rule names the call from the challenge's own checks.
+// Says what a behavior rule asks for in plain words; a library or call rule names its functions from the challenge's own checks.
 export function behaviorText(check: { kind: string }, challenge: Challenge): string {
   if (check.kind === 'usesLoop') return 'Uses a loop'
   if (check.kind === 'usesIf') return 'Uses an if'
+  if (check.kind === 'usesTry') return 'Uses try'
+  if (check.kind === 'noGlobal') return "Doesn't use global or nonlocal"
   if (check.kind === 'noLibraryCall') {
     const rule = challenge.behaviorChecks.find((c) => c.kind === 'noLibraryCall')
     return rule !== undefined && 'name' in rule ? `Doesn't call ${rule.name}()` : "Doesn't call the library shortcut"
+  }
+  if (check.kind === 'callsFunction') {
+    const rule = challenge.behaviorChecks.find((c) => c.kind === 'callsFunction')
+    return rule !== undefined && 'caller' in rule ? `${rule.caller}() calls ${rule.callee}()` : 'Calls the helper function'
   }
   return 'Follows the round\'s rule'
 }

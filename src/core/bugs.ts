@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent, the floor 1 bug data, and the two typed-round bugs.
- * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle.
+ * Version: 1.6
+ * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent and for an interrupted bug, the floor 1 and floor 2 card bug data, the tougher floor 2 copies of the floor 1 bugs, and the typed-round bugs of both floors with their names and opening lines.
+ * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth. The floor 2 spider is its own typed id (spiderEggs) with the floor 1 spider's name, so it can have its own list-version intro, sketch and report while the player still meets the same spider. upcomingIntents is the Linter perk's look ahead: the moves the bug will make, in order. A turn skipped by a raise is not a move and leaves the bug's place in its list where it was, so the look ahead after a skip starts at the move that was skipped.
  */
 import type { FightState } from './fight.ts'
 
@@ -14,12 +14,17 @@ export type Intent =
   | { kind: 'slime' }
   | { kind: 'rename' }
   | { kind: 'loopHeal'; amount: number }
+  | { kind: 'shove' }
+  | { kind: 'race'; amount: number }
 
-/** Every bug in the game. */
-export type BugId = 'nullPointerBeetle' | 'syntaxSlug' | 'typoTermite' | 'infiniteLoopMoth'
+/** What a bug's header says in place of its next move when a raise KeyboardInterrupt will make it skip that move. */
+export const INTERRUPTED_TEXT = 'Interrupted: skips its next move.'
 
-/** The bugs fought by typing real Python instead of playing cards. */
-export type TypedBugId = 'offByOneSpider' | 'logicBomb'
+/** Every card bug in the game, floor 1 and floor 2. */
+export type BugId = 'nullPointerBeetle' | 'syntaxSlug' | 'typoTermite' | 'infiniteLoopMoth' | 'indentationImp' | 'raceConditionRats'
+
+/** The bugs fought by typing real Python instead of playing cards: floor 1's spider and Logic Bomb, floor 2's three elites and the Hydra. */
+export type TypedBugId = 'offByOneSpider' | 'logicBomb' | 'typeErrorToad' | 'scopeCreep' | 'spiderEggs' | 'spaghettiHydra'
 
 /** Any bug in the game, card or typed. */
 export type AnyBugId = BugId | TypedBugId
@@ -31,7 +36,7 @@ export interface TypedBugDef {
   intro: string
 }
 
-/** The floor 1 elite and boss, fought in typed rounds; their challenges live in src/challenges. */
+/** The elites and bosses of both floors, fought in typed rounds; their challenges live in src/challenges. */
 export const TYPED_BUGS: Record<TypedBugId, TypedBugDef> = {
   offByOneSpider: {
     id: 'offByOneSpider',
@@ -42,6 +47,26 @@ export const TYPED_BUGS: Record<TypedBugId, TypedBugDef> = {
     id: 'logicBomb',
     name: 'Logic Bomb',
     intro: 'The Logic Bomb has three wires. Fix them one at a time.',
+  },
+  typeErrorToad: {
+    id: 'typeErrorToad',
+    name: 'Type Error Toad',
+    intro: 'The Type Error Toad keeps its fly count as text and then tries to do sums with it. Turn the text into a number, and have a plan for when it isn\'t one.',
+  },
+  scopeCreep: {
+    id: 'scopeCreep',
+    name: 'Scope Creep',
+    intro: 'Scope Creep was asked to grow one thing and has been spreading past its own box ever since. Keep the growing inside the function.',
+  },
+  spiderEggs: {
+    id: 'spiderEggs',
+    name: 'Off-by-One Spider',
+    intro: 'The Off-by-One Spider is back with a nest of eggs, and it still reaches one past the end. Find the last egg to get past.',
+  },
+  spaghettiHydra: {
+    id: 'spaghettiHydra',
+    name: 'Spaghetti Code Hydra',
+    intro: 'The Spaghetti Code Hydra has three heads, and every one is tangled with another. Untangle them one at a time.',
   },
 }
 
@@ -57,7 +82,7 @@ export interface BugDef {
   looping?: boolean
 }
 
-/** The four floor 1 bugs. */
+/** The four floor 1 bugs and the two floor 2 card bugs. */
 export const BUGS: Record<BugId, BugDef> = {
   nullPointerBeetle: {
     id: 'nullPointerBeetle',
@@ -100,6 +125,50 @@ export const BUGS: Record<BugId, BugDef> = {
     },
     looping: true,
   },
+  indentationImp: {
+    id: 'indentationImp',
+    name: 'Indentation Imp',
+    hp: 20,
+    intents: [{ kind: 'shove' }, { kind: 'attack', amount: 5 }],
+    intentText: {
+      shove: 'Shove: the first block in your next program loses its indent, so the card under it runs once, outside the block.',
+      attack: 'Jabs you with a pointy finger for 5 damage.',
+    },
+  },
+  raceConditionRats: {
+    id: 'raceConditionRats',
+    name: 'Race Condition Rats',
+    hp: 22,
+    intents: [{ kind: 'race', amount: 4 }],
+    intentText: {
+      race: 'Two rats, in a random order: one bites for 4 damage, one gnaws away all your shield.',
+    },
+  },
+}
+
+/** How much a tougher copy multiplies a bug's HP by (rounded down). */
+const TOUGH_HP = 1.5
+/** How much a tougher copy adds to every attack. */
+const TOUGH_ATTACK = 2
+
+// Builds the floor 2 copy of a bug: HP times 1.5 rounded down, every attack 2 stronger, the damage words to match, and the same id and name.
+export function toughen(bug: BugDef): BugDef {
+  const intentText = { ...bug.intentText }
+  const intents = bug.intents.map((intent): Intent => {
+    if (intent.kind !== 'attack' && intent.kind !== 'race') return { ...intent }
+    const amount = intent.amount + TOUGH_ATTACK
+    const words = intentText[intent.kind]
+    if (words) intentText[intent.kind] = words.replace(`${intent.amount} damage`, `${amount} damage`)
+    return { ...intent, amount }
+  })
+  return { ...bug, hp: Math.floor(bug.hp * TOUGH_HP), intents, intentText }
+}
+
+// Returns the next n moves the bug will make, in order from its current one and wrapping round its list; a turn a raise skips is not a move, so it shifts these a turn later without changing them.
+export function upcomingIntents(state: FightState, n: number): Intent[] {
+  const { intents, intentIndex } = state.bug
+  if (intents.length === 0) return []
+  return Array.from({ length: Math.max(0, n) }, (_, i) => intents[(intentIndex + i) % intents.length])
 }
 
 // Returns the intent the bug will carry out at the end of this turn; a bug always has at least one intent.

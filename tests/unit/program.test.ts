@@ -1,14 +1,15 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.0
- * Intent: Unit tests for the card data and the Python text the program panel shows for a row of cards.
+ * Version: 1.2
+ * Intent: Unit tests for the card data, the words on a card, and the Python text the program panel shows for a row of cards, including a program shoved by the Indentation Imp, the strike() line a def adds and the lines a raise leaves unreached.
  * Decision: Tests compare whole rendered strings, because the panel text is what the player reads and what the runner compiles, so every space matters.
  */
 import { expect, test } from 'vitest'
-import { CARD_DEFS, isHeader, makeCard } from '../../src/core/cards.ts'
+import { CARD_DEFS, STRIKE_UID, isHeader, makeCard } from '../../src/core/cards.ts'
+import { cardFace, upgradedEffect } from '../../src/core/cardText.ts'
 import type { CardId } from '../../src/core/cards.ts'
-import { programToPython } from '../../src/core/program.ts'
+import { programLines, programToPython } from '../../src/core/program.ts'
 
 // Checks that a for card indents the print card under it.
 test('for + print renders an indented loop', () => {
@@ -76,7 +77,100 @@ test('makeCard applies defaults and upgrades without sharing objects', () => {
   const fresh = makeCard('if', 'b')
   fresh.condition!.value = 1
   expect(makeCard('if', 'c').condition?.value).toBe(10)
-  const headers: CardId[] = ['if', 'for', 'tryExcept']
+  const headers: CardId[] = ['if', 'for', 'tryExcept', 'forHits', 'defStrike']
   expect(headers.every((id) => isHeader(makeCard(id, 'u')))).toBe(true)
   expect(isHeader(makeCard('print', 'u'))).toBe(false)
+  expect(isHeader(makeCard('raiseInterrupt', 'u'))).toBe(false)
+})
+
+// Checks a shoved program reads as Python would: pass under the first header and its body moved out to the header's indent.
+test('programPanelShowsTheShove', () => {
+  const shove = { shove: true }
+  expect(programToPython([makeCard('for', 'a'), makeCard('print', 'b')], shove)).toBe('for i in range(3):\n    pass\nprint("hit")')
+  expect(programToPython([makeCard('tryExcept', 'a'), makeCard('print', 'b')], shove))
+    .toBe('try:\n    pass\nexcept Exception:\n    pass\nprint("hit")')
+  const ifCard = makeCard('if', 'b', { condition: { subject: 'moth.laps', op: '>', value: 2 } })
+  expect(programToPython([makeCard('for', 'a'), ifCard, makeCard('print', 'c'), makeCard('break', 'd')], shove))
+    .toBe('for i in range(3):\n    pass\nif moth.laps > 2:\n    print("hit")\nbreak')
+  expect(programToPython([makeCard('print', 'a'), makeCard('for', 'b'), makeCard('print', 'c')], shove))
+    .toBe('print("hit")\nfor i in range(3):\n    pass\nprint("hit")')
+  expect(programToPython([makeCard('print', 'a'), makeCard('print', 'b')], shove)).toBe('print("hit")\nprint("hit")')
+  expect(programToPython([makeCard('for', 'a')], shove)).toBe('for i in range(3):\n    pass')
+  expect(programLines([makeCard('for', 'a'), makeCard('print', 'b')], shove)).toEqual([
+    { text: 'for i in range(3):', cardUid: 'a' },
+    { text: '    pass', cardUid: null },
+    { text: 'print("hit")', cardUid: 'b' },
+  ])
+  expect(programToPython([makeCard('for', 'a'), makeCard('print', 'b')], { shove: false })).toBe('for i in range(3):\n    print("hit")')
+})
+
+// Checks the three floor 2 cards: their costs, their upgrades, and the Python each one writes.
+test('programPanelShowsTheNewCards', () => {
+  expect([CARD_DEFS.forHits.cost, CARD_DEFS.defStrike.cost, CARD_DEFS.raiseInterrupt.cost]).toEqual([2, 2, 1])
+  expect(makeCard('defStrike', 'a', { upgraded: true }).cost).toBe(1)
+  expect(makeCard('raiseInterrupt', 'a', { upgraded: true }).cost).toBe(1)
+  expect(programToPython([makeCard('forHits', 'a'), makeCard('print', 'b')])).toBe('for h in hits:\n    print("hit")')
+  expect(programToPython([makeCard('defStrike', 'a'), makeCard('print', 'b')])).toBe('def strike():\n    print("hit")')
+  expect(programToPython([makeCard('raiseInterrupt', 'a'), makeCard('print', 'b')])).toBe('raise KeyboardInterrupt\nprint("hit")')
+  expect(programToPython([makeCard('defStrike', 'a')])).toBe('def strike():\n    pass')
+  expect(programToPython([makeCard('defStrike', 'a'), makeCard('print', 'b')], { shove: true })).toBe('def strike():\n    pass\nprint("hit")')
+  expect(programToPython([makeCard('forHits', 'a'), makeCard('for', 'b'), makeCard('print', 'c')]))
+    .toBe('for h in hits:\n    for i in range(3):\n        print("hit")')
+})
+
+// Checks a break saved inside def strike() with no loop of its own is written as a pass with a note, since Python refuses break outside a loop; inside a loop it stays a break.
+test('aBreakInsideDefNeedsALoop', () => {
+  expect(programToPython([makeCard('defStrike', 'a'), makeCard('break', 'b')])).toBe('def strike():\n    pass  # break only works inside a loop')
+  expect(programToPython([makeCard('defStrike', 'a'), makeCard('for', 'b'), makeCard('break', 'c')]))
+    .toBe('def strike():\n    for i in range(3):\n        break')
+  expect(programToPython([makeCard('if', 'a'), makeCard('break', 'b')])).toBe('if bug.hp < 10:\n    break')
+})
+
+// Checks a saved strike() shows as one line at the top of later programs, tied to no card in the program, even when it is empty.
+test('programPanelShowsTheStrikeLine', () => {
+  const strike = [makeCard('print', 'strike:x')]
+  expect(programLines([makeCard('print', 'a')], { strike })).toEqual([
+    { text: 'strike()', cardUid: STRIKE_UID },
+    { text: 'print("hit")', cardUid: 'a' },
+  ])
+  expect(programLines([], { strike: [] })).toEqual([{ text: 'strike()', cardUid: STRIKE_UID }])
+  expect(programLines([makeCard('print', 'a')], { strike: null })).toEqual([{ text: 'print("hit")', cardUid: 'a' }])
+  expect(programToPython([makeCard('for', 'a'), makeCard('print', 'b')], { strike, shove: true })).toBe('strike()\nfor i in range(3):\n    pass\nprint("hit")')
+})
+
+// Checks the lines of unreached cards are marked, including the lines a try adds and a header's pass, and no other line is.
+test('programPanelGreysTheLinesARaiseLeavesUnreached', () => {
+  const lines = programLines(
+    [makeCard('print', 'a'), makeCard('raiseInterrupt', 'b'), makeCard('tryExcept', 'c'), makeCard('print', 'd'), makeCard('for', 'e')],
+    { unreached: ['c', 'd', 'e'] },
+  )
+  expect(lines.map((l) => [l.text, l.unreached ?? false])).toEqual([
+    ['print("hit")', false],
+    ['raise KeyboardInterrupt', false],
+    ['try:', true],
+    ['    print("hit")', true],
+    ['except Exception:', true],
+    ['    pass', true],
+    ['for i in range(3):', true],
+    ['    pass', true],
+  ])
+})
+
+// Checks the card faces print current values: how many items hits has now, the cheaper upgraded def, and what raise does.
+test('newCardFacesPrintCurrentValues', () => {
+  const forHits = makeCard('forHits', 'a')
+  const upHits = makeCard('forHits', 'b', { upgraded: true })
+  expect(cardFace(forHits).code).toBe('for h in hits:')
+  expect(cardFace(forHits, { hits: 3 }).effect).toContain('hits has 3 items')
+  expect(cardFace(upHits, { hits: 3 }).effect).toContain('hits has 4 items')
+  expect(cardFace(forHits).effect).toContain('starts with 1 item')
+  expect(cardFace(upHits).effect).toContain('starts with 2 items')
+  expect(cardFace(makeCard('defStrike', 'c')).code).toBe('def strike():')
+  expect(cardFace(makeCard('defStrike', 'c')).effect).toContain('strike()')
+  expect(upgradedEffect(makeCard('defStrike', 'c'))).toMatch(/^Costs 1 Compute\./)
+  expect(upgradedEffect(makeCard('forHits', 'a'))).toContain('starts with 2 items')
+  const raise = cardFace(makeCard('raiseInterrupt', 'd'))
+  expect(raise.code).toBe('raise KeyboardInterrupt')
+  expect(raise.effect).toContain('skips its next move')
+  expect([forHits, upHits].map((c) => cardFace(c, { hits: 3 }).label).join(' ')).not.toMatch(/\u2014/)
 })

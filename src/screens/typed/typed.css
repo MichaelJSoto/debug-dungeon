@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.1
+ * Date: 2026-12-17
+ * Version: 1.4
  * Intent: Layout and look of the typed round screen: the speaker and numbers, the challenge, hints, the editor, Run code, the test list, printed output and the code keys row.
- * Decision: One readable column that never gets wider than a line of code wants, so the editor and the test list line up on every screen. The editor uses JetBrains Mono at the body size and wraps long lines instead of scrolling sideways. Passed and Didn't pass are words beside a drawn check or cross, so color only backs them up. On touch screens the code keys sit fixed at the bottom, and the screen leaves room for them so nothing hides under the row.
+ * Decision: One readable column that never gets wider than a line of code wants, so the editor and the test list line up on every screen. The editor uses JetBrains Mono at the body size and wraps long lines instead of scrolling sideways. Passed and Didn't pass are words beside a drawn check or cross, so color only backs them up. A failed rule's why line takes its own full-width line under the rule in the soft ink, so it reads as an explanation, not another check. On touch screens the code keys sit fixed at the bottom with one set height, worked out from the touch target and the key's line of text so it holds at every text size. Room at the end of the page lets the last of the screen scroll clear of the row, but room alone did not keep Run code clear: on the tallest page (the Logic Bomb's third wire) the page sat unscrolled with Run code half under the row, and a tap on its lower half went to the row. So on touch screens the run row sticks just above the code keys whenever it would fall under them, which keeps Run code, Next challenge, Continue and Pass on this room whole and in thumb reach at any scroll, size or text size, with no script. The row is fixed to the layout viewport while the keys follow the on-screen keyboard, so with the keyboard open the run row stays where it was before, behind the keyboard until it closes. The check dots are inline blocks in balanced text rather than a wrapping flex row, so the Hydra's 15 wrap as 8 and 7 on a phone instead of 14 and one alone; a browser without balanced wrapping fills rows as before. When the bank is short, the full hint's reason sits on a row of its own under the hint's name and is not underlined, so Full hint (10 Bug Bounty) and Needs 10 Bug Bounty read as a link and the reason it is off, not one run-on phrase.
  */
 .typed {
   width: min(100%, 48rem);
@@ -12,8 +12,19 @@
   gap: 1rem;
 }
 
+/* The code keys row's height: a key is the touch target or its line of text (1.1rem at a line height of 1.5) plus its border, whichever is taller, then the row's padding and top border. */
+:root {
+  --code-keys-height: calc(max(var(--target), 1.65rem + 4px) + 0.8rem + 2px);
+}
+
+/* On a touch screen the end of the page can scroll clear of the code keys row. */
 .typed.has-keys {
-  padding-bottom: 4.5rem;
+  padding-bottom: calc(var(--code-keys-height) + 1rem);
+}
+
+/* Focus moves and scrolls into view stop short of the code keys row. */
+html:has(.typed.has-keys) {
+  scroll-padding-bottom: calc(var(--code-keys-height) + 0.5rem);
 }
 
 .typed-header h1 {
@@ -43,15 +54,16 @@
   white-space: nowrap;
 }
 
-/* One dot per check; on a narrow screen they wrap to a second row beside the count. */
+/* One dot per check; on a narrow screen they wrap into even rows beside the count, never one dot alone. */
 .check-marks {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
+  line-height: 0;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .check-mark {
-  flex: none;
+  display: inline-block;
+  margin: 0.125rem 0.25rem 0.125rem 0;
   width: 0.7rem;
   height: 0.7rem;
   border: 2px solid var(--ink);
@@ -91,7 +103,11 @@
   margin: 0;
 }
 
+/* Why the full hint is off: a row of its own under the hint's name, and an inline block, so the link's underline stops at the name. It adds nothing to the button's width, which stays the name's. */
 .hint-needs {
+  display: inline-block;
+  width: 100%;
+  contain: inline-size;
   font-weight: 700;
 }
 
@@ -169,6 +185,16 @@
   gap: 0.75rem;
 }
 
+/* On a touch screen the run row sticks just above the code keys row whenever it would fall under it, on paper so the code scrolling behind it doesn't show through. The padding gives the buttons air when stuck; the matching negative margin keeps the column's spacing when it isn't. */
+.typed.has-keys .run-row {
+  position: sticky;
+  bottom: var(--code-keys-height);
+  z-index: 1;
+  margin-block: -0.5rem;
+  padding-block: 0.5rem;
+  background: var(--paper);
+}
+
 /* Results: errors, the test list and printed output. */
 .results {
   display: flex;
@@ -232,6 +258,13 @@
   display: contents;
 }
 
+/* A failed rule's why line: its own line under the rule, past the mark so it lines up with the verdict. */
+.test-why {
+  flex-basis: 100%;
+  padding-left: calc(22px + 0.6rem);
+  color: var(--ink-soft);
+}
+
 /* Printed output: Expected and Got as two columns, each with its lines under its name. */
 .test-row[data-printed] .test-values {
   display: flex;
@@ -269,16 +302,18 @@
   overflow-wrap: anywhere;
 }
 
-/* The code keys row: fixed over the on-screen keyboard on touch screens. */
+/* The code keys row: fixed over the on-screen keyboard on touch screens, at the height the screen keeps room for. Its sideways scroll has no bar, which would add to that height; a finger swipes it. */
 .code-keys {
   position: fixed;
   left: 0;
   right: 0;
   z-index: 10;
+  height: var(--code-keys-height);
   display: flex;
   gap: 0.35rem;
   padding: 0.4rem 0.5rem;
   overflow-x: auto;
+  scrollbar-width: none;
   background: var(--paper);
   border-top: 2px solid var(--ink);
 }

@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.0
+ * Date: 2026-12-16
+ * Version: 1.1
  * Intent: Checks the floor map in a real browser on laptop, tablet and phone sizes: it fits with no sideways scroll, rooms never overlap and are big enough to tap, the arrow keys move between the rooms ahead, the deck opens, entering a room opens its fight, and a screenshot is kept of each.
  * Decision: The map test page opens a fixed-seed run just after its first fight, so every device sees the same floor with two rooms open: an elite on the left and a fight on the right. Overlap is checked on the drawn boxes, which is the only place the text size and the screen width meet.
  */
@@ -36,7 +36,7 @@ async function expectNoSidewaysScroll(page: Page): Promise<void> {
 // Checks the map fits, rooms are apart, one accent shows, and axe finds nothing.
 test('the floor map fits the screen and passes an axe check', async ({ page }) => {
   await page.goto('/tests/e2e/map.html')
-  await expect(page.getByRole('heading', { level: 1, name: 'The floor map' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeVisible()
   await expect(page.locator('.map-lines path')).not.toHaveCount(0)
   expect(await page.locator('[data-variant="accent"]').count()).toBe(1)
   await expectNoSidewaysScroll(page)
@@ -46,14 +46,15 @@ test('the floor map fits the screen and passes an axe check', async ({ page }) =
   await saveShot(page, 'map')
 })
 
-// Checks the largest text size still fits with no overlap, and the tutorial's long path fits too.
+// Checks the largest text size still fits with no overlap, and the tutorial's long path, under its own heading, fits too.
 test('the map fits at text size 1.5 and on the tutorial path', async ({ page }) => {
   await page.goto('/tests/e2e/map.html?scale=1.5')
-  await expect(page.getByRole('heading', { level: 1, name: 'The floor map' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeVisible()
   await expectNoSidewaysScroll(page)
   await expectRoomsApart(page)
   await saveShot(page, 'map-large-text')
   await page.goto('/tests/e2e/map.html?tutorial')
+  await expect(page.getByRole('heading', { level: 1, name: 'The floor map' })).toBeVisible()
   await expect(page.locator('.room')).toHaveCount(7)
   await expectNoSidewaysScroll(page)
   await expectRoomsApart(page)
@@ -79,7 +80,7 @@ test('arrow keys move between rooms and entering one opens its fight', async ({ 
 // Checks the after hours theme keeps the map free of axe problems, contrast included.
 test('the map in the after hours theme passes an axe check', async ({ page }) => {
   await page.goto('/tests/e2e/map.html?theme=afterHours')
-  await expect(page.getByRole('heading', { level: 1, name: 'The floor map' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeVisible()
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(30, 29, 27)')
   const results = await new AxeBuilder({ page }).analyze()
   expect(results.violations.map((v) => v.id)).toEqual([])

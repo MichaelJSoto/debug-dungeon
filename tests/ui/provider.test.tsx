@@ -1,7 +1,7 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the game provider: settings reach the page and the save, and a browser that refuses to save shows the note while the game keeps going.
  * Decision: The provider is driven through the real title and settings screens, so these tests cover the wiring a player actually uses.
  */
@@ -12,7 +12,7 @@ import App from '../../src/App.tsx'
 import { SAVE_FAILED_NOTE } from '../../src/app/Screens.tsx'
 import { memoryStorage } from './support/memoryStorage.ts'
 
-const KEY = 'debug-dungeon:save:v1'
+const KEY = 'debug-dungeon:save:v2'
 
 // Clears what the last test put on the root element.
 afterEach(() => {
@@ -69,8 +69,28 @@ test('no storage at all shows the save failed note on the title', () => {
 
 // Checks a returning player's stored settings are on the page from the first render.
 test('a stored after hours theme is applied on load', async () => {
-  const save = { version: 1, provedTiers: [], bankedBounty: 0, settings: { difficulty: 'beginner', textScale: 1.25, reducedMotion: false, highContrast: false, theme: 'afterHours' } }
+  const save = {
+    version: 2,
+    provedTiers: [],
+    bankedBounty: 0,
+    perks: [],
+    v1BankSeen: 0,
+    settings: { difficulty: 'beginner', textScale: 1.25, reducedMotion: false, highContrast: false, theme: 'afterHours', sound: true, volume: 'medium' },
+  }
   render(<App storage={memoryStorage({ initial: { [KEY]: JSON.stringify(save) } })} />)
   await waitFor(() => expect(document.documentElement.dataset.theme).toBe('afterHours'))
   expect(document.documentElement.style.getPropertyValue('--text-scale')).toBe('1.25')
+})
+
+// Checks a player whose browser still holds only the version 1 save keeps their look and gets a version 2 save.
+test('a stored version 1 save is moved to version 2 and its theme applied', async () => {
+  const v1 = { version: 1, provedTiers: [1], bankedBounty: 30, settings: { difficulty: 'beginner', textScale: 1.5, reducedMotion: false, highContrast: false, theme: 'afterHours' } }
+  const v1Text = JSON.stringify(v1)
+  const storage = memoryStorage({ initial: { 'debug-dungeon:save:v1': v1Text } })
+  render(<App storage={storage} />)
+  await waitFor(() => expect(document.documentElement.dataset.theme).toBe('afterHours'))
+  expect(document.documentElement.style.getPropertyValue('--text-scale')).toBe('1.5')
+  expect(JSON.parse(storage.getItem(KEY)!)).toMatchObject({ version: 2, bankedBounty: 30, v1BankSeen: 30, provedTiers: [1] })
+  expect(storage.getItem('debug-dungeon:save:v1')).toBe(v1Text)
+  expect(screen.queryByText(SAVE_FAILED_NOTE)).not.toBeInTheDocument()
 })

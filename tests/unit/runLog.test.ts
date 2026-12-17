@@ -1,12 +1,12 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: Checks the run log: a run in progress is kept as its own list of actions and played back to the same state after a reload.
+ * Version: 1.3
+ * Intent: Checks the run log: a run in progress is kept as its own list of actions and played back to the same state after a reload, on either floor, and a log from v0.3.0 (before floor 2) still replays on floor 1 or is dropped, never banked twice; the perks a run starts with are logged in its startRun, buying a perk is never logged and is refused while a run is saved; and Pass on this room is logged and replays after a reload.
  * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run.
  */
 import { expect, test } from 'vitest'
-import { DEFAULT_SAVE } from '../../src/core/save.ts'
+import { DEFAULT_SAVE, writeSave } from '../../src/core/save.ts'
 import type { SaveData } from '../../src/core/save.ts'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 import type { RoundResult } from '../../src/runner/types.ts'
@@ -25,6 +25,7 @@ import {
   writeRunLog,
 } from '../../src/game/runLog.ts'
 import type { RunLog } from '../../src/game/runLog.ts'
+import { appReducer, loadAppState } from '../../src/app/appState.ts'
 import { greedyPlays } from '../support/greedyPlayer.ts'
 
 /** The build version the tests log under. */
@@ -101,6 +102,35 @@ function memoryStorage(refuse = false): Storage {
       map.set(key, value)
     },
   }
+}
+
+// Takes one step of a whole run the way a simple player would: the first room ahead, greedy fights, passing typed rounds, the first reward, rest, and straight through the shop and down the stairs.
+function autoStep(p: Played): Played {
+  const s = p.state
+  if (s.screen === 'map') return play(p, { type: 'enterRoom', roomId: reachable(s)[0] })
+  if (s.screen === 'fight') return playFight(p)
+  if (s.screen === 'typed') {
+    const id = s.typed!.challengeIds[s.typed!.index]
+    return play(p, { type: 'typedStart', nowMs: 0 }, { type: 'typedResult', result: passFor(PYTHON_CHALLENGES[id]), nowMs: 1000 })
+  }
+  if (s.screen === 'reward') return play(p, { type: 'chooseReward', pick: { card: s.offers[0].uid } })
+  if (s.screen === 'rest') return play(p, { type: 'rest' })
+  if (s.screen === 'betweenFloors') return play(p, { type: 'descend' })
+  return play(p, { type: 'continue' })
+}
+
+// Plays a seeded run until the stop test is true, logging every action.
+function playUntil(seed: string, stop: (s: GameState) => boolean): Played {
+  let p = play(fromTitle(), { type: 'startRun', seed, difficulty: 'beginner' })
+  for (let guard = 0; guard < 300 && !stop(p.state); guard++) p = autoStep(p)
+  expect(stop(p.state)).toBe(true)
+  return p
+}
+
+// Rewrites a log the way v0.3.0 stored it: the same actions, and a checkpoint with no floor.
+function asV030(log: RunLog): RunLog {
+  const { floor: _floor, ...check } = log.check
+  return { ...log, build: '0.3.0', check }
 }
 
 // Checks a tutorial run played through its first room replays to the very same state.
@@ -182,7 +212,7 @@ test('startLog records the build and the bank at the start', () => {
   const save = { ...freshSave(), bankedBounty: 40 }
   const p = play(fromTitle(save), { type: 'startTutorial' })
   expect(p.log).toMatchObject({ version: 1, build: BUILD, bankedAtStart: 40, actions: [{ type: 'startTutorial' }] })
-  expect(p.log!.check).toEqual({ screen: 'map', roomId: null, hp: p.state.run!.hp, bounty: 0 })
+  expect(p.log!.check).toEqual({ screen: 'map', roomId: null, hp: p.state.run!.hp, bounty: 0, floor: 1 })
 })
 
 // Checks a log survives a trip through storage unchanged.
@@ -227,4 +257,234 @@ test('replaying 500 actions takes under 100 ms', () => {
   const start = performance.now()
   replayRun(p.state.save, log)
   expect(performance.now() - start).toBeLessThan(100)
+})
+
+/** A run log exactly as v0.3.0 stored it a moment into a shuffled run's first fight: no floor anywhere. */
+const V030_LOG =
+  '{"version":1,"build":"0.3.0","bankedAtStart":0,"actions":[{"type":"startRun","seed":"v030-log","difficulty":"student"},{"type":"enterRoom","roomId":"start"}],"check":{"screen":"fight","roomId":"start","hp":40,"bounty":0}}'
+
+// Checks a run log recorded on v0.3.0 in the middle of floor 1 still replays on floor 1 and carries on, its next step logged with the floor.
+test('oldRunLogInFloor1StillReplays', () => {
+  const storage = memoryStorage()
+  storage.setItem(RUN_LOG_KEY, V030_LOG)
+  const log = readRunLog(storage)
+  expect(log).not.toBeNull()
+  const resumed = replayRun(freshSave(), log!)
+  expect(resumed!.screen).toBe('fight')
+  expect(resumed!.run!.floor).toBe(1)
+
+  const loaded = loadAppState(storage)
+  expect(loaded.game.notes).toEqual([])
+  let app = appReducer(loaded, { type: 'continueRun' })
+  expect(app.game.screen).toBe('fight')
+  app = appReducer(app, { type: 'endTurn' })
+  expect(app.log!.actions).toHaveLength(3)
+  expect(app.log!.check.floor).toBe(1)
+  expect(replayRun(app.game.save, app.log!)).toEqual(app.game)
+
+  const longer = asV030(seededRunPastFirstFight().log!)
+  const replayed = replayRun(freshSave(), longer)
+  expect(replayed).not.toBeNull()
+  expect(replayed!.run!.floor).toBe(1)
+})
+
+// Checks a v0.3.0 log saved on the floor 1 boss report: if the run was banked it is dropped with the note and the bank stays put; if not, it replays only to the report and Continue goes between floors, banking nothing.
+test('oldLogPastTheBossIsDroppedNotBankedTwice', () => {
+  const atReport = playUntil('log-boss', (s) => s.screen === 'report' && s.roomId === 'boss')
+  const old = asV030(atReport.log!)
+
+  const replayed = replayRun(atReport.state.save, old)
+  expect(replayed).not.toBeNull()
+  expect(replayed!.screen).toBe('report')
+  const onward = gameReducer(replayed!, { type: 'continue' })
+  expect(onward.screen).toBe('betweenFloors')
+  expect(onward.save.bankedBounty).toBe(atReport.state.save.bankedBounty)
+
+  const bankedByOldBuild = { ...atReport.state.save, bankedBounty: old.bankedAtStart + 37 }
+  expect(replayRun(bankedByOldBuild, old)).toBeNull()
+  const storage = memoryStorage()
+  expect(writeSave(storage, bankedByOldBuild)).toBe(true)
+  writeRunLog(storage, old)
+  const loaded = loadAppState(storage)
+  expect(loaded.game.notes).toEqual(['runDropped'])
+  expect(loaded.log).toBeNull()
+  expect(loaded.game.save.bankedBounty).toBe(37)
+  expect(readRunLog(storage)).toBeNull()
+
+  const pastContinue: RunLog = { ...old, actions: [...old.actions, { type: 'continue' }], check: { ...old.check, screen: 'runEnd' } }
+  expect(replayRun(atReport.state.save, pastContinue)).toBeNull()
+})
+
+// Checks a run log saved between floors and one saved on floor 2 both replay to the same state, with descend logged.
+test('a run between floors and on floor 2 replays', () => {
+  expect(shouldLog({ type: 'descend' })).toBe(true)
+  const between = playUntil('log-floors', (s) => s.screen === 'betweenFloors')
+  expect(between.log!.check).toMatchObject({ screen: 'betweenFloors', floor: 1 })
+  expect(replayRun(between.state.save, between.log!)).toEqual(between.state)
+
+  let p = play(between, { type: 'descend' }, { type: 'enterRoom', roomId: 'f2-start' })
+  expect(p.state.screen).toBe('fight')
+  expect(p.log!.check).toMatchObject({ screen: 'fight', roomId: 'f2-start', floor: 2 })
+  expect(replayRun(p.state.save, p.log!)).toEqual(p.state)
+  p = playFight(p)
+  expect(replayRun(p.state.save, p.log!)).toEqual(p.state)
+})
+
+// Checks a log whose checkpoint names a different floor than its actions lead to is refused.
+test('replay returns null when the checkpoint floor does not match', () => {
+  const between = playUntil('log-floors', (s) => s.screen === 'betweenFloors')
+  const p = play(between, { type: 'descend' })
+  expect(p.log!.check).toMatchObject({ screen: 'map', roomId: null, floor: 2 })
+  expect(replayRun(p.state.save, { ...p.log!, check: { ...p.log!.check, floor: 1 } })).toBeNull()
+  expect(replayRun(p.state.save, asV030(p.log!))).toBeNull()
+})
+
+// Checks startRun logs the perks it was given, and a replay builds the run from those perks alone: perks the save gains later change nothing about a saved run.
+test('startRunRecordsPerksAndReplayIgnoresLaterPurchases', () => {
+  const save = { ...freshSave(), perks: ['extraRam' as const] }
+  let p = play(fromTitle(save), { type: 'startRun', seed: 'log-perks', difficulty: 'student', perks: ['extraRam'] }, { type: 'enterRoom', roomId: 'start' })
+  p = playFight(p)
+  expect(p.log!.actions[0]).toEqual({ type: 'startRun', seed: 'log-perks', difficulty: 'student', perks: ['extraRam'] })
+  expect(p.state.run!.maxHp).toBe(45)
+  const later = { ...save, perks: ['extraRam' as const, 'warmCache' as const, 'cleanBuild' as const, 'linter' as const] }
+  const replayed = replayRun(later, p.log!)
+  expect(replayed).not.toBeNull()
+  expect(replayed!.run).toEqual(p.state.run)
+  expect(replayed!.run!.perks).toEqual(['extraRam'])
+  const stored = memoryStorage()
+  writeRunLog(stored, p.log!)
+  expect(readRunLog(stored)).toEqual(p.log)
+})
+
+// Checks a startRun with no perks, as every log from before The Repo has, replays with no perks at all.
+test('a log whose startRun has no perks replays with none', () => {
+  const storage = memoryStorage()
+  storage.setItem(RUN_LOG_KEY, V030_LOG)
+  const save = { ...freshSave(), perks: ['extraRam' as const, 'warmCache' as const] }
+  const resumed = replayRun(save, readRunLog(storage)!)
+  expect(resumed!.run).toMatchObject({ hp: 40, maxHp: 40, bounty: 0, startBounty: 0, perks: [] })
+})
+
+// Checks a stored log whose startRun names perks that are not a list of known perk ids is not read as a run log.
+test('readRunLog rejects a startRun with odd perks', () => {
+  const p = play(fromTitle(), { type: 'startRun', seed: 'odd-perks', difficulty: 'student' })
+  for (const perks of ['extraRam', ['bogus'], [1], null]) {
+    const storage = memoryStorage()
+    storage.setItem(RUN_LOG_KEY, JSON.stringify({ ...p.log!, actions: [{ ...p.log!.actions[0], perks }] }))
+    expect(readRunLog(storage)).toBeNull()
+  }
+})
+
+// Checks buying a perk is never logged, and while a run is saved the app refuses it: nothing is spent and the saved run still replays.
+test('buyPerkIsNotLogged', () => {
+  expect(shouldLog({ type: 'buyPerk', perk: 'linter' })).toBe(false)
+  const save = { ...freshSave(), bankedBounty: 200 }
+  let app = appReducer({ game: initialGame(save, false), log: null }, { type: 'startRun', seed: 'buy-log', difficulty: 'student', perks: [] })
+  app = appReducer(app, { type: 'enterRoom', roomId: 'start' })
+  app = appReducer(app, { type: 'toTitle' })
+  expect(app.log).not.toBeNull()
+  const saved = app.log
+  const refused = appReducer(app, { type: 'buyPerk', perk: 'extraRam' })
+  expect(refused.log).toBe(saved)
+  expect(refused.game.save).toBe(app.game.save)
+  expect(refused.game.save.bankedBounty).toBe(200)
+  expect(refused.game.notes).toEqual(['perksAfterRun'])
+  expect(replayRun(refused.game.save, refused.log!)).not.toBeNull()
+
+  const free = appReducer({ game: initialGame(save, false), log: null }, { type: 'buyPerk', perk: 'extraRam' })
+  expect(free.log).toBeNull()
+  expect(free.game.save).toMatchObject({ bankedBounty: 140, perks: ['extraRam'] })
+  const withBuy = { ...saved!, actions: [...saved!.actions, { type: 'buyPerk', perk: 'extraRam' } as GameAction] }
+  const storage = memoryStorage()
+  writeRunLog(storage, withBuy)
+  expect(readRunLog(storage)).toBeNull()
+})
+
+// Checks The Repo with a run saved (Review Focus 3): opening and closing it is never logged, Buy spends nothing, and the saved run still replays after.
+test('the repo with a run saved spends nothing and the run still replays', () => {
+  expect(shouldLog({ type: 'openRepo' })).toBe(false)
+  expect(shouldLog({ type: 'openRepo', tier: 3 })).toBe(false)
+  expect(shouldLog({ type: 'closeRepo' })).toBe(false)
+  const save = { ...freshSave(), bankedBounty: 200 }
+  let app = appReducer({ game: initialGame(save, false), log: null }, { type: 'startRun', seed: 'repo-log', difficulty: 'student', perks: [] })
+  app = appReducer(app, { type: 'enterRoom', roomId: 'start' })
+  app = appReducer(app, { type: 'toTitle' })
+  const saved = app.log
+  expect(saved).not.toBeNull()
+  let repo = appReducer(app, { type: 'openRepo' })
+  expect(repo.game.screen).toBe('repo')
+  expect(repo.log).toBe(saved)
+  for (const perk of ['extraRam', 'warmCache', 'cleanBuild', 'linter'] as const) repo = appReducer(repo, { type: 'buyPerk', perk })
+  expect(repo.game.notes).toEqual(['perksAfterRun'])
+  expect(repo.game.save).toBe(app.game.save)
+  expect(repo.game.save).toMatchObject({ bankedBounty: 200, perks: [] })
+  expect(repo.log).toBe(saved)
+  const back = appReducer(repo, { type: 'closeRepo' })
+  expect(back.game.screen).toBe('title')
+  expect(back.log).toBe(saved)
+  const resumed = appReducer(back, { type: 'continueRun' })
+  expect(resumed.game.screen).toBe('fight')
+  expect(resumed.game).toEqual({ ...replayRun(save, saved!)!, saveFailed: false })
+})
+
+// Checks a report's concept link opens The Repo and comes back without touching the log, so a reload there resumes on the report.
+test('the repo opened from a report leaves the log on the report', () => {
+  let p = play(fromTitle({ ...freshSave(), bankedBounty: 90 }), { type: 'startRun', seed: 'repo-mid', difficulty: 'student' }, { type: 'enterRoom', roomId: 'start' })
+  p = playFight(p)
+  expect(p.state.screen).toBe('report')
+  let app = { game: p.state, log: p.log }
+  const log = app.log
+  app = appReducer(app, { type: 'openRepo', tier: 1 })
+  expect(app.game.screen).toBe('repo')
+  expect(app.log).toBe(log)
+  app = appReducer(app, { type: 'buyPerk', perk: 'warmCache' })
+  expect(app.game.save.bankedBounty).toBe(90)
+  expect(replayRun(app.game.save, app.log!)?.screen).toBe('report')
+  app = appReducer(app, { type: 'closeRepo' })
+  expect(app.game.screen).toBe('report')
+  expect(app.log).toBe(log)
+})
+
+// Checks a reload right after Pass on this room at a boss (Review Focus 5): the logged pass replays from storage onto the between floors screen with no floor counted, no Bug Bounty and no proof, and a pass at the Hydra ends the run, clears the log and banks once.
+test('passReplaysAfterReload', () => {
+  expect(shouldLog({ type: 'passRoom' })).toBe(true)
+  const atBoss = playUntil('log-pass', (s) => s.screen === 'typed' && s.roomId === 'boss')
+  const before = atBoss.state.run!
+  const passed = play(atBoss, { type: 'passRoom' })
+  expect(passed.log!.actions.at(-1)).toEqual({ type: 'passRoom' })
+  expect(passed.log!.check).toMatchObject({ screen: 'betweenFloors', roomId: 'boss', floor: 1 })
+
+  const storage = memoryStorage()
+  expect(writeSave(storage, passed.state.save)).toBe(true)
+  expect(writeRunLog(storage, passed.log!)).toBe(true)
+  const loaded = loadAppState(storage)
+  expect(loaded.log).toEqual(passed.log)
+  const resumed = appReducer(loaded, { type: 'continueRun' })
+  expect(resumed.game).toEqual({ ...passed.state, saveFailed: false })
+  expect(resumed.game.screen).toBe('betweenFloors')
+  expect(resumed.game.report).toBeNull()
+  expect(resumed.game.run).toMatchObject({ floor: 1, floorsCleared: 0, bounty: before.bounty, provedTiers: before.provedTiers, passedTyped: true })
+
+  let app = appReducer(resumed, { type: 'descend' })
+  for (let guard = 0; guard < 300 && !(app.game.screen === 'typed' && app.game.roomId === 'f2-boss'); guard++) {
+    const p = autoStep({ state: app.game, log: app.log })
+    app = { game: p.state, log: p.log }
+  }
+  expect(app.game.roomId).toBe('f2-boss')
+  const beforeHydra = app.game.run!
+  const bankAtStart = app.game.save.bankedBounty
+  app = appReducer(app, { type: 'passRoom' })
+  expect(app.game.screen).toBe('runEnd')
+  expect(app.game.outcome).toBe('won')
+  expect(app.game.run).toMatchObject({ floorsCleared: 0, bounty: beforeHydra.bounty, provedTiers: beforeHydra.provedTiers })
+  expect(app.log).toBeNull()
+  expect(app.game.banked).toBeGreaterThan(0)
+  expect(app.game.save.bankedBounty).toBe(bankAtStart + app.game.banked)
+
+  const after = memoryStorage()
+  expect(writeSave(after, app.game.save)).toBe(true)
+  writeRunLog(after, passed.log!)
+  const reloaded = loadAppState(after)
+  expect(reloaded.log).toBeNull()
+  expect(reloaded.game.save.bankedBounty).toBe(app.game.save.bankedBounty)
 })

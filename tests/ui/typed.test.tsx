@@ -1,15 +1,18 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.3
- * Intent: Checks the typed round screen: the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output and the code keys.
- * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test.
+ * Date: 2026-12-16
+ * Version: 1.7
+ * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, a failed behavior row's why line, the Logic Bomb played by touch from its first wire to Continue, and on touch screens the layout that keeps Run code above the code keys row.
+ * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue. jsdom draws nothing, so the code keys layout is checked in two parts: the DOM shape its rules depend on (the run row and the keys row as children of the screen marked has-keys, only on a touch screen), and the stylesheet's rules themselves, read as text; the browser test measures the drawn boxes.
  */
+import { readFileSync } from 'node:fs'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '../../src/App.tsx'
 import type { ArenaHandle } from '../../src/arena/types.ts'
+import { TYPED_BUGS } from '../../src/core/bugs.ts'
+import type { Room } from '../../src/core/floor.ts'
 import { startTypedFight } from '../../src/core/typedFight.ts'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
 import { gameReducer, initialGame } from '../../src/game/flow.ts'
@@ -17,6 +20,8 @@ import type { GameState } from '../../src/game/flow.ts'
 import { TIMEOUT_MESSAGE } from '../../src/runner/messages.ts'
 import type { PythonRunner } from '../../src/runner/pythonRunner.ts'
 import type { RoundResult } from '../../src/runner/types.ts'
+import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
+import { TestList } from '../../src/screens/typed/TestList.tsx'
 import { memoryStorage } from './support/memoryStorage.ts'
 
 /** Text matchers skip the live region, which repeats notes for screen readers. */
@@ -154,6 +159,17 @@ test('a passed elite round shows the bug report after Continue', async () => {
   expect(screen.getByRole('heading', { level: 2, name: 'What it did' })).toBeInTheDocument()
 })
 
+// Checks a floor 2 boss room opens in the Hydra's voice: its name as the heading and the spec's intro, before its first head.
+test("a Hydra room shows the Hydra's name and intro", () => {
+  const base = typedRoom('boss')
+  const room: Room = { id: 'f2-boss', kind: 'boss', bugId: 'spaghettiHydra', next: [], challengeIds: ['hydra-1', 'hydra-2', 'hydra-3'] }
+  const typed = startTypedFight(room, { hp: base.run!.hp, maxHp: base.run!.maxHp }, 0)
+  renderTyped({ ...base, roomId: room.id, typed }, fakeRunner([]))
+  expect(screen.getByRole('heading', { level: 1, name: 'Spaghetti Code Hydra' })).toBeInTheDocument()
+  expect(screen.getByText(TYPED_BUGS.spaghettiHydra.intro)).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: 'Challenge 1 of 3' })).toBeInTheDocument()
+})
+
 // Checks the boss poses its three challenges one after another.
 test('the boss shows 3 challenges in order', async () => {
   const user = userEvent.setup()
@@ -170,6 +186,36 @@ test('the boss shows 3 challenges in order', async () => {
   await user.click(await screen.findByRole('button', { name: 'Next challenge' }, RUN_WAIT))
   expect(screen.getByRole('heading', { level: 2, name: 'Challenge 3 of 3' })).toBeInTheDocument()
   expect(editor().value).toMatch(/^def cut_until_red\(/)
+})
+
+// Makes a passing result for a challenge with one passed row for each of its value tests and behavior checks, as Pyodide answers.
+function passedRows(id: string): RoundResult {
+  const challenge = PYTHON_CHALLENGES[id]
+  return {
+    status: 'passed',
+    tests: challenge.valueTests.map((_, i) => ({ label: `test ${i + 1}`, passed: true, expected: 'ok', got: 'ok' })),
+    behavior: challenge.behaviorChecks.map((check) => ({ kind: check.kind, passed: true })) as RoundResult['behavior'],
+    stdout: '',
+  }
+}
+
+// Checks the phone path through the Logic Bomb: with the code keys showing, touch presses on Run code and Next challenge reach Continue on the last wire and then the report.
+test('touch presses on a phone take the Logic Bomb from wire 1 to Continue and the report', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener: () => {}, removeEventListener: () => {} }))
+  const user = userEvent.setup()
+  // Presses an element with a finger: touch down and up, as a phone does.
+  const tap = (target: Element) => user.pointer([{ keys: '[TouchA]', target }])
+  const wires = ['bomb-1', 'bomb-2', 'bomb-3']
+  const fake = fakeRunner(wires.map(passedRows))
+  renderTyped(typedRoom('boss'), fake)
+  expect(screen.getByRole('group', { name: 'Code keys' })).toBeInTheDocument()
+  for (const i of wires.keys()) {
+    expect(screen.getByRole('heading', { level: 2, name: `Challenge ${i + 1} of 3` })).toBeInTheDocument()
+    await tap(screen.getByRole('button', { name: 'Run code' }))
+    await tap(await screen.findByRole('button', { name: i + 1 < wires.length ? 'Next challenge' : 'Continue' }, RUN_WAIT))
+  }
+  expect(fake.calls.map((call) => call.id)).toEqual(wires)
+  expect(screen.getByRole('heading', { level: 2, name: 'What it did' })).toBeInTheDocument()
 })
 
 // Checks the count reaches 0 as soon as the only challenge passes, before Continue is pressed.
@@ -359,6 +405,42 @@ test('code keys insert a colon at the cursor and Tab inserts four spaces', async
   expect(box.value).toBe('def: add_bonus(text):\n        ')
 })
 
+// Returns the declarations of one rule in the typed screen's stylesheet, found by its exact selector, or an empty string when there is no such rule.
+function typedRule(selector: string): string {
+  const css = readFileSync('src/screens/typed/typed.css', 'utf8')
+  const start = css.indexOf(`\n${selector} {`)
+  return start === -1 ? '' : css.slice(start, css.indexOf('}', start))
+}
+
+// Checks that on a touch screen the run row and the code keys row are both direct children of the screen marked has-keys, the shape the phone layout's rules depend on.
+test('on a touch screen the run row and the code keys sit in the screen that leaves room for the keys', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener: () => {}, removeEventListener: () => {} }))
+  renderTyped(typedRoom('boss'), fakeRunner([]))
+  const row = screen.getByRole('button', { name: 'Run code' }).parentElement!
+  expect(row).toHaveClass('run-row')
+  expect(row.parentElement).toHaveClass('typed', 'has-keys')
+  expect(screen.getByRole('group', { name: 'Code keys' }).parentElement).toBe(row.parentElement)
+})
+
+// Checks that without a touch screen there is no code keys row and the screen leaves no room for one.
+test('with a mouse there are no code keys and no room kept for them', () => {
+  renderTyped(typedRoom('boss'), fakeRunner([]))
+  expect(screen.queryByRole('group', { name: 'Code keys' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Run code' }).closest('.typed')).not.toHaveClass('has-keys')
+})
+
+// Checks the stylesheet keeps Run code clear of the fixed code keys row: the row has one set height, the screen keeps that much room under it and in scroll padding, and the run row sticks just above the row on a paper background.
+test('the typed stylesheet keeps the run row above the code keys row', () => {
+  expect(typedRule(':root')).toContain('--code-keys-height:')
+  expect(typedRule('.code-keys')).toContain('height: var(--code-keys-height);')
+  expect(typedRule('.typed.has-keys')).toContain('padding-bottom: calc(var(--code-keys-height)')
+  expect(typedRule('html:has(.typed.has-keys)')).toContain('scroll-padding-bottom: calc(var(--code-keys-height)')
+  const run = typedRule('.typed.has-keys .run-row')
+  expect(run).toContain('position: sticky;')
+  expect(run).toContain('bottom: var(--code-keys-height);')
+  expect(run).toContain('background: var(--paper);')
+})
+
 // Checks Tab in the plain editor indents, and Escape then Tab moves on to the next control.
 test('Tab indents in the editor, and Escape then Tab leaves it', async () => {
   const user = userEvent.setup()
@@ -372,4 +454,38 @@ test('Tab indents in the editor, and Escape then Tab leaves it', async () => {
   await user.keyboard('{Escape}{Tab}')
   expect(box).not.toHaveFocus()
   expect(screen.getByText('In the editor, Tab indents. Press Escape, then Tab, to move on.')).toBeInTheDocument()
+})
+
+/** hydra-2's why line for a bites that copies bite's code. */
+const HYDRA_WHY = 'Copying the same code into two places is how spaghetti starts. Call bite() instead.'
+
+// Makes a hydra-2 result whose values all pass and whose callsFunction row has the given verdict and why line.
+function hydra2Result(passed: boolean, why?: string): RoundResult {
+  return {
+    status: passed ? 'passed' : 'failed',
+    tests: [{ label: 'bites([3])', passed: true, expected: '6', got: '6' }],
+    behavior: [{ kind: 'callsFunction', passed, ...(why === undefined ? {} : { why }) }],
+    stdout: '',
+  }
+}
+
+// Checks a failed behavior row shows its why line under the rule.
+test('a failed behavior row with a why line shows it', () => {
+  render(<TestList result={hydra2Result(false, HYDRA_WHY)} challenge={PYTHON_CHALLENGES['hydra-2']} shown={2} />)
+  const row = within(screen.getByRole('list', { name: 'Tests' })).getAllByRole('listitem')[1]
+  expect(row).toHaveTextContent(`Didn't pass bites() calls bite() ${HYDRA_WHY}`)
+  expect(within(row).getByText(HYDRA_WHY)).toHaveClass('test-why')
+})
+
+// Checks a failed behavior row with no why line shows only the rule, and a passed row holds its why line back.
+test('a behavior row without a why line, or one that passed, shows nothing extra', () => {
+  const { unmount } = render(<TestList result={hydra2Result(false)} challenge={PYTHON_CHALLENGES['hydra-2']} shown={2} />)
+  let row = within(screen.getByRole('list', { name: 'Tests' })).getAllByRole('listitem')[1]
+  expect(row).toHaveTextContent(/^Didn't pass bites\(\) calls bite\(\)$/)
+  expect(row.querySelector('.test-why')).toBeNull()
+  unmount()
+  render(<TestList result={hydra2Result(true, HYDRA_WHY)} challenge={PYTHON_CHALLENGES['hydra-2']} shown={2} />)
+  row = within(screen.getByRole('list', { name: 'Tests' })).getAllByRole('listitem')[1]
+  expect(row).toHaveTextContent(/^Passed bites\(\) calls bite\(\)$/)
+  expect(screen.queryByText(HYDRA_WHY)).toBeNull()
 })

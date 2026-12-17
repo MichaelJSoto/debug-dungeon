@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.1
- * Intent: The senior dev's sticky notes for the tutorial run: one lesson for each tutorial room, a second note for the moth once the first card is played, one for the first look at the map and one for the end of the tutorial.
- * Decision: Every note teaches one thing in at most three short lines, in a friendly, dry voice that is on the player's side; the bugs get the jokes and the player never does. Notes are plain data keyed by room id, so the screens only choose which key to show and a test can read every note at once.
+ * Date: 2026-12-16
+ * Version: 1.3
+ * Intent: The senior dev's sticky notes: one lesson for each tutorial room, a second note for the moth once the first card is played, one for the first look at the map, one for the end of the tutorial, and one for the walk down between floors.
+ * Decision: Every note teaches one thing in at most three short lines, in a friendly, dry voice that is on the player's side; the bugs get the jokes and the player never does. Notes are plain data keyed by room id, so the screens only choose which key to show and a test can read every note at once. The between-floors note shows after a beaten boss and after a passed one, so it says floor 1 is behind you, never that it is clean.
  */
 
 /** One sticky note: the lesson in a few words, then up to three short lines. */
@@ -12,7 +12,7 @@ export interface SeniorDevNote {
   lines: string[]
 }
 
-/** Every senior dev note, keyed by the tutorial room it belongs to, plus map-first and run-end-first. */
+/** Every senior dev note, keyed by the tutorial room it belongs to, plus map-first, run-end-first and between-floors. */
 export const SENIOR_DEV_NOTES: Record<string, SeniorDevNote> = {
   'map-first': {
     lesson: 'The floor map',
@@ -83,6 +83,14 @@ export const SENIOR_DEV_NOTES: Record<string, SeniorDevNote> = {
     lines: [
       'That was your first day. Every run teaches the next one.',
       'New run starts a real floor, with rooms you pick yourself.',
+    ],
+  },
+  'between-floors': {
+    lesson: 'Down to floor 2',
+    lines: [
+      'Floor 1 is behind you. Floor 2 is older code, and older code has had time to tangle.',
+      'Down there the tickets are about lists, functions and errors, and a Hydra made of spaghetti waits at the end.',
+      'Same habit as up here: read the next move, then plan your program.',
     ],
   },
 }

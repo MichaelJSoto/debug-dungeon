@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Shows this turn's program as the real Python the cards write, lights up the running line during playback, and offers Take back for the last card.
- * Decision: Only the last card can be taken back, which matches how the engine builds a program, so the button names that card's code. On a phone the panel is a strip that shows the newest line and opens on a tap; it opens by itself while a turn plays so the lit line can be seen. An armed null pointer is warned about here, above the lines, because the bug's header has already moved on to its next move by the turn the null pointer hits, and this is where the player's first card lands.
+ * Version: 1.2
+ * Intent: Shows this turn's program as the real Python the cards write, lights up the running line during playback, greys the lines a raise keeps from running, and offers Take back for the last card.
+ * Decision: Only the last card can be taken back, which matches how the engine builds a program, so the button names that card's code. On a phone the panel is a strip that shows the newest line and opens on a tap; it opens by itself while a turn plays so the lit line can be seen. An armed null pointer is warned about here, above the lines, because the bug's header has already moved on to its next move by the turn the null pointer hits, and this is where the player's first card lands. A greyed line also says "never runs" to screen readers, so the meaning is never in the color alone.
  */
 import { useId, useState } from 'react'
 import type { ProgramLine } from '../../core/program.ts'
@@ -48,8 +48,14 @@ export function ProgramPanel(props: {
       ) : (
         <ol className="program-lines">
           {props.lines.map((line, i) => (
-            <li key={i} aria-current={props.current === i ? 'step' : undefined} className={i === newest ? 'newest' : undefined}>
+            <li
+              key={i}
+              aria-current={props.current === i ? 'step' : undefined}
+              className={i === newest ? 'newest' : undefined}
+              data-unreached={line.unreached || undefined}
+            >
               <code>{line.text}</code>
+              {line.unreached && <span className="visually-hidden">, never runs</span>}
             </li>
           ))}
         </ol>
