@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks the card fight screen in a real browser on laptop, tablet and phone sizes: the layout fits, the arena draws, a turn plays out, and a screenshot is kept of each; with the Linter perk, the taller bug header still leaves a card and End turn on screen.
- * Decision: The fight test page opens the real app on the tutorial's moth fight, so these checks run through the real game flow, the real Phaser arena and the site's Content Security Policy.
+ * Decision: The fight test page opens the real app on the tutorial's moth fight, so these checks run through the real game flow, the real Phaser arena and the site's Content Security Policy. The fight screen now loads on its own after the page, so a key press waits for the moth's note and a playable card first; a player can't press before the screen is there, and a press sent earlier would be lost.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -89,6 +89,8 @@ test('End turn is on screen under every tutorial fight note', async ({ page }) =
       await expect(endTurn, `End turn under the ${room} note at ${name}`).toBeInViewport({ ratio: 1 })
     }
     await page.goto('/?tutorial&room=tut-moth')
+    await expect(page.locator('[data-note="tut-moth"]')).toBeVisible()
+    await expect(page.locator('.hand .card[data-playable="true"]').first()).toBeVisible()
     await page.keyboard.press('1')
     await expect(page.locator('[data-note="tut-moth-intent"]')).toBeVisible()
     await expect(endTurn, `End turn under the second moth note at ${name}`).toBeInViewport({ ratio: 1 })
