@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.7
  * Intent: Checks the run log: a run in progress is kept as its own list of actions and played back to the same state after a reload, on either floor, and a log from v0.3.0 (before floor 2) still replays on floor 1 or is dropped, never banked twice; the perks a run starts with are logged in its startRun, buying a perk is never logged and is refused while a run is saved; and Pass on this room is logged and replays after a reload.
- * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run.
+ * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run. Version 1.4 (stage 5, Task 8): a run is three floors long, so a log can be on floor 3, and two logs recorded by v0.4.0 itself (tests/unit/fixtures/runLogV040.ts) are checked: one saved a turn into floor 2's first fight replays and goes on down to floor 3, and one saved on the Hydra's report is dropped whole with the dropped-run note once v0.4.0 banked the run or logged its Continue, never banked twice; one that was never banked replays only to the report, whose Continue now walks down to floor 3. Version 1.5: the Hydra's report check is split in two, named for what each asserts: a banked or past-Continue log is dropped, and an unbanked one replays and goes down to floor 3. Version 1.6 (stage 5, Task 9): askDuck is logged and a replay spends the same ducks, and a v0.4.0 log, which never knew ducks, replays with none. Version 1.7 (stage 5, Task 10 fix): an ask logged with its code is read back and replays with the same code, an ask with no code (as Task 9 logged it) is still read and replays, and an ask whose code isn't text is not read as a run log.
  */
 import { expect, test } from 'vitest'
 import { DEFAULT_SAVE, writeSave } from '../../src/core/save.ts'
@@ -27,6 +27,7 @@ import {
 import type { RunLog } from '../../src/game/runLog.ts'
 import { appReducer, loadAppState } from '../../src/app/appState.ts'
 import { greedyPlays } from '../support/greedyPlayer.ts'
+import { V040_FLOOR2_FIGHT_LOG, V040_HYDRA_REPORT_LOG } from './fixtures/runLogV040.ts'
 
 /** The build version the tests log under. */
 const BUILD = '0.3.0+test'
@@ -445,7 +446,7 @@ test('the repo opened from a report leaves the log on the report', () => {
   expect(app.log).toBe(log)
 })
 
-// Checks a reload right after Pass on this room at a boss (Review Focus 5): the logged pass replays from storage onto the between floors screen with no floor counted, no Bug Bounty and no proof, and a pass at the Hydra ends the run, clears the log and banks once.
+// Checks a reload right after Pass on this room at a boss (Review Focus 5): the logged pass replays from storage onto the between floors screen with no floor counted, no Bug Bounty and no proof, a pass at the Hydra walks down again with nothing banked, and a pass at the Memory Leak ends the run, clears the log and banks once.
 test('passReplaysAfterReload', () => {
   expect(shouldLog({ type: 'passRoom' })).toBe(true)
   const atBoss = playUntil('log-pass', (s) => s.screen === 'typed' && s.roomId === 'boss')
@@ -474,9 +475,21 @@ test('passReplaysAfterReload', () => {
   const beforeHydra = app.game.run!
   const bankAtStart = app.game.save.bankedBounty
   app = appReducer(app, { type: 'passRoom' })
+  expect(app.game.screen).toBe('betweenFloors')
+  expect(app.game.run).toMatchObject({ floorsCleared: 0, bounty: beforeHydra.bounty, provedTiers: beforeHydra.provedTiers })
+  expect(app.game.save.bankedBounty).toBe(bankAtStart)
+  expect(replayRun(app.game.save, app.log!)).toEqual(app.game)
+  app = appReducer(app, { type: 'descend' })
+  for (let guard = 0; guard < 300 && !(app.game.screen === 'typed' && app.game.roomId === 'f3-boss'); guard++) {
+    const p = autoStep({ state: app.game, log: app.log })
+    app = { game: p.state, log: p.log }
+  }
+  expect(app.game.roomId).toBe('f3-boss')
+  const beforeLeak = app.game.run!
+  app = appReducer(app, { type: 'passRoom' })
   expect(app.game.screen).toBe('runEnd')
   expect(app.game.outcome).toBe('won')
-  expect(app.game.run).toMatchObject({ floorsCleared: 0, bounty: beforeHydra.bounty, provedTiers: beforeHydra.provedTiers })
+  expect(app.game.run).toMatchObject({ floorsCleared: 0, bounty: beforeLeak.bounty, provedTiers: beforeLeak.provedTiers })
   expect(app.log).toBeNull()
   expect(app.game.banked).toBeGreaterThan(0)
   expect(app.game.save.bankedBounty).toBe(bankAtStart + app.game.banked)
@@ -487,4 +500,135 @@ test('passReplaysAfterReload', () => {
   const reloaded = loadAppState(after)
   expect(reloaded.log).toBeNull()
   expect(reloaded.game.save.bankedBounty).toBe(app.game.save.bankedBounty)
+})
+
+// Checks a run log v0.4.0 saved a turn into floor 2's first fight (Review Focus 4): it replays on floor 2, carries on with its next step logged, and goes on down to floor 3 with every step replaying.
+test('v04FloorTwoLogReplays', () => {
+  const storage = memoryStorage()
+  storage.setItem(RUN_LOG_KEY, V040_FLOOR2_FIGHT_LOG)
+  const log = readRunLog(storage)
+  expect(log).not.toBeNull()
+  expect(log!.check).toMatchObject({ screen: 'fight', roomId: 'f2-start', floor: 2 })
+  const resumed = replayRun(freshSave(), log!)
+  expect(resumed).not.toBeNull()
+  expect(resumed!.run!.floor).toBe(2)
+  expect(resumed!.run!.ducks).toBe(0)
+
+  const loaded = loadAppState(storage)
+  expect(loaded.game.notes).toEqual([])
+  let app = appReducer(loaded, { type: 'continueRun' })
+  expect(app.game.screen).toBe('fight')
+  expect(app.game.roomId).toBe('f2-start')
+  for (let guard = 0; guard < 300 && !(app.game.screen === 'map' && app.game.run!.floor === 3); guard++) {
+    const p = autoStep({ state: app.game, log: app.log })
+    app = { game: p.state, log: p.log }
+  }
+  expect(app.game.run).toMatchObject({ floor: 3, floorsCleared: 2 })
+  expect(app.log!.check).toMatchObject({ screen: 'map', roomId: null, floor: 3 })
+  expect(replayRun(app.game.save, app.log!)).toEqual(app.game)
+})
+
+// Checks a run log v0.4.0 saved on the Hydra's report (Review Focus 4) is dropped whole with the dropped-run note once v0.4.0 banked the run, with the bank left put, and is refused once it went on past the Hydra's Continue.
+test('a v0.4.0 Hydra report log that was banked or went past Continue is dropped', () => {
+  const old = JSON.parse(V040_HYDRA_REPORT_LOG) as RunLog
+  expect(old.check).toMatchObject({ screen: 'report', roomId: 'f2-boss', floor: 2 })
+
+  const bankedByOldBuild = { ...freshSave(), bankedBounty: old.bankedAtStart + 140 }
+  expect(replayRun(bankedByOldBuild, old)).toBeNull()
+  const storage = memoryStorage()
+  expect(writeSave(storage, bankedByOldBuild)).toBe(true)
+  storage.setItem(RUN_LOG_KEY, V040_HYDRA_REPORT_LOG)
+  const loaded = loadAppState(storage)
+  expect(loaded.game.notes).toEqual(['runDropped'])
+  expect(loaded.log).toBeNull()
+  expect(loaded.game.screen).toBe('title')
+  expect(loaded.game.save.bankedBounty).toBe(140)
+  expect(readRunLog(storage)).toBeNull()
+
+  const pastContinue: RunLog = { ...old, actions: [...old.actions, { type: 'continue' }], check: { ...old.check, screen: 'runEnd' } }
+  expect(replayRun(freshSave(), pastContinue)).toBeNull()
+  const unbankedStorage = memoryStorage()
+  unbankedStorage.setItem(RUN_LOG_KEY, JSON.stringify(pastContinue))
+  expect(loadAppState(unbankedStorage).game.notes).toEqual(['runDropped'])
+})
+
+// Checks a run log v0.4.0 saved on the Hydra's report and never banked replays only to the report, whose Continue walks down to floor 3 banking nothing.
+test('an unbanked v0.4.0 Hydra report log replays and its Continue goes down to floor 3', () => {
+  const old = JSON.parse(V040_HYDRA_REPORT_LOG) as RunLog
+  expect(old.check).toMatchObject({ screen: 'report', roomId: 'f2-boss', floor: 2 })
+  const replayed = replayRun(freshSave(), old)
+  expect(replayed).not.toBeNull()
+  expect(replayed!.screen).toBe('report')
+  const onward = gameReducer(replayed!, { type: 'continue' })
+  expect(onward.screen).toBe('betweenFloors')
+  expect(onward.run).toMatchObject({ floor: 2, floorsCleared: 2 })
+  expect(onward.save.bankedBounty).toBe(0)
+})
+
+// Checks a log saved on floor 3 is read back and replays, with floor 3 in its checkpoint.
+test('a run on floor 3 replays', () => {
+  let p = playUntil('log-floor-3', (s) => s.screen === 'map' && s.run!.floor === 3)
+  p = play(p, { type: 'enterRoom', roomId: 'f3-start' })
+  expect(p.log!.check).toMatchObject({ screen: 'fight', roomId: 'f3-start', floor: 3 })
+  const storage = memoryStorage()
+  expect(writeRunLog(storage, p.log!)).toBe(true)
+  const read = readRunLog(storage)
+  expect(read).toEqual(p.log)
+  expect(replayRun(p.state.save, read!)).toEqual(p.state)
+})
+
+// Checks askDuck is logged and a reload replays it: the tutorial's free duck is spent on a failed run and stays spent.
+test('askDuckReplays', () => {
+  expect(shouldLog({ type: 'askDuck' })).toBe(true)
+  let p = play(fromTitle(), { type: 'startTutorial' }, { type: 'enterRoom', roomId: 'tut-moth' })
+  p = playFight(p)
+  for (let i = 0; i < 5 && p.state.screen !== 'map'; i++) {
+    p = play(p, p.state.screen === 'reward' ? { type: 'chooseReward', pick: 'skip' } : { type: 'continue' })
+  }
+  p = play(p, { type: 'enterRoom', roomId: reachable(p.state)[0] })
+  expect(p.state.screen).toBe('typed')
+  expect(p.state.run!.ducks).toBe(1)
+  const challenge = PYTHON_CHALLENGES[p.state.typed!.challengeIds[0]]
+  const pass = passFor(challenge)
+  const failed: RoundResult = { ...pass, status: 'failed', tests: pass.tests.map((t, i) => (i === 0 ? { ...t, passed: false, got: 'no' } : t)) }
+  p = play(p, { type: 'typedStart', nowMs: 0 }, { type: 'typedResult', result: failed, nowMs: 1000 }, { type: 'askDuck' })
+  expect(p.state.run!.ducks).toBe(0)
+  expect(p.log!.actions.at(-1)).toEqual({ type: 'askDuck' })
+  const replayed = replayRun(p.state.save, p.log!)
+  expect(replayed).toEqual(p.state)
+  expect(replayed!.run!.ducks).toBe(0)
+  expect(replayed!.typed!.duckAsked).toBe(true)
+})
+
+// Checks an ask logged with its run's code is read back and replays with that code, an older ask with no code still replays, and a code that isn't text is refused.
+test('askDuckWithCodeReplays', () => {
+  let p = play(fromTitle(), { type: 'startTutorial' }, { type: 'enterRoom', roomId: 'tut-moth' })
+  p = playFight(p)
+  for (let i = 0; i < 5 && p.state.screen !== 'map'; i++) {
+    p = play(p, p.state.screen === 'reward' ? { type: 'chooseReward', pick: 'skip' } : { type: 'continue' })
+  }
+  p = play(p, { type: 'enterRoom', roomId: reachable(p.state)[0] })
+  const pass = passFor(PYTHON_CHALLENGES[p.state.typed!.challengeIds[0]])
+  const failed: RoundResult = { ...pass, status: 'failed', tests: pass.tests.map((t, i) => (i === 0 ? { ...t, passed: false, got: 'no' } : t)) }
+  const before = play(p, { type: 'typedStart', nowMs: 0 }, { type: 'typedResult', result: failed, nowMs: 1000 })
+  const withCode = play(before, { type: 'askDuck', code: 'def f():\n    return 1' })
+  const storage = memoryStorage()
+  expect(writeRunLog(storage, withCode.log!)).toBe(true)
+  const read = readRunLog(storage)
+  expect(read!.actions.at(-1)).toEqual({ type: 'askDuck', code: 'def f():\n    return 1' })
+  const replayed = replayRun(withCode.state.save, read!)
+  expect(replayed).toEqual(withCode.state)
+  expect(replayed!.typed!.duckCode).toBe('def f():\n    return 1')
+  const older = play(before, { type: 'askDuck' })
+  const oldStorage = memoryStorage()
+  writeRunLog(oldStorage, older.log!)
+  const oldReplay = replayRun(older.state.save, readRunLog(oldStorage)!)
+  expect(oldReplay!.run!.ducks).toBe(0)
+  expect(oldReplay!.typed!.duckAsked).toBe(true)
+  expect(oldReplay!.typed!.duckCode).toBeUndefined()
+  for (const code of [3, null, ['x']]) {
+    const bad = memoryStorage()
+    bad.setItem(RUN_LOG_KEY, JSON.stringify({ ...withCode.log!, actions: [...withCode.log!.actions.slice(0, -1), { type: 'askDuck', code }] }))
+    expect(readRunLog(bad)).toBeNull()
+  }
 })

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-17
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks the floor map screen: its heading, which rooms can be entered, how each room is named, the boss room's icon on each floor, moving between rooms with the arrow keys, entering a room, and the deck list.
- * Decision: Runs start through the real game flow with a fixed seed, so the map is a real floor; the arena is faked because entering a fight here only needs the fight screen's heading.
+ * Decision: Runs start through the real game flow with a fixed seed, so the map is a real floor; the arena is faked because entering a fight here only needs the fight screen's heading. Version 1.3 (stage 5, Task 8): floor 3's map is headed "Floor 3 map" and its boss room draws the Memory Leak, not the Hydra or the bomb.
  */
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -140,4 +140,20 @@ test('the boss room icon on floor 2 is not the bomb from floor 1', () => {
   renderMap(down)
   expect(screen.getByRole('heading', { level: 1, name: 'Floor 2 map' })).toBeInTheDocument()
   expect(bossIcon()).not.toBe(bomb)
+})
+
+// Checks floor 3's map names its floor and its boss room draws the Memory Leak's drip, not floor 2's Hydra or floor 1's bomb.
+test('floor 3 has its own heading and its own boss icon', () => {
+  renderMap(newRun())
+  const bomb = bossIcon()
+  cleanup()
+  const two = gameReducer({ ...newRun(), screen: 'betweenFloors' }, { type: 'descend' })
+  renderMap(two)
+  const hydra = bossIcon()
+  cleanup()
+  const three = gameReducer({ ...two, screen: 'betweenFloors' }, { type: 'descend' })
+  renderMap(three)
+  expect(screen.getByRole('heading', { level: 1, name: 'Floor 3 map' })).toBeInTheDocument()
+  expect(bossIcon()).not.toBe(bomb)
+  expect(bossIcon()).not.toBe(hydra)
 })

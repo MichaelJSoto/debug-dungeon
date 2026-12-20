@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.2
+ * Version: 1.3
  * Intent: Unit tests for run state: the starter run, fight rewards, rest and between floors healing, Bug Bounty banking (Warm cache's starting Bug Bounty left out) and proving tiers.
- * Decision: Tests use the exact numbers from the plan, so a balance change shows up as a failing test before it reaches a player.
+ * Decision: Tests use the exact numbers from the plan, so a balance change shows up as a failing test before it reaches a player. Version 1.3 (stage 5, Task 8): a run can stand on floor 3, and a run that clears all three floors banks its base plus 30%.
  */
 import { expect, test } from 'vitest'
 import { BETWEEN_FLOORS_HEAL_PERCENT, bankOnEnd, fightReward, healBetweenFloors, newRun, proveTiers, rest } from '../../src/core/run.ts'
@@ -103,4 +103,11 @@ test('warmCacheIsNotBanked', () => {
   expect(bankOnEnd({ ...warm, bounty: 115, floorsCleared: 2 })).toBe(70)
   expect(bankOnEnd({ ...warm, bounty: 5 })).toBe(0)
   expect(bankOnEnd({ ...newRun('s', 'beginner'), bounty: 115 })).toBe(57)
+})
+
+// Checks a run that clears all three floors banks the base plus 30%: 80 of 100 on Beginner, 55 on Student.
+test('a three-floor run banks the base plus 30%', () => {
+  const run = { ...newRun('bank-3', 'beginner'), floor: 3 as const, bounty: 100, floorsCleared: 3 }
+  expect(bankOnEnd(run)).toBe(80)
+  expect(bankOnEnd({ ...run, difficulty: 'student' })).toBe(55)
 })

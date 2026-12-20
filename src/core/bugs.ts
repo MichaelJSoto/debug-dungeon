@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.6
- * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent and for an interrupted bug, the floor 1 and floor 2 card bug data, the tougher floor 2 copies of the floor 1 bugs, and the typed-round bugs of both floors with their names and opening lines.
- * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth. The floor 2 spider is its own typed id (spiderEggs) with the floor 1 spider's name, so it can have its own list-version intro, sketch and report while the player still meets the same spider. upcomingIntents is the Linter perk's look ahead: the moves the bug will make, in order. A turn skipped by a raise is not a move and leaves the bug's place in its list where it was, so the look ahead after a skip starts at the move that was skipped.
+ * Version: 2.0
+ * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent and for an interrupted bug, the floor 1, floor 2 and floor 3 card bug data, the tougher copies of earlier bugs, the live Topple words, and the typed-round bugs of all three floors with their names and opening lines.
+ * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth. The floor 2 spider is its own typed id (spiderEggs) with the floor 1 spider's name, so it can have its own list-version intro, sketch and report while the player still meets the same spider. upcomingIntents is the Linter perk's look ahead: the moves the bug will make, in order. A turn skipped by a raise is not a move and leaves the bug's place in its list where it was, so the look ahead after a skip starts at the move that was skipped. Version 1.7 (stage 5): floor 3 adds the Stack Overflow Ogre (Stack, Stack, Topple) and the Heisenbug (Vanish, Attack 6). A Topple's damage depends on the plates the player carries when it lands, so its header words come from toppleText, worked out from the fight state; the BugDef's own topple words are the general form, for the Linter's look ahead, where the count is not known yet. toughen changes only attacks and races, so a Topple keeps 4 a plate and Vanish stays Vanish. Version 1.8 (stage 5, Task 7): floor 3's typed bugs join TYPED_BUGS with the intros spec section 3 gives them, word for word: the Recursion Wraith, the Boilerplate Golem and the Dangling File Ghost (its elites, one picked by seed) and the Memory Leak (its boss). Version 1.9 (stage 5, Task 8): a typed bug may carry damageRise, how much each miss in its fight adds to the next miss's cost; only the Memory Leak has one (2), so its misses cost 5, 7, 9 and every other typed fight keeps its flat cost. Version 2.0 (stage 5, Task 12 fix round 1): floor 3's numbers come down so the floor is hard but not a wall in the balance runs: the Ogre has 26 HP (Topple still 4 a plate), the Heisenbug 16 HP and Attack 5 (its words say 5), and the Memory Leak's rise is 1, so its misses cost 4, 5, 6.
  */
 import type { FightState } from './fight.ts'
 
@@ -16,27 +16,50 @@ export type Intent =
   | { kind: 'loopHeal'; amount: number }
   | { kind: 'shove' }
   | { kind: 'race'; amount: number }
+  | { kind: 'stack' }
+  | { kind: 'topple'; perPlate: number }
+  | { kind: 'vanish' }
 
 /** What a bug's header says in place of its next move when a raise KeyboardInterrupt will make it skip that move. */
 export const INTERRUPTED_TEXT = 'Interrupted: skips its next move.'
 
-/** Every card bug in the game, floor 1 and floor 2. */
-export type BugId = 'nullPointerBeetle' | 'syntaxSlug' | 'typoTermite' | 'infiniteLoopMoth' | 'indentationImp' | 'raceConditionRats'
+/** Every card bug in the game, floors 1 to 3. */
+export type BugId =
+  | 'nullPointerBeetle'
+  | 'syntaxSlug'
+  | 'typoTermite'
+  | 'infiniteLoopMoth'
+  | 'indentationImp'
+  | 'raceConditionRats'
+  | 'stackOverflowOgre'
+  | 'heisenbug'
 
-/** The bugs fought by typing real Python instead of playing cards: floor 1's spider and Logic Bomb, floor 2's three elites and the Hydra. */
-export type TypedBugId = 'offByOneSpider' | 'logicBomb' | 'typeErrorToad' | 'scopeCreep' | 'spiderEggs' | 'spaghettiHydra'
+/** The bugs fought by typing real Python instead of playing cards: floor 1's spider and Logic Bomb, floor 2's three elites and the Hydra, floor 3's three elites and the Memory Leak. */
+export type TypedBugId =
+  | 'offByOneSpider'
+  | 'logicBomb'
+  | 'typeErrorToad'
+  | 'scopeCreep'
+  | 'spiderEggs'
+  | 'spaghettiHydra'
+  | 'recursionWraith'
+  | 'boilerplateGolem'
+  | 'danglingFileGhost'
+  | 'memoryLeak'
 
 /** Any bug in the game, card or typed. */
 export type AnyBugId = BugId | TypedBugId
 
-/** A typed-round bug's name and the line it opens with. */
+/** A typed-round bug's name, the line it opens with, and how much each miss in its fight raises the next one's cost, if it does. */
 export interface TypedBugDef {
   id: TypedBugId
   name: string
   intro: string
+  /** HP each miss in the fight adds to the cost of the next miss; left out for a flat cost. */
+  damageRise?: number
 }
 
-/** The elites and bosses of both floors, fought in typed rounds; their challenges live in src/challenges. */
+/** The elites and bosses of all three floors, fought in typed rounds; their challenges live in src/challenges. */
 export const TYPED_BUGS: Record<TypedBugId, TypedBugDef> = {
   offByOneSpider: {
     id: 'offByOneSpider',
@@ -68,6 +91,27 @@ export const TYPED_BUGS: Record<TypedBugId, TypedBugDef> = {
     name: 'Spaghetti Code Hydra',
     intro: 'The Spaghetti Code Hydra has three heads, and every one is tangled with another. Untangle them one at a time.',
   },
+  recursionWraith: {
+    id: 'recursionWraith',
+    name: 'Recursion Wraith',
+    intro: 'The Recursion Wraith splits into a smaller copy of itself every time you hit it, forever, unless something tells it when to stop.',
+  },
+  boilerplateGolem: {
+    id: 'boilerplateGolem',
+    name: 'Boilerplate Golem',
+    intro: 'The Boilerplate Golem is built from five lines that could have been one. Say it in one line.',
+  },
+  danglingFileGhost: {
+    id: 'danglingFileGhost',
+    name: 'Dangling File Ghost',
+    intro: 'The Dangling File Ghost lives in every file that was opened and never closed. Open it so it closes itself.',
+  },
+  memoryLeak: {
+    id: 'memoryLeak',
+    name: 'Memory Leak',
+    intro: 'The Memory Leak is filling the room. Every time you leave something open, it rises.',
+    damageRise: 1,
+  },
 }
 
 /** A bug's fixed data: its HP, the intents it cycles through in order, and the words shown for each intent it uses. */
@@ -82,7 +126,7 @@ export interface BugDef {
   looping?: boolean
 }
 
-/** The four floor 1 bugs and the two floor 2 card bugs. */
+/** The four floor 1 bugs, the two floor 2 card bugs and the two floor 3 card bugs. */
 export const BUGS: Record<BugId, BugDef> = {
   nullPointerBeetle: {
     id: 'nullPointerBeetle',
@@ -144,6 +188,26 @@ export const BUGS: Record<BugId, BugDef> = {
       race: 'Two rats, in a random order: one bites for 4 damage, one gnaws away all your shield.',
     },
   },
+  stackOverflowOgre: {
+    id: 'stackOverflowOgre',
+    name: 'Stack Overflow Ogre',
+    hp: 26,
+    intents: [{ kind: 'stack' }, { kind: 'stack' }, { kind: 'topple', perPlate: 4 }],
+    intentText: {
+      stack: 'Stack: piles one more plate on you. Plates do nothing until they topple.',
+      topple: 'Topple: 4 damage for each plate on you.',
+    },
+  },
+  heisenbug: {
+    id: 'heisenbug',
+    name: 'Heisenbug',
+    hp: 16,
+    intents: [{ kind: 'vanish' }, { kind: 'attack', amount: 5 }],
+    intentText: {
+      vanish: "Vanish: your next program's print cards miss. Damage that doesn't print still lands.",
+      attack: 'Pops back into view and zaps you for 5 damage.',
+    },
+  },
 }
 
 /** How much a tougher copy multiplies a bug's HP by (rounded down). */
@@ -162,6 +226,14 @@ export function toughen(bug: BugDef): BugDef {
     return { ...intent, amount }
   })
   return { ...bug, hp: Math.floor(bug.hp * TOUGH_HP), intents, intentText }
+}
+
+// Writes the live Topple words: the damage per plate, the plates on the player right now, and what they add up to.
+export function toppleText(state: FightState): string {
+  const topple = state.bug.intents.find((intent) => intent.kind === 'topple')
+  const perPlate = topple?.kind === 'topple' ? topple.perPlate : 0
+  const plates = state.player.plates
+  return `Topple: ${perPlate} damage for each of your ${plates} ${plates === 1 ? 'plate' : 'plates'} (${perPlate * plates}).`
 }
 
 // Returns the next n moves the bug will make, in order from its current one and wrapping round its list; a turn a raise skips is not a move, so it shifts these a turn later without changing them.

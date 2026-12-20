@@ -1,9 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.7
+ * Version: 2.3
  * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, a failed behavior row's why line, the Logic Bomb played by touch from its first wire to Continue, and on touch screens the layout that keeps Run code above the code keys row.
- * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue. jsdom draws nothing, so the code keys layout is checked in two parts: the DOM shape its rules depend on (the run row and the keys row as children of the screen marked has-keys, only on a touch screen), and the stylesheet's rules themselves, read as text; the browser test measures the drawn boxes.
+ * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue. jsdom draws nothing, so the code keys layout is checked in two parts: the DOM shape its rules depend on (the run row and the keys row as children of the screen marked has-keys, only on a touch screen), and the stylesheet's rules themselves, read as text; the browser test measures the drawn boxes. Version 1.8 (stage 5, Task 7): each floor 3 typed bug opens its room in its own voice, with its name as the heading and its spec intro.
+ Version 1.9 (stage 5, Task 8): the Memory Leak's room shows its sketch with a water line that rises one level with each miss and says beside the test list what the next miss costs (4, then 5, then 6); the miss cost by Run code follows the same number, and no other room shows the leak.
+ Version 2.0 (stage 5): the sketch loads lazily, so the tests wait for it to appear while the words beside it never wait; a miss that loses the leak's fight leaves the next miss's cost out of the spoken summary. Version 2.1 (stage 5, Task 11): with a stand-in visual viewport, the screen carries the open keyboard's height as --keyboard-inset, and the stylesheet lifts both the sticky run row and the fixed code keys row by it, so Run code rises with the keys. Version 2.2 (stage 5, Task 11 fix): with a mouse the screen sets no --keyboard-inset at all, even when the visual viewport reports a keyboard's worth of lost height. Version 2.3 (stage 5, Task 12 fix round 1): the Leak's tuned numbers: a miss costs 4 and each miss adds 1, and the fight a miss loses starts at 4 HP.
  */
 import { readFileSync } from 'node:fs'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -168,6 +170,22 @@ test("a Hydra room shows the Hydra's name and intro", () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Spaghetti Code Hydra' })).toBeInTheDocument()
   expect(screen.getByText(TYPED_BUGS.spaghettiHydra.intro)).toBeInTheDocument()
   expect(screen.getByRole('heading', { level: 2, name: 'Challenge 1 of 3' })).toBeInTheDocument()
+})
+
+// Checks each floor 3 typed bug opens a room in its own voice: its name as the heading and the spec's intro, before its first challenge.
+test.each([
+  ['recursionWraith', 'Recursion Wraith', ['wraith-copies']],
+  ['boilerplateGolem', 'Boilerplate Golem', ['golem-parts']],
+  ['danglingFileGhost', 'Dangling File Ghost', ['ghost-lines']],
+  ['memoryLeak', 'Memory Leak', ['leak-1', 'leak-2', 'leak-3']],
+] as const)('a %s room shows its name and intro', (bugId, name, challengeIds) => {
+  const base = typedRoom('boss')
+  const room: Room = { id: 'f3-room', kind: 'boss', bugId, next: [], challengeIds: [...challengeIds] }
+  const typed = startTypedFight(room, { hp: base.run!.hp, maxHp: base.run!.maxHp }, 0)
+  renderTyped({ ...base, roomId: room.id, typed }, fakeRunner([]))
+  expect(screen.getByRole('heading', { level: 1, name })).toBeInTheDocument()
+  expect(screen.getByText(TYPED_BUGS[bugId].intro)).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: `Challenge 1 of ${challengeIds.length}` })).toBeInTheDocument()
 })
 
 // Checks the boss poses its three challenges one after another.
@@ -422,11 +440,15 @@ test('on a touch screen the run row and the code keys sit in the screen that lea
   expect(screen.getByRole('group', { name: 'Code keys' }).parentElement).toBe(row.parentElement)
 })
 
-// Checks that without a touch screen there is no code keys row and the screen leaves no room for one.
+// Checks that without a touch screen there is no code keys row, the screen leaves no room for one, and it sets no --keyboard-inset even when the visual viewport looks like a keyboard is open.
 test('with a mouse there are no code keys and no room kept for them', () => {
+  fakeViewport(300)
   renderTyped(typedRoom('boss'), fakeRunner([]))
   expect(screen.queryByRole('group', { name: 'Code keys' })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Run code' }).closest('.typed')).not.toHaveClass('has-keys')
+  const typedScreen = screen.getByRole('button', { name: 'Run code' }).closest('.typed') as HTMLElement
+  expect(typedScreen).not.toHaveClass('has-keys')
+  expect(typedScreen.style.getPropertyValue('--keyboard-inset')).toBe('')
+  expect(typedScreen).not.toHaveAttribute('style')
 })
 
 // Checks the stylesheet keeps Run code clear of the fixed code keys row: the row has one set height, the screen keeps that much room under it and in scroll padding, and the run row sticks just above the row on a paper background.
@@ -437,8 +459,40 @@ test('the typed stylesheet keeps the run row above the code keys row', () => {
   expect(typedRule('html:has(.typed.has-keys)')).toContain('scroll-padding-bottom: calc(var(--code-keys-height)')
   const run = typedRule('.typed.has-keys .run-row')
   expect(run).toContain('position: sticky;')
-  expect(run).toContain('bottom: var(--code-keys-height);')
+  expect(run).toContain('bottom: calc(var(--code-keys-height) + var(--keyboard-inset, 0px));')
   expect(run).toContain('background: var(--paper);')
+})
+
+// Makes a stand-in for the browser's visual viewport whose visible height leaves room for an on-screen keyboard of the given height, and lets a test change that height as a keyboard opens or closes.
+function fakeViewport(keyboard: number): { open(height: number): void } {
+  const viewport = new EventTarget() as EventTarget & { height: number; width: number; offsetTop: number; offsetLeft: number; scale: number }
+  Object.assign(viewport, { height: window.innerHeight - keyboard, width: window.innerWidth, offsetTop: 0, offsetLeft: 0, scale: 1 })
+  vi.stubGlobal('visualViewport', viewport)
+  return {
+    // Opens a keyboard of this height (0 closes it) and fires the resize a real keyboard fires.
+    open(height: number) {
+      act(() => {
+        viewport.height = window.innerHeight - height
+        viewport.dispatchEvent(new Event('resize'))
+      })
+    },
+  }
+}
+
+// Checks Run code rises with the code keys when an on-screen keyboard opens: the screen carries the keyboard's height for both rows, and the stylesheet lifts the sticky run row and the fixed keys row by it.
+test('runCodeRisesWithKeyboard', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener: () => {}, removeEventListener: () => {} }))
+  const keyboard = fakeViewport(300)
+  renderTyped(typedRoom('boss'), fakeRunner([]))
+  const typedScreen = screen.getByRole('button', { name: 'Run code' }).closest('.typed') as HTMLElement
+  expect(typedScreen.style.getPropertyValue('--keyboard-inset')).toBe('300px')
+  keyboard.open(0)
+  expect(typedScreen.style.getPropertyValue('--keyboard-inset')).toBe('0px')
+  keyboard.open(250)
+  expect(typedScreen.style.getPropertyValue('--keyboard-inset')).toBe('250px')
+  expect(typedRule('.typed.has-keys .run-row')).toContain('bottom: calc(var(--code-keys-height) + var(--keyboard-inset, 0px));')
+  expect(typedRule('.code-keys')).toContain('bottom: var(--keyboard-inset, 0px);')
+  expect(screen.getByRole('group', { name: 'Code keys' }).style.bottom).toBe('')
 })
 
 // Checks Tab in the plain editor indents, and Escape then Tab moves on to the next control.
@@ -488,4 +542,95 @@ test('a behavior row without a why line, or one that passed, shows nothing extra
   row = within(screen.getByRole('list', { name: 'Tests' })).getAllByRole('listitem')[1]
   expect(row).toHaveTextContent(/^Passed bites\(\) calls bite\(\)$/)
   expect(screen.queryByText(HYDRA_WHY)).toBeNull()
+})
+
+/** The Memory Leak's room on floor 3, with its three challenges. */
+const LEAK_ROOM: Room = { id: 'f3-boss', kind: 'boss', bugId: 'memoryLeak', next: [], challengeIds: ['leak-1', 'leak-2', 'leak-3'] }
+
+// Builds a game standing in the Memory Leak's room, at full HP unless given less.
+function leakRoom(hp?: number): GameState {
+  const base = typedRoom('boss', { hp })
+  const typed = startTypedFight(LEAK_ROOM, { hp: base.run!.hp, maxHp: base.run!.maxHp }, 0)
+  return { ...base, roomId: LEAK_ROOM.id, typed }
+}
+
+// Makes a failed leak-1 result: the first value test misses, the rest and the with check pass.
+function leakMiss(): RoundResult {
+  const c = PYTHON_CHALLENGES['leak-1']
+  return {
+    status: 'failed',
+    tests: c.valueTests.map((_, i) => ({ label: `test ${i + 1}`, passed: i !== 0, expected: "'a'", got: i === 0 ? "'a\\n'" : "'a'" })),
+    behavior: c.behaviorChecks.map((b) => ({ kind: b.kind, passed: true })),
+    stdout: '',
+  }
+}
+
+// Returns the water line's level on the leak's sketch.
+function waterLevel(): string | null {
+  return document.querySelector('.leak-sketch')?.getAttribute('data-level') ?? null
+}
+
+// Checks the leak's room shows its sketch with the water at the floor and says by Run code that a miss costs 4 and each miss adds 1, before anything has missed.
+test('the Memory Leak room shows its water line and the rising cost before the first miss', async () => {
+  renderTyped(leakRoom(), fakeRunner([]))
+  expect(screen.getByRole('heading', { level: 1, name: 'Memory Leak' })).toBeInTheDocument()
+  await waitFor(() => expect(waterLevel()).toBe('0'))
+  expect(document.querySelector('.leak-sketch')).toHaveAttribute('aria-hidden', 'true')
+  expect(screen.getByText('A miss costs 4 HP, and each miss adds 1 HP to the next one.')).toBeInTheDocument()
+  expect(screen.queryByText(/The leak rises/, { ignore: NOT_SHOWN })).toBeNull()
+})
+
+// Checks each miss in the leak's room costs the rising amount, raises the water a level, and says the next cost beside the test list and to screen readers.
+test('each leak miss raises the water and says the next miss costs more', async () => {
+  const user = userEvent.setup()
+  renderTyped(leakRoom(), fakeRunner([leakMiss(), leakMiss()]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent('The leak rises: the next miss costs 5.'), RUN_WAIT)
+  await waitFor(() => expect(screen.getByText('HP 36 of 40')).toBeInTheDocument(), RUN_WAIT)
+  const line = screen.getByText('The leak rises: the next miss costs 5', { ignore: NOT_SHOWN })
+  expect(line.closest('.leak')!.nextElementSibling).toHaveClass('results')
+  expect(within(line.closest('.leak')!.nextElementSibling as HTMLElement).getByRole('list', { name: 'Tests' })).toBeInTheDocument()
+  expect(waterLevel()).toBe('1')
+  expect(screen.getByText('A miss costs 5 HP, and each miss adds 1 HP to the next one.')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await waitFor(() => expect(screen.getByText('HP 31 of 40')).toBeInTheDocument(), RUN_WAIT)
+  expect(screen.getByText('The leak rises: the next miss costs 6', { ignore: NOT_SHOWN })).toBeInTheDocument()
+  expect(waterLevel()).toBe('2')
+})
+
+// Checks a miss that loses the leak's fight says only how the round went, with no next miss cost, since there is no next miss.
+test('a leak miss that loses the fight says nothing of the next miss', async () => {
+  const user = userEvent.setup()
+  renderTyped(leakRoom(4), fakeRunner([leakMiss()]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(/checks passed\.$/), RUN_WAIT)
+  expect(screen.getByTestId('live-region')).not.toHaveTextContent(/The leak rises/)
+})
+
+// Checks the water only moves by a transition on transform, which the global reduced motion rule turns off, so with reduced motion the line simply stands at its new level.
+test('the leak water line has no animation of its own and stills under reduced motion', () => {
+  const css = readFileSync('src/screens/typed/typed.css', 'utf8')
+  const rule = css.match(/\.leak-water \{[^}]*\}/)?.[0] ?? ''
+  expect(rule).toMatch(/transition: transform/)
+  expect(rule).not.toMatch(/animation/)
+  const global = readFileSync('src/ui/global.css', 'utf8')
+  expect(global).toMatch(/:root\[data-motion='reduced'\] \*,[^}]*transition-property: opacity, color, background-color, border-color !important;/)
+})
+
+// Checks no other typed room shows the leak's sketch or its rising line, and the Logic Bomb's miss cost stays flat.
+test('only the Memory Leak shows the leak', async () => {
+  const user = userEvent.setup()
+  const bomb = PYTHON_CHALLENGES['bomb-1']
+  const miss: RoundResult = {
+    status: 'failed',
+    tests: bomb.valueTests.map((_, i) => ({ label: `test ${i + 1}`, passed: i !== 0, expected: '1', got: '2' })),
+    behavior: bomb.behaviorChecks.map((b) => ({ kind: b.kind, passed: true })),
+    stdout: '',
+  }
+  renderTyped(typedRoom('boss'), fakeRunner([miss]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await waitFor(() => expect(screen.getByText('HP 34 of 40')).toBeInTheDocument(), RUN_WAIT)
+  expect(document.querySelector('.leak-sketch')).toBeNull()
+  expect(screen.queryByText(/The leak rises/)).toBeNull()
+  expect(screen.getByText('A miss costs 6 HP.')).toBeInTheDocument()
 })

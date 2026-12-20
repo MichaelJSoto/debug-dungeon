@@ -1,15 +1,18 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.6
+ * Date: 2026-12-20
+ * Version: 2.6
  * Intent: The typed round screen: the challenge in the speaker's voice, the Python editor, Run code, the test list with what went in, what was expected and what came out, hints, and every state the design asks for (booting, running, loop stopped, Python error, failed to load, long output).
- * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. The cost of a miss sits beside Run code, taken from the challenge itself, so the player knows it before pressing and the number can't drift from the rules. Checks left counts a pass as soon as it shows, even though the game flow only hears of it on Continue. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code. When the runner failed because a newer version is online, the new version note above the screen takes the place of the failed-to-load note. In a browser that can't run Python the unsupported note shows instead of booting, and Run code stays disabled and costs nothing; Pass on this room takes the accent there (Run code goes plain beside it), with a line saying a pass pays and proves nothing, in place of the miss cost, and Run code is described by the unsupported note so a screen reader hears why it does nothing. A runner that failed to load is not that browser: it keeps Try again and never offers the pass. Each test row plays a pass or fail sound as it ticks in, one sound for each tick (with reduced motion every row shows at once, so one sound says whether they all passed).
+ * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. The cost of a miss sits beside Run code, taken from the challenge itself, so the player knows it before pressing and the number can't drift from the rules. Checks left counts a pass as soon as it shows, even though the game flow only hears of it on Continue. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code. When the runner failed because a newer version is online, the new version note above the screen takes the place of the failed-to-load note. In a browser that can't run Python the unsupported note shows instead of booting, and Run code stays disabled and costs nothing; Pass on this room takes the accent there (Run code goes plain beside it), with a line saying a pass pays and proves nothing, in place of the miss cost, and Run code is described by the unsupported note so a screen reader hears why it does nothing. A runner that failed to load is not that browser: it keeps Try again and never offers the pass. Each test row plays a pass or fail sound as it ticks in, one sound for each tick (with reduced motion every row shows at once, so one sound says whether they all passed). Version 1.7 (stage 5, Task 8): the cost beside Run code is the fight's missCost, so it follows the Memory Leak's rise (4, then 5, then 6), and in the leak's room it adds how much each miss raises it. The leak's room shows its sketch just above the test list with the water raised a level for each miss, and after a miss the words "The leak rises: the next miss costs N" beside it; the water moves only when the round is settled, the same moment the HP drops. The round's spoken summary ends with the same line, so a screen reader hears the new cost when a miss lands. Version 1.8 (stage 5): the leak's sketch loads lazily, only in the Memory Leak's fight, so no other typed room (the tutorial's included) downloads Rough.js; the words "The leak rises: the next miss costs N" live here, outside the lazy part, so they show at once and never wait on the sketch, and a box of the sketch's size holds its place while it loads. When a miss loses the fight, the spoken summary leaves out the leak's next cost, since there is no next miss. Version 1.9 (stage 5, Task 10): the Rubber Duck. After a run that failed a test or a rule or stopped on an error (never a timeout or a blocked import, which have their own words), Ask the duck shows under the round's own note as a plain button, so Run code keeps the one accent, with the count beside it ("2 left") as its description; with no ducks it stays in view, off, with the reason in words, and a press only says the reason again. It stays off while a run is on its way and goes once the next run's tests tick in. The screen keeps the code each run was sent with beside its result, so the Duck quotes the line that failed even after the player edits; a result the screen didn't run itself (a run continued after a reload) has no code here, so the button stays hidden until the next run rather than quote the wrong code. Pressing it spends a duck through the game flow and opens the Duck's note, a lazy part fetched as soon as the button shows, so it usually opens at once; while it loads a stand-in says the duck is reading your code, a failed load says so with Try again, and focus moves to the note, since the button that had it is gone. The note stays until the next run starts. In the tutorial's first typed room, the senior dev's gift note sits under the lesson note and says what the duck is for. Version 2.0 (stage 5, Task 10 fix): the note survives a reload. askDuck carries the code the failed run was sent with and the typed fight keeps it, so the note is drawn from the game state (the round's last result and that code) whenever the duck was asked about it; the screen's own record of the code it sent only decides whether Ask shows before the first ask, and an ask from an older log with no code shows no note. A press loads the note's part first and spends the duck only once it has arrived, so a failed download keeps the button, says so and spends nothing; a press made stale by a new run spends nothing either. A note part that has arrived renders straight away, never through a fresh lazy wrapper, so the first open moves focus once, to the note's heading. A failed load after a reload says so; after Try again, focus goes to the stand-in and, if the load fails again, to the new Try again, and a note that broke after a press takes focus itself, so focus never drops to the page. The note's part is fetched ahead only when the run has a duck to spend. Version 2.1 (stage 5, Task 10 fix round 2): the note's component is held in state and changes only when a press succeeds (to the part that arrived) or Try again asks again (to a fresh lazy wrapper), never on an ordinary render, so a keystroke in the editor never swaps the lazy wrapper for the part and remounts the note, which would steal focus or drop it to the page. The heading takes focus once per open: the note says when it has, and the screen stops asking. A press whose load fails after a new Run code says nothing, as a stale press that loads spends nothing. Version 2.2 (stage 5, Task 11): on a touch screen the screen sets --keyboard-inset from the visual viewport, so Run code's sticky row and the code keys row both rise above an open on-screen keyboard, the way the code keys alone did before. Version 2.3 (stage 5, Task 10 fix round 3): the gift note's name is "Senior dev's note about your rubber duck", which does not contain the lesson note's name "Note from the senior dev" at all, so a screen reader's list of landmarks tells the two apart from the first word, and a search by name that matches part of a name (as a browser test's does) finds one note, not both. Version 2.4 (stage 5, Task 12 fix round 1): the Leak's tuned numbers read 4, then 5, then 6 in the note above; the screen still takes every cost from missCost, so nothing it draws changed. Version 2.5 (stage 5, final fix): the leak's sketch sits in a LoadBoundary of its own whose stand-ins, for a failed load and for a crash, are the box that holds its place, so a sketch that fails to load leaves the box and the rest of the room (the leak's words, the editor, the test list) works on, instead of the whole screen turning into "This screen didn't load". The sketch is decoration and the words carry the meaning, so its failure asks for no update check. The lazy wrapper is made once per mount of the screen, not once for the whole app, because React.lazy remembers a failed load; a later room asks the network again, and a sketch that has arrived is drawn straight away. Version 2.6 (stage 5): with no ducks left, Ask the duck looked exactly like a button that works, and only the line beside it said otherwise; it now also carries duck-out, which draws it dashed and soft like the Repo's off Buy, so it reads as off at a glance. It stays in view rather than hiding, so a player who runs out still learns the shop sells more. The brief off state while a run is on its way keeps the plain look, since ducks are left.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useId, useRef, useState } from 'react'
+import type { CSSProperties, ComponentProps, ComponentType } from 'react'
 import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
 import { TYPED_BUGS } from '../core/bugs.ts'
+import { DUCK_PRICE } from '../core/rewards.ts'
 import { starterCode } from '../core/starterCode.ts'
-import { FULL_HINT_COST, applyRound, checksLeft } from '../core/typedFight.ts'
+import { FULL_HINT_COST, applyRound, checksLeft, missCost, missRise } from '../core/typedFight.ts'
+import type { TypedFightState } from '../core/typedFight.ts'
 import { useGame } from '../app/GameProvider.tsx'
 import { useUpdateCheck } from '../app/useUpdateCheck.ts'
 import { UNSUPPORTED_NOTE } from '../app/support.ts'
@@ -18,12 +21,15 @@ import { useSound } from '../app/SoundProvider.tsx'
 import type { RoundResult } from '../runner/types.ts'
 import { Button } from '../ui/Button.tsx'
 import { announce } from '../ui/LiveRegion.tsx'
+import { LoadBoundary, loadFailed } from '../ui/LoadBoundary.tsx'
 import { StickyNote } from '../ui/StickyNote.tsx'
 import { DevNote } from './tutorial/DevNote.tsx'
 import { CodeEditor } from './typed/CodeEditor.tsx'
-import { CodeKeys, useCoarsePointer } from './typed/CodeKeys.tsx'
+import { CodeKeys, useCoarsePointer, useKeyboardInset } from './typed/CodeKeys.tsx'
 import { TestList, rowCount } from './typed/TestList.tsx'
 import type { EditorHandle } from './typed/editorTypes.ts'
+import { arrivedDuckNote, loadDuckNote } from './typed/loadDuckNote.ts'
+import type { DuckNoteModule } from './typed/loadDuckNote.ts'
 
 /** How long each test takes to tick in, in milliseconds. */
 export const TICK_MS = 150
@@ -46,6 +52,50 @@ export const PASS_TIP = 'A pass pays no Bug Bounty and proves nothing.'
 /** The tip under the editor. */
 export const EDITOR_TIP = 'In the editor, Tab indents. Press Escape, then Tab, to move on.'
 
+/** The Rubber Duck's button. */
+export const ASK_DUCK = 'Ask the duck'
+
+/** Why Ask the duck is off when the run has no ducks left. */
+export const NO_DUCKS = `No ducks left. The shop sells them for ${DUCK_PRICE} Bug Bounty.`
+
+/** The stand-in while the Duck's note loads. */
+export const DUCK_WAIT = 'The duck is reading your code...'
+
+/** What shows when the Duck's note failed to download. */
+export const DUCK_FAILED = "The duck's note didn't load."
+
+/** What shows when the Duck's note broke while showing. */
+export const DUCK_CRASHED = "The duck's note couldn't be shown."
+
+/** What a press of Ask the duck says when the note's part failed to download, so no duck was spent. */
+export const DUCK_ASK_FAILED = "The duck's note didn't load, so no duck was spent. Press Ask the duck to try again."
+
+/** The gift note's own name, apart from the lesson note above it and never containing that note's name, so a match on part of a name finds only one. */
+export const DUCK_GIFT_LABEL = "Senior dev's note about your rubber duck"
+
+/** The Memory Leak's sketch component. */
+type LeakSketchView = ComponentType<{ misses: number }>
+
+/** Where the leak's sketch comes from, loaded only when its fight opens so other typed rooms never download Rough.js; a test may swap load for one that holds or fails. */
+export const LEAK_SKETCH_LOADER = {
+  // Downloads the sketch's part.
+  load: (): Promise<{ LeakSketch: LeakSketchView }> => import('./typed/LeakSketch.tsx'),
+}
+
+/** The sketch once it has arrived, so a later room draws it at once with no stand-in. */
+let leakArrived: LeakSketchView | undefined
+
+// Gives the leak's sketch for one mount of the screen: the part itself once it has arrived, otherwise a fresh lazy wrapper, so a load that failed in an earlier room is asked for again.
+function leakSketchView(): LeakSketchView {
+  if (leakArrived) return leakArrived
+  return lazy(() =>
+    LEAK_SKETCH_LOADER.load().then((m) => {
+      leakArrived = m.LeakSketch
+      return { default: m.LeakSketch }
+    }, loadFailed),
+  )
+}
+
 /** Where the screen is in a round. */
 type Phase =
   | { kind: 'editing' }
@@ -53,6 +103,66 @@ type Phase =
   | { kind: 'revealing'; result: RoundResult; at: number; shown: number }
   | { kind: 'passed'; result: RoundResult; at: number }
   | { kind: 'failedToLoad' }
+
+/** A run the screen sent itself: its result and the code it was sent with. */
+interface SentRun {
+  result: RoundResult
+  code: string
+}
+
+/** The Duck's note component, whether the part itself or a lazy wrapper over its load. */
+type DuckNoteView = ComponentType<ComponentProps<DuckNoteModule['default']>>
+
+// Makes a lazy wrapper over the Duck's note's load, with a failed load marked as one; used only while the part hasn't arrived.
+function lazyDuckNote(): DuckNoteView {
+  return lazy(() => loadDuckNote().catch(loadFailed))
+}
+
+// Says the Duck's note failed to load, with Try again, which takes focus when the note area had it; otherwise the failure is announced.
+function DuckLoadFailed({ focus, onRetry }: { focus: boolean; onRetry: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  // Puts focus on Try again, since the stand-in that had it is gone, or announces the failure when nothing there had focus.
+  useEffect(() => {
+    if (focus) ref.current?.focus()
+    else announce(DUCK_FAILED)
+  }, [focus])
+  return (
+    <StickyNote tone="warn">
+      {DUCK_FAILED}{' '}
+      <Button ref={ref} variant="plain" onClick={onRetry}>
+        Try again
+      </Button>
+    </StickyNote>
+  )
+}
+
+// Says the Duck's note broke while showing, taking focus when the note area had it, so focus never drops to the page.
+function DuckCrashed({ focus }: { focus: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  // Takes focus from the note that broke.
+  useEffect(() => {
+    if (focus) ref.current?.focus()
+  }, [focus])
+  return (
+    <div ref={ref} tabIndex={-1} className="duck-crashed">
+      <StickyNote tone="warn">{DUCK_CRASHED}</StickyNote>
+    </div>
+  )
+}
+
+// Says the duck is reading the code while its note loads, taking focus when the note was just asked for.
+function DuckWait({ focus }: { focus: boolean }) {
+  const ref = useRef<HTMLParagraphElement>(null)
+  // Takes focus from the button that went away.
+  useEffect(() => {
+    if (focus) ref.current?.focus()
+  }, [focus])
+  return (
+    <p ref={ref} tabIndex={-1} className="note note-info duck-wait">
+      {DUCK_WAIT}
+    </p>
+  )
+}
 
 // Says whether the page asks for reduced motion.
 function reducedMotion(): boolean {
@@ -71,6 +181,12 @@ function summary(result: RoundResult): string {
   const total = rowCount(result)
   const passed = result.tests.filter((t) => t.passed).length + result.behavior.filter((b) => b.passed).length
   return `${passed} of ${total} checks passed.`
+}
+
+// Says what a miss costs, beside Run code: the cost now, and in a fight whose cost rises, how much each miss adds.
+function missWords(typed: TypedFightState): string {
+  const rise = missRise(typed)
+  return rise > 0 ? `A miss costs ${missCost(typed)} HP, and each miss adds ${rise} HP to the next one.` : `A miss costs ${missCost(typed)} HP.`
 }
 
 // Shows what the code printed, cut to the first 20 lines with a note when longer.
@@ -112,7 +228,16 @@ export function TypedScreen() {
   const total = typed.challengeIds.length
   const [code, setCode] = useState(() => starterCode(challenge))
   const [phase, setPhase] = useState<Phase>({ kind: 'editing' })
+  const [sent, setSent] = useState<SentRun | null>(null)
+  const [duckFocus, setDuckFocus] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [askFailed, setAskFailed] = useState(false)
+  const [duckTry, setDuckTry] = useState(0)
+  const [DuckNoteView, setDuckNoteView] = useState<DuckNoteView>(() => arrivedDuckNote()?.default ?? lazyDuckNote())
+  const [LeakSketch] = useState<LeakSketchView>(leakSketchView)
   const busy = useRef(false)
+  const runsSent = useRef(0)
+  const mounted = useRef(true)
   const sound = useSound()
   const heard = useRef(0)
   const editorRef = useRef<EditorHandle | null>(null)
@@ -121,7 +246,9 @@ export function TypedScreen() {
   const tipId = useId()
   const missId = `${tipId}-miss`
   const unsupportedId = `${tipId}-unsupported`
+  const duckCountId = `${tipId}-ducks`
   const coarse = useCoarsePointer()
+  const keyboardInset = useKeyboardInset(coarse)
   const speakerName = typed.speaker === 'seniorDev' ? 'Note from the senior dev' : TYPED_BUGS[typed.speaker as keyof typeof TYPED_BUGS].name
   const intro = typed.speaker === 'seniorDev' ? null : TYPED_BUGS[typed.speaker as keyof typeof TYPED_BUGS].intro
 
@@ -129,6 +256,14 @@ export function TypedScreen() {
   useEffect(() => {
     dispatch({ type: 'typedStart', nowMs: Date.now() })
   }, [dispatch])
+
+  // Notes when the screen leaves, so a note part that arrives afterwards spends nothing.
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   // On a new challenge: fresh starter code and focus on its heading.
   useEffect(() => {
@@ -159,7 +294,9 @@ export function TypedScreen() {
       sound(passes.every((row) => row.passed) ? 'testPass' : 'testFail')
     }
     if (phase.shown >= rows) {
-      announce(summary(phase.result))
+      const after = applyRound(typed, phase.result, phase.at).state
+      const rises = phase.result.status !== 'passed' && missRise(typed) > 0 && after.status !== 'lost'
+      announce(rises ? `${summary(phase.result)} The leak rises: the next miss costs ${missCost(after)}.` : summary(phase.result))
       if (phase.result.status === 'passed') setPhase({ kind: 'passed', result: phase.result, at: phase.at })
       else settle(phase.result, phase.at)
       return
@@ -167,17 +304,24 @@ export function TypedScreen() {
     const step = reducedMotion() ? rows : phase.shown + 1
     const timer = window.setTimeout(() => setPhase({ ...phase, shown: step }), reducedMotion() ? 0 : TICK_MS)
     return () => window.clearTimeout(timer)
-  }, [phase, settle, sound])
+  }, [phase, settle, sound, typed])
 
   // Sends the code to the runner; a second press while it runs does nothing.
   const runCode = useCallback(() => {
     if (runner.status === 'unsupported') return announce(UNSUPPORTED_NOTE)
     if (busy.current) return
     busy.current = true
+    runsSent.current += 1
     setPhase({ kind: 'running' })
+    setDuckFocus(false)
+    setAskFailed(false)
     announce('Running your code.')
-    runner.run(challengeId, code).then(
-      (result) => setPhase({ kind: 'revealing', result, at: Date.now(), shown: 0 }),
+    const sentCode = code
+    runner.run(challengeId, sentCode).then(
+      (result) => {
+        setSent({ result, code: sentCode })
+        setPhase({ kind: 'revealing', result, at: Date.now(), shown: 0 })
+      },
       () => {
         busy.current = false
         setPhase({ kind: 'failedToLoad' })
@@ -198,6 +342,55 @@ export function TypedScreen() {
     dispatch({ type: 'useHint', kind: 'full' })
   }, [run.bounty, dispatch])
 
+  const last = typed.last
+  const lastFailed = last !== null && typed.status === 'playing' && (last.status === 'failed' || last.status === 'error')
+  const duckRun = sent !== null && lastFailed && sent.result === last ? sent : null
+  const askShown = duckRun !== null && !typed.duckAsked && (phase.kind === 'editing' || phase.kind === 'running')
+  const duckCode = typed.duckAsked && lastFailed ? typed.duckCode : undefined
+  const noteShown = duckCode !== undefined && phase.kind === 'editing'
+  const firstTypedRoom = state.tutorial ? state.floor?.rooms.find((room) => room.kind === 'typed')?.id : undefined
+
+  // Loads the Duck's note first and only then spends a duck on the failed run, so a failed download costs nothing; or says why it can't be asked.
+  const askDuck = useCallback(() => {
+    if (phase.kind !== 'editing' || duckRun === null || asking) return
+    if (run.ducks <= 0) return announce(NO_DUCKS)
+    const runAtPress = runsSent.current
+    const code = duckRun.code
+    setAsking(true)
+    setAskFailed(false)
+    loadDuckNote().then(
+      (part) => {
+        setAsking(false)
+        if (!mounted.current || runsSent.current !== runAtPress) return
+        setDuckNoteView(() => part.default)
+        setDuckFocus(true)
+        dispatch({ type: 'askDuck', code })
+      },
+      () => {
+        setAsking(false)
+        if (!mounted.current || runsSent.current !== runAtPress) return
+        setAskFailed(true)
+        announce(DUCK_ASK_FAILED)
+        update.check()
+      },
+    )
+  }, [phase.kind, duckRun, asking, run.ducks, dispatch, update])
+
+  // Loads the Duck's note again after a failed load, with focus on its stand-in, since the Try again that had it is gone.
+  const retryDuck = useCallback(() => {
+    setDuckNoteView(() => arrivedDuckNote()?.default ?? lazyDuckNote())
+    setDuckTry((n) => n + 1)
+    setDuckFocus(true)
+  }, [])
+
+  // Stops asking the note to take focus once its heading has it, so focus moves once per open.
+  const duckFocused = useCallback(() => setDuckFocus(false), [])
+
+  // Starts fetching the Duck's note as soon as its button shows with a duck to spend, so a press usually opens it at once.
+  useEffect(() => {
+    if (askShown && run.ducks > 0) loadDuckNote().catch(() => undefined)
+  }, [askShown, run.ducks])
+
   const unsupported = runner.status === 'unsupported'
   const locked = phase.kind === 'running' || phase.kind === 'revealing' || phase.kind === 'passed'
   const showing =
@@ -210,9 +403,10 @@ export function TypedScreen() {
   const syntaxOpen = run.difficulty === 'beginner' || typed.hints.syntax
   const short = run.bounty < FULL_HINT_COST
   const left = checksLeft(phase.kind === 'passed' ? applyRound(typed, phase.result, phase.at).state : typed)
+  const leakBox = <span className="leak-sketch-wait" aria-hidden="true" />
 
   return (
-    <div className={coarse ? 'typed has-keys' : 'typed'}>
+    <div className={coarse ? 'typed has-keys' : 'typed'} style={coarse ? ({ '--keyboard-inset': `${keyboardInset}px` } as CSSProperties) : undefined}>
       <header className="typed-header">
         <h1 tabIndex={-1}>{speakerName}</h1>
         {intro && <p className="lede">{intro}</p>}
@@ -233,6 +427,7 @@ export function TypedScreen() {
       </header>
 
       {state.tutorial && state.roomId !== null && <DevNote key={state.roomId} roomId={state.roomId} />}
+      {state.roomId !== null && state.roomId === firstTypedRoom && <DevNote key={`${state.roomId}-duck`} roomId="tut-duck" label={DUCK_GIFT_LABEL} />}
 
       <section className="challenge" aria-labelledby={`${tipId}-challenge`}>
         <h2 id={`${tipId}-challenge`} ref={challengeHeading} tabIndex={-1}>
@@ -317,14 +512,54 @@ export function TypedScreen() {
         {phase.kind === 'running' && <span className="meta">Running your code...</span>}
         {phase.kind !== 'running' && phase.kind !== 'passed' && (
           <span id={missId} className="meta">
-            {unsupported ? PASS_TIP : `A miss costs ${challenge.damageOnFail} HP.`}
+            {unsupported ? PASS_TIP : missWords(typed)}
           </span>
         )}
       </div>
 
+      {missRise(typed) > 0 && (
+        <div className="leak">
+          <LoadBoundary fallback={leakBox} crashed={leakBox} onError={() => undefined}>
+            <Suspense fallback={leakBox}>
+              <LeakSketch misses={typed.misses} />
+            </Suspense>
+          </LoadBoundary>
+          {typed.misses > 0 && <p className="leak-words">The leak rises: the next miss costs {missCost(typed)}</p>}
+        </div>
+      )}
+
       {showing && (
         <div className="results">
           {showing.final && <RoundProblem result={showing.result} />}
+          {askShown && (
+            <div className="duck-ask">
+              <Button
+                variant="plain"
+                className={run.ducks <= 0 ? 'duck-out' : undefined}
+                aria-disabled={phase.kind === 'running' || run.ducks <= 0 || asking || undefined}
+                aria-describedby={duckCountId}
+                onClick={askDuck}
+              >
+                {ASK_DUCK}
+              </Button>
+              <span id={duckCountId} className="meta">
+                {run.ducks > 0 ? `${run.ducks} left` : NO_DUCKS}
+              </span>
+              {askFailed && <p className="meta duck-ask-failed">{DUCK_ASK_FAILED}</p>}
+            </div>
+          )}
+          {noteShown && last !== null && (
+            <LoadBoundary
+              key={duckTry}
+              onError={update.check}
+              fallback={<DuckLoadFailed focus={duckFocus} onRetry={retryDuck} />}
+              crashed={<DuckCrashed focus={duckFocus} />}
+            >
+              <Suspense fallback={<DuckWait focus={duckFocus} />}>
+                <DuckNoteView result={last} code={duckCode} challenge={challenge} focusOnOpen={duckFocus} onFocused={duckFocused} />
+              </Suspense>
+            </LoadBoundary>
+          )}
           <TestList result={showing.result} challenge={challenge} shown={showing.shown} />
           {showing.final && showing.result.stdout.trim() !== '' && <Output stdout={showing.result.stdout} />}
         </div>

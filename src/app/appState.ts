@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The app's state around the game: the game itself and the log of the run in progress, kept in step by one pure reducer, plus loading both from storage.
- * Decision: Keeping the log beside the game in one reducer means every action that changes the run is logged exactly once, an action the game ignores is never logged, and the provider only has to store what this returns. Going to the title keeps the log, so the run can be continued later; the end of a run clears it, so a finished run is never banked twice. Continue run plays the log back here, not in the game flow, because the flow never sees storage. For the same reason a perk can't be bought here while a run log is kept: buying spends the bank the log started from, which would strand the saved run, so it is refused with the note and nothing changes.
+ * Decision: Keeping the log beside the game in one reducer means every action that changes the run is logged exactly once, an action the game ignores is never logged, and the provider only has to store what this returns. Going to the title keeps the log, so the run can be continued later; the end of a run clears it, so a finished run is never banked twice. Continue run plays the log back here, not in the game flow, because the flow never sees storage. For the same reason a perk can't be bought here while a run log is kept: buying spends the bank the log started from, which would strand the saved run, so it is refused with the note and nothing changes. Version 1.2 (stage 5, Task 11): Continue run notes the bug report it lands on, and every later state carries that note, so the report screen can tell a report reached by a reload from one just won and keep the flourish to the win.
  */
 import { loadSave } from '../core/save.ts'
 import type { GameAction } from '../game/actions.ts'
@@ -21,14 +21,16 @@ export const RUN_DROPPED_NOTE =
 export interface AppState {
   game: GameState
   log: RunLog | null
+  /** The bug report Continue run landed on, if it landed on one: its flourish played when the fight was won, so it stays quiet now. */
+  resumedReport?: GameState['report']
 }
 
-// Plays the saved run back from the title, keeping the page's current save-failed flag; a log that no longer replays is dropped with the note.
+// Plays the saved run back from the title, keeping the page's current save-failed flag and noting the bug report it lands on, if any; a log that no longer replays is dropped with the note.
 function continueRun(state: AppState): AppState {
   if (state.game.screen !== 'title' || state.log === null) return state
   const resumed = replayRun(state.game.save, state.log)
   if (resumed === null) return { game: { ...state.game, notes: ['runDropped'] }, log: null }
-  return { game: { ...resumed, saveFailed: state.game.saveFailed }, log: state.log }
+  return { game: { ...resumed, saveFailed: state.game.saveFailed }, log: state.log, resumedReport: resumed.report }
 }
 
 // Returns the app state after an action: the game moves as gameReducer says, and the run log starts, grows or clears to match.
@@ -41,7 +43,7 @@ export function appReducer(state: AppState, action: GameAction): AppState {
   if (action.type === 'startTutorial' || action.type === 'startRun') log = startLog(game, action, BUILD_VERSION)
   else if (log !== null && shouldLog(action)) log = appendLog(log, action, game)
   if (game.screen === 'runEnd') log = null
-  return { game, log }
+  return { ...state, game, log }
 }
 
 // Loads the save and any saved run: a run that still replays is offered on the title, one that doesn't is cleared with a note.

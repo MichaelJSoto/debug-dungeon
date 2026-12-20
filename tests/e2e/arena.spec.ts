@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Browser checks for the fight arena: Phaser loads under the site's Content Security Policy, every bug draws, the floor 2 bugs draw at 360 pixels wide as well as on a desktop, a turn plays without errors, and the canvas stays out of the way of screen readers and taps.
- * Decision: Runs on the bare arena test page under vite preview with the real headers, and keeps a screenshot of every bug for review, since how a sketch looks can only be judged by eye. The floor 2 bugs are also drawn on a 360 pixel wide page, the narrowest phone the game supports, so a shape that only crowds the edge when small shows up in review.
+ * Decision: Runs on the bare arena test page under vite preview with the real headers, and keeps a screenshot of every bug for review, since how a sketch looks can only be judged by eye. The floor 2 bugs are also drawn on a 360 pixel wide page, the narrowest phone the game supports, so a shape that only crowds the edge when small shows up in review. Version 1.2 (stage 5, Task 7): floor 3's six bugs draw at 360 pixels wide too, and the block step says shield, as the fight now says it, since a with block's upgrade shields as well as try.
  */
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -15,6 +15,9 @@ const errors = new WeakMap<Page, string[]>()
 
 /** The arena subjects floor 2 adds, drawn again at 360 pixels wide. */
 const FLOOR_2_SUBJECTS = ['indentationImp', 'raceConditionRats', 'typeErrorToad', 'scopeCreep', 'spiderEggs', 'spaghettiHydra'] as const
+
+/** The arena subjects floor 3 adds, drawn again at 360 pixels wide. */
+const FLOOR_3_SUBJECTS = ['stackOverflowOgre', 'heisenbug', 'recursionWraith', 'boilerplateGolem', 'danglingFileGhost', 'memoryLeak'] as const
 
 // Collects console errors and opens the arena test page, waiting until Phaser has started.
 test.beforeEach(async ({ page }) => {
@@ -55,12 +58,12 @@ test('every bug draws', async ({ page }) => {
 test.describe('at 360 pixels wide', () => {
   test.use({ viewport: { width: 360, height: 780 } })
 
-  // Shows each floor 2 bug on a 360 pixel wide page, checks the stage fits with no sideways scroll, and saves a screenshot of each.
-  test('the floor 2 bugs draw on a small phone', async ({ page }) => {
+  // Shows each floor 2 and floor 3 bug on a 360 pixel wide page, checks the stage fits with no sideways scroll, and saves a screenshot of each.
+  test('the floor 2 and floor 3 bugs draw on a small phone', async ({ page }) => {
     const box = await page.locator('#stage').boundingBox()
     expect(box?.width).toBeLessThanOrEqual(360)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
-    for (const id of FLOOR_2_SUBJECTS) {
+    for (const id of [...FLOOR_2_SUBJECTS, ...FLOOR_3_SUBJECTS]) {
       expect(SKETCHES[id], id).toBeDefined()
       await page.evaluate((bugId) => window.arena.send({ kind: 'show', bugId: bugId as never }), id)
       await page.waitForTimeout(150)
@@ -77,7 +80,7 @@ test('a turn plays in both themes and with reduced motion', async ({ page }) => 
     { kind: 'healBug', amount: 2, ms: 200, say: 'The Syntax Slug heals 2.' },
     { kind: 'bugTurn', ms: 200, say: "The Syntax Slug's turn." },
     { kind: 'hitPlayer', amount: 4, ms: 200, say: 'The Syntax Slug hits you for 4.' },
-    { kind: 'blocked', ms: 200, say: 'Your try block catches the hit.' },
+    { kind: 'blocked', ms: 200, say: 'Your shield catches the hit.' },
     { kind: 'fizzle', line: 0, reason: 'It did nothing.', ms: 200, say: 'It did nothing.' },
     { kind: 'squashed', ms: 200, say: 'squash() flattens the Syntax Slug.' },
   ]

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: Turns a row of played cards into the Python text the program panel shows and the runner can compile, including a program shoved by the Indentation Imp, the strike() line a saved def adds at the top, and the lines a raise leaves unreached.
- * Decision: A header's body is exactly the next card, rendered recursively, so chains of headers nest one level each and every program of any length is valid Python. Each line remembers the card that wrote it, so the panel can light up the running line. Nested loops name their variable by depth (i, j, k, then l, m, n) the way real code would, instead of reusing i. A shove marks the first header that has a body: it gets pass, and its body is drawn back at the header's own indent, which is exactly how Python would read the shoved program and how the fight engine runs it. The strike() line belongs to no card, so it carries the fixed strike uid and a shove or a null pointer never counts it. Unreached lines keep their text and only gain a flag, so the panel can grey them and the text still compiles. Python refuses a break outside a loop, so a break inside def strike() with no loop of its own is written as a pass with a note, which is also how the engine treats it.
+ * Version: 1.4
+ * Intent: Turns a row of played cards into the Python text the program panel shows and the runner can compile, including a program shoved by the Indentation Imp, the strike() line a saved def adds at the top, the lines a raise leaves unreached, and the floor 3 cards (with open, fall and the hand comprehension).
+ * Decision: A header's body is exactly the next card, rendered recursively, so chains of headers nest one level each and every program of any length is valid Python. Each line remembers the card that wrote it, so the panel can light up the running line. Nested loops name their variable by depth (i, j, k, then l, m, n) the way real code would, instead of reusing i. A shove marks the first header that has a body: it gets pass, and its body is drawn back at the header's own indent, which is exactly how Python would read the shoved program and how the fight engine runs it. The strike() line belongs to no card, so it carries the fixed strike uid and a shove or a null pointer never counts it. Unreached lines keep their text and only gain a flag, so the panel can grey them and the text still compiles. Python refuses a break outside a loop, so a break inside def strike() with no loop of its own is written as a pass with a note, which is also how the engine treats it. Version 1.4 (stage 5): the floor 3 cards write the lines spec section 4 gives them. with open is a header like the others, so a with played last gets pass, a shoved with gets pass and its body drawn back out, and a break under a with inside def strike() is still a pass with a note (a with is no loop). fall and the hand comprehension each write one line that takes the damage off bug.hp, so neither prints anything and the program still compiles anywhere it lands, including inside strike().
  */
 import { DEFAULT_CONDITION, STRIKE_UID, isHeader } from './cards.ts'
 import type { Card, Condition } from './cards.ts'
@@ -106,6 +106,15 @@ export function programLines(cards: readonly Card[], opts: ProgramOptions = {}):
       case 'defStrike':
         line('def strike():')
         return body(true)
+      case 'withOpen':
+        line('with open("plates") as f:')
+        return body(noLoop)
+      case 'fall':
+        line(`bug.hp -= fall(${card.value ?? 0})`)
+        return i + 1
+      case 'sumHand':
+        line(`bug.hp -= sum([${card.damage ?? 0} for c in hand])`)
+        return i + 1
     }
   }
 

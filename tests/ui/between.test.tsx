@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-17
- * Version: 1.6
+ * Version: 1.7
  * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run, whose New run starts with the owned perks and whose bank line says Warm cache's starting Bug Bounty isn't banked. The rest and walk down heal lines keep their HP pair joined so a wrap can't split it.
- * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring.
+ * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring. Version 1.7 (stage 5, Task 8): the walk down after the Hydra has its own floor 3 note, heading, lede and "Go down to floor 3", and lands on "Floor 3 map"; a passed Hydra says it was passed; a run won at the Memory Leak names it and banks 30% for three floors.
  */
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -70,6 +70,34 @@ function onBetweenFloors(hp: number): GameState {
   const s = newRun()
   const visited = ['start', 'r1a', 'r2a', 'r3a', 'boss']
   return { ...s, screen: 'betweenFloors', roomId: 'boss', visited, run: { ...s.run!, hp, bounty: 80, floorsCleared: 1 } }
+}
+
+// Stands the player on the between floors screen after the Hydra, with the given HP, through the real flow: floor 1 and floor 2 bosses beaten, or the Hydra passed.
+function onBetweenFloors2(hp: number, hydra: 'beaten' | 'passed' = 'beaten'): GameState {
+  let s = newRun()
+  s = gameReducer({ ...s, roomId: 'r3a', visited: ['start', 'r1a', 'r2a', 'r3a'] }, { type: 'enterRoom', roomId: 'boss' })
+  s = gameReducer(passRoom(s), { type: 'continue' })
+  s = gameReducer(s, { type: 'descend' })
+  const parent = s.floor!.rooms.find((r) => r.next.includes('f2-boss'))!
+  s = gameReducer({ ...s, roomId: parent.id, visited: ['f2-start', parent.id] }, { type: 'enterRoom', roomId: 'f2-boss' })
+  s = hydra === 'beaten' ? gameReducer(passRoom(s), { type: 'continue' }) : gameReducer(s, { type: 'passRoom' })
+  return { ...s, run: { ...s.run!, hp } }
+}
+
+// Passes every challenge of the typed room the player is in, the way the runner reports a pass.
+function passRoom(state: GameState): GameState {
+  let s = gameReducer(state, { type: 'typedStart', nowMs: 0 })
+  while (s.screen === 'typed') {
+    const c = PYTHON_CHALLENGES[s.typed!.challengeIds[s.typed!.index]]
+    const result = {
+      status: 'passed' as const,
+      tests: c.valueTests.map((_, i) => ({ label: `test ${i + 1}`, passed: true, expected: 'ok', got: 'ok' })),
+      behavior: c.behaviorChecks.map((b) => ({ kind: b.kind, passed: true })),
+      stdout: '',
+    }
+    s = gameReducer(s, { type: 'typedResult', result, nowMs: 1000 })
+  }
+  return s
 }
 
 // Renders the app on the given state with a fake arena.
@@ -344,4 +372,45 @@ test('a run without Warm cache has no starting Bug Bounty line', () => {
   renderAt(onRunEnd(40))
   expect(screen.getByText('You banked 10 Bug Bounty: 25% on Student.', { ignore: NOT_SHOWN })).toBeInTheDocument()
   expect(screen.queryByText(/Warm cache/, { ignore: NOT_SHOWN })).toBeNull()
+})
+
+// Checks the walk down after the Hydra shows floor 3's own note in full, says floor 2 is cleared, and its one accent button goes down to the Floor 3 map.
+test('the walk down after the Hydra shows the floor 3 note and goes down to floor 3', async () => {
+  renderAt(onBetweenFloors2(10))
+  const user = userEvent.setup()
+  expect(screen.getByRole('heading', { level: 1, name: 'Floor 2 cleared' })).toBeInTheDocument()
+  expect(screen.getByText(/The Spaghetti Code Hydra is untangled\./)).toBeInTheDocument()
+  const note = screen.getByRole('complementary', { name: 'Note from the senior dev' })
+  for (const line of SENIOR_DEV_NOTES['between-floor-3'].lines) expect(within(note).getByText(line)).toBeInTheDocument()
+  for (const line of SENIOR_DEV_NOTES['between-floors'].lines) expect(within(note).queryByText(line)).toBeNull()
+  expect(screen.getByText("The walk down heals 30% of your max HP: 12 HP, so you'll start floor 3 with 22 of 40.", { ignore: NOT_SHOWN })).toBeInTheDocument()
+  const accents = document.querySelectorAll('[data-variant="accent"]')
+  expect(accents).toHaveLength(1)
+  const down = screen.getByRole('button', { name: 'Go down to floor 3' })
+  expect(accents[0]).toBe(down)
+  expect(screen.queryByRole('button', { name: 'Go down to floor 2' })).toBeNull()
+  await user.click(down)
+  const heading = await screen.findByRole('heading', { level: 1, name: 'Floor 3 map' })
+  expect(heading).toHaveFocus()
+  expect(screen.getByText('HP 22 of 40', { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Checks a passed Hydra's walk down says floor 2 is done and the room was passed, never that the Hydra was untangled.
+test('the walk down after a passed Hydra says it was passed', () => {
+  renderAt(onBetweenFloors2(40, 'passed'))
+  expect(screen.getByRole('heading', { level: 1, name: 'Floor 2 done' })).toBeInTheDocument()
+  expect(screen.getByText(/You passed the Hydra's room, so floor 2 isn't counted as cleared\./)).toBeInTheDocument()
+  expect(screen.queryByText(/untangled|Floor 2 cleared/)).not.toBeInTheDocument()
+  expect(screen.getByText("You're at full health, so you'll start floor 3 with 40 of 40.", { ignore: NOT_SHOWN })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Go down to floor 3' })).toHaveAttribute('data-variant', 'accent')
+})
+
+// Checks a run won at the Memory Leak says the leak is plugged and banks the base plus 30% for three floors.
+test('a run won at the Memory Leak names it and banks 30% for three floors', () => {
+  const lost = onRunEnd(100)
+  const run = { ...lost.run!, hp: 20, floor: 3 as const, floorsCleared: 3, provedTiers: [2, 3, 4, 5, 6, 7] }
+  const floor = { ...lost.floor!, bossId: 'f3-boss', rooms: [{ id: 'f3-boss', kind: 'boss' as const, bugId: 'memoryLeak' as const, next: [] }] }
+  renderAt({ ...lost, outcome: 'won', run, floor, banked: 55 })
+  expect(screen.getByText('The Memory Leak is plugged.')).toBeInTheDocument()
+  expect(screen.getByText('You banked 55 Bug Bounty: 25% on Student, plus 30% for 3 floors cleared.', { ignore: NOT_SHOWN })).toBeInTheDocument()
 })

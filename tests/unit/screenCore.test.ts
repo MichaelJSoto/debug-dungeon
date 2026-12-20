@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.3
+ * Version: 1.6
  * Intent: Checks the rule additions the screens need: turn playback events, program lines tagged by card, nested loop names, card text, typed bugs and bug reports.
- * Decision: The playback events are new kinds added beside the stage 1 events, so these tests also run the old fight and bug suites unchanged; card text is checked word for word because it is what the player reads.
+ * Decision: The playback events are new kinds added beside the stage 1 events, so these tests also run the old fight and bug suites unchanged; card text is checked word for word because it is what the player reads. Version 1.4 (stage 5): reports may sit at tier 7, and the floor 3 card bugs' reports are checked against the plan. Version 1.5 (stage 5, Task 7): the four floor 3 typed bugs' reports sit at tier 7 and name the concept their round proves. Version 1.6 (stage 5, Task 11): the Golem's fix line is its room's comprehension in the reference's names, and the Memory Leak's shows its recursive count apart from the Ghost's with line.
  */
 import { describe, expect, test } from 'vitest'
 import { BUGS, TYPED_BUGS } from '../../src/core/bugs.ts'
@@ -159,7 +159,7 @@ describe('typed bugs and bug reports', () => {
     expect(report.fix.length).toBeGreaterThan(0)
     expect(report.whatItDid.length).toBeGreaterThan(0)
     expect(report.concept.length).toBeGreaterThan(0)
-    expect([1, 2, 3, 4, 5, 6]).toContain(report.tier)
+    expect([1, 2, 3, 4, 5, 6, 7]).toContain(report.tier)
     expect(JSON.stringify(report)).not.toMatch(/\u2014/)
   })
 
@@ -176,6 +176,42 @@ describe('typed bugs and bug reports', () => {
     const text = `${report.whatItDid} ${report.concept}`
     expect(text).not.toMatch(/[\u2013\u2014]/)
     expect(text).not.toMatch(/\b(wrong|invalid)\b/i)
+  })
+
+  // Checks the floor 3 card bugs' reports carry the planned concept, tier 7 and fix line, in the house voice.
+  test('the Ogre and the Heisenbug have their planned tier 7 reports', () => {
+    const ogre = BUG_REPORTS.stackOverflowOgre
+    expect([ogre.concept, ogre.tier, ogre.fix]).toEqual([
+      'Recursion needs a base case, or calls pile up until the stack falls over',
+      7,
+      '    if n == 0: return  # the base case stops the pile',
+    ])
+    const heisenbug = BUG_REPORTS.heisenbug
+    expect([heisenbug.concept, heisenbug.tier]).toEqual(['Some bugs change when you watch them. Reason about the values instead of only printing them', 7])
+    for (const report of [ogre, heisenbug]) expect(`${report.whatItDid} ${report.concept}`).not.toMatch(/[\u2013\u2014]|\b(wrong|invalid)\b/i)
+  })
+
+  // Checks each floor 3 typed bug's report sits at tier 7, names its concept, and keeps to the house voice with a one-line fix.
+  test.each([
+    ['recursionWraith', /base case/],
+    ['boilerplateGolem', /comprehension/],
+    ['danglingFileGhost', /with/],
+    ['memoryLeak', /with/],
+  ] as [AnyBugId, RegExp][])('%s has its tier 7 report', (id, concept) => {
+    const report = BUG_REPORTS[id]
+    expect(report.tier).toBe(7)
+    expect(report.concept).toMatch(concept)
+    expect(`${report.whatItDid} ${report.concept} ${report.fix}`).not.toMatch(/[\u2013\u2014]|\b(wrong|invalid)\b/i)
+  })
+
+  // Checks the Golem's fix line is the comprehension its challenge teaches, in the reference's own names, and the Memory Leak's fix line shows its recursion apart from the Ghost's with line, with its report's words naming files.
+  test('the Golem and Memory Leak reports show the lines their rooms teach', () => {
+    expect(BUG_REPORTS.boilerplateGolem.fix).toBe('return [part.upper() for part in parts if part != ""]')
+    const leak = BUG_REPORTS.memoryLeak
+    expect(leak.fix).not.toBe(BUG_REPORTS.danglingFileGhost.fix)
+    expect(leak.fix).not.toMatch(/\bwith\b/)
+    expect(leak.fix).toMatch(/^total \+= count_leaks\(item\)  # /)
+    expect(leak.whatItDid).toContain('Closing files with with')
   })
 
   // Checks the Hydra's report names what head 2 really copies, the doubling bite(power) should hand back, and its fix comment uses a contraction like the rest of the voice.

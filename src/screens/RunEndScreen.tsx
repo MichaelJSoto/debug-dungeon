@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.7
+ * Version: 1.8
  * Intent: The end of a run, won or lost: what happened in kind words, the Bug Bounty banked and why, the concepts proved, and New run, Go to The Repo or Title.
- * Decision: A loss is said plainly and kindly ("A bug got you this time."), never as a failure of the player, and the banked share is spelled out in words so the reward for trying is clear. New run starts a fresh shuffled run straight away on the player's last difficulty, so trying again is one press; the save-failed note shows here from the screen frame like everywhere else. After the tutorial the senior dev note says what New run leads to. A won run names the boss it beat in that boss's own words: the Logic Bomb is defused, the Hydra is untangled. New run passes the perks the save owns, as the title does. Go to The Repo is plain, beside Title, since spending the bank is the next thing a player may want after seeing it grow; the bank line says when Warm cache's starting Bug Bounty was left out of it. A run that passed a typed room never claims a boss was beaten: a won run's lede then says the player made it past the boss, which is true whether that boss was passed or beaten, and a tutorial with a pass says in words, under the bank line, that the first day proved no concepts while its card fights still count. Arriving at a lost run plays the slow fall; a won run plays nothing here, since a beaten final boss already played its flourish on its bug report, and a run won past a passed boss beat nothing.
+ * Decision: A loss is said plainly and kindly ("A bug got you this time."), never as a failure of the player, and the banked share is spelled out in words so the reward for trying is clear. New run starts a fresh shuffled run straight away on the player's last difficulty, so trying again is one press; the save-failed note shows here from the screen frame like everywhere else. After the tutorial the senior dev note says what New run leads to. A won run names the boss it beat in that boss's own words: the Logic Bomb is defused, the Hydra is untangled. New run passes the perks the save owns, as the title does. Go to The Repo is plain, beside Title, since spending the bank is the next thing a player may want after seeing it grow; the bank line says when Warm cache's starting Bug Bounty was left out of it. A run that passed a typed room never claims a boss was beaten: a won run's lede then says the player made it past the boss, which is true whether that boss was passed or beaten, and a tutorial with a pass says in words, under the bank line, that the first day proved no concepts while its card fights still count. Arriving at a lost run plays the slow fall; a won run plays nothing here, since a beaten final boss already played its flourish on its bug report, and a run won past a passed boss beat nothing. Version 1.8 (stage 5, Task 8): a three-floor run ends at the Memory Leak, which is plugged; each boss's word sits in one small table.
  */
 import { useGame } from '../app/GameProvider.tsx'
 import { useSoundOnArrive } from '../app/SoundProvider.tsx'
@@ -16,10 +16,13 @@ import type { AnyBugId } from '../core/bugs.ts'
 /** The tutorial's run end line after a typed room was passed. */
 export const TUTORIAL_PASSED_LINE = "You passed a typed room, so this first day didn't prove any concepts. Card fights still count."
 
-// Says what a won run did to its boss: a bomb is defused, a Hydra untangled; after a pass, only that the player made it past.
+/** What beating each boss did to it, in its own words; any other boss is defused, as the Logic Bomb is. */
+const BEATEN_WORDS: Partial<Record<AnyBugId, string>> = { spaghettiHydra: 'untangled', memoryLeak: 'plugged' }
+
+// Says what a won run did to its boss: a bomb is defused, a Hydra untangled, a leak plugged; after a pass, only that the player made it past.
 function bossBeaten(boss: AnyBugId, passed: boolean): string {
   if (passed) return `You made it past the ${bugName(boss)}.`
-  return `The ${bugName(boss)} is ${boss === 'spaghettiHydra' ? 'untangled' : 'defused'}.`
+  return `The ${bugName(boss)} is ${BEATEN_WORDS[boss] ?? 'defused'}.`
 }
 
 // Renders the end of the run.

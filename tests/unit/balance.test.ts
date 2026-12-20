@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.2
- * Intent: Checks every card fight is winnable with the starter deck but not free, and that a whole two-floor run is fair: a Beginner usually reaches the Spaghetti Code Hydra, and floor 2 is harder than floor 1.
- * Decision: A simple greedy player (break first against a looping bug, the guard first after a null pointer, then the strongest cards it can afford) plays 200 seeded fights per bug, so a balance change that makes a bug unbeatable or harmless shows up here. The player lives in tests/support/greedyPlayer.ts so the game flow tests drive fights the same way. The run checks play 200 seeded whole runs per difficulty with that player, answering typed rounds with their references, so they measure what the card fights and the HP a run carries do to it (spec: floor 2 must not become a wall).
+ * Version: 1.4
+ * Intent: Checks every card fight is winnable with the starter deck but not free, and that a whole three-floor run is fair: floors 1 and 2 keep the numbers stage 4 measured, a Beginner usually reaches the Spaghetti Code Hydra and, from floor 3, the Memory Leak, a Student usually beats floor 3, and each floor is harder than the one before.
+ * Decision: A simple greedy player (break first against a looping bug, the guard first after a null pointer, then the strongest cards it can afford) plays 200 seeded fights per bug, so a balance change that makes a bug unbeatable or harmless shows up here. The player lives in tests/support/greedyPlayer.ts so the game flow tests drive fights the same way. The run checks play 200 seeded whole runs per difficulty with that player, answering typed rounds with their references, so they measure what the card fights and the HP a run carries do to it (spec: floor 2 must not become a wall). Version 1.3 (stage 5, Task 12): runs are three floors long. The scripted player plays floors 1 and 2 exactly as in stage 4, so floor1And2NumbersUnchanged holds them to stage 4's measured counts for these seeds (the seeds are fixed, so the counts are exact), and eachFloorHarderThanTheLast adds floor 3: fewer runs finish it than floor 2, and a run that starts it finishes it less often than a run that starts floor 2 finishes that. Version 1.4 (stage 5, Task 12 fix round 1): the two floor 3 bars join the suite (spec section 7): a Beginner who reaches floor 3 reaches the Memory Leak in at least 60% of those runs, and a Student who reaches floor 3 beats it in at least 50%. They pass once floor 3 fights floor 2 strength Imp and Rats with lighter Ogre, Heisenbug, elite and Leak numbers.
  */
 import { describe, expect, test } from 'vitest'
 import { BUGS } from '../../src/core/bugs.ts'
@@ -47,7 +47,7 @@ describe.each(Object.keys(BUGS) as BugId[])('%s', (bugId) => {
 /** The share of Beginner runs that must reach the Hydra. */
 const HYDRA_REACH_RATE = 0.6
 
-describe('a whole two-floor run', () => {
+describe('a whole three-floor run', () => {
   const beginner = Array.from({ length: SEEDS }, (_, i) => greedyRun(`balance-run-beginner-${i}`, 'beginner'))
   const student = Array.from({ length: SEEDS }, (_, i) => greedyRun(`balance-run-student-${i}`, 'student'))
 
@@ -57,12 +57,39 @@ describe('a whole two-floor run', () => {
     expect(reached / SEEDS).toBeGreaterThanOrEqual(HYDRA_REACH_RATE)
   })
 
-  // Checks fewer Student runs finish floor 2 than floor 1, and a run that starts floor 2 finishes it less often than a run finishes floor 1.
-  test('studentFloor2IsHarderThanFloor1', () => {
+  // Checks floors 1 and 2 play exactly as stage 4 measured for these seeds: Beginner reaches the Hydra in 130 of 200 (65%), Student finishes floor 1 in all 200 and floor 2 in 135 (67.5%).
+  test('floor1And2NumbersUnchanged', () => {
+    expect(beginner.filter((r) => r.reachedHydra).length).toBe(130)
+    expect(student.filter((r) => r.clearedFloor1).length).toBe(200)
+    expect(student.filter((r) => r.clearedFloor2).length).toBe(135)
+  })
+
+  // Checks each floor is harder than the one before for a Student: fewer runs finish it, and a run that starts it finishes it less often than a run that starts the floor before finishes that one.
+  test('eachFloorHarderThanTheLast', () => {
     const floor1 = student.filter((r) => r.clearedFloor1).length
     const floor2 = student.filter((r) => r.clearedFloor2).length
+    const floor3 = student.filter((r) => r.clearedFloor3).length
     expect(floor2).toBeLessThan(floor1)
     expect(floor2 / floor1).toBeLessThan(floor1 / SEEDS)
+    expect(floor3).toBeLessThan(floor2)
+    expect(floor3 / floor2).toBeLessThan(floor2 / floor1)
+  })
+
+  /** The share of Beginner runs that reach floor 3 which must reach the Memory Leak (spec section 7). */
+  const LEAK_REACH_RATE = 0.6
+  /** The share of Student runs that reach floor 3 which must beat the Memory Leak (spec section 7). */
+  const FLOOR_3_WIN_RATE = 0.5
+
+  // Checks a Beginner who reaches floor 3 gets to the Memory Leak in at least 60% of those runs.
+  test('beginnerReachesLeakFromFloor3', () => {
+    const onFloor3 = beginner.filter((r) => r.clearedFloor2)
+    expect(onFloor3.filter((r) => r.reachedLeak).length / onFloor3.length).toBeGreaterThanOrEqual(LEAK_REACH_RATE)
+  })
+
+  // Checks a Student who reaches floor 3 beats the Memory Leak in at least 50% of those runs.
+  test('studentBeatsFloor3', () => {
+    const onFloor3 = student.filter((r) => r.clearedFloor2)
+    expect(onFloor3.filter((r) => r.clearedFloor3).length / onFloor3.length).toBeGreaterThanOrEqual(FLOOR_3_WIN_RATE)
   })
 
   // Checks no run gets stuck: every one of the 400 ends won or lost.

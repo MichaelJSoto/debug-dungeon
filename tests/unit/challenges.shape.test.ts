@@ -1,12 +1,13 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.2
+ * Version: 1.6
  * Intent: Shape tests for the typed challenges: every challenge (the first playable's seven and floor 2's six) exists and carries the fields, values and wording rules the game relies on.
- * Decision: This file checks shape and data only; whether references pass and wrong answers fail is proved in real Python by the runner tests, so this suite stays fast and needs no Pyodide. A function answer may define helpers before its entry (the Hydra's bite before bites), so programs need to define the entry, not start with it.
+ * Decision: This file checks shape and data only; whether references pass and wrong answers fail is proved in real Python by the runner tests, so this suite stays fast and needs no Pyodide. A function answer may define helpers before its entry (the Hydra's bite before bites), so programs need to define the entry, not start with it. Version 1.3 (stage 5): the rules table the reducer reads (tier, speaker, damage and check counts, with no words) is written by hand beside the full challenges, so a test holds the two to the same ids and numbers. Version 1.4 (stage 5 fix round 1): a printed-output challenge writes every test's files before its one program run, so no two of its tests may name the same file with different text. Version 1.5 (stage 5): floor 3's six tier 7 challenges join the table, the three elites' behavior checks carrying the spec's why lines; the bugs' intros are checked with the bugs in Task 7, where they land. Version 1.6 (stage 5, Task 12 fix round 1): floor 3's elites cost 5 a miss and the Memory Leak's rounds 4, the tuned numbers.
  */
 import { expect, test } from 'vitest'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
+import { CHALLENGE_RULES } from '../../src/challenges/rules.ts'
 import type { BehaviorCheck, Challenge } from '../../src/challenges/types.ts'
 import { createRng } from '../../src/core/rng.ts'
 import { generateFloor, tutorialFloor } from '../../src/core/floor.ts'
@@ -53,7 +54,63 @@ const EXPECTED: Record<string, Expected> = {
     ],
   },
   'hydra-3': { tier: 6, bug: 'spaghettiHydra', entry: 'function', damageOnFail: 7, behaviorChecks: [{ kind: 'usesTry' }] },
+  'wraith-copies': {
+    tier: 7,
+    bug: 'recursionWraith',
+    entry: 'function',
+    damageOnFail: 5,
+    behaviorChecks: [{ kind: 'usesRecursion', name: 'copies', why: 'The Wraith only stops for a base case. Make copies() call itself.' }],
+  },
+  'golem-parts': {
+    tier: 7,
+    bug: 'boilerplateGolem',
+    entry: 'function',
+    damageOnFail: 5,
+    behaviorChecks: [
+      {
+        kind: 'usesComprehension',
+        why: "That works, but it's the boilerplate the Golem is made of. Build the list in one line with [... for part in parts if ...].",
+      },
+    ],
+  },
+  'ghost-lines': {
+    tier: 7,
+    bug: 'danglingFileGhost',
+    entry: 'function',
+    damageOnFail: 5,
+    behaviorChecks: [{ kind: 'usesWith', why: 'The file is still open when the function returns. A with block closes it for you.' }],
+  },
+  'leak-1': {
+    tier: 7,
+    bug: 'memoryLeak',
+    entry: 'function',
+    damageOnFail: 4,
+    behaviorChecks: [{ kind: 'usesWith', why: 'Leave a file open and the leak rises. A with block closes it however the function ends.' }],
+  },
+  'leak-2': {
+    tier: 7,
+    bug: 'memoryLeak',
+    entry: 'function',
+    damageOnFail: 4,
+    behaviorChecks: [{ kind: 'usesComprehension', why: 'Every extra line is more for the leak to fill. Build the list in one line with [... for name in objects if ...].' }],
+  },
+  'leak-3': {
+    tier: 7,
+    bug: 'memoryLeak',
+    entry: 'function',
+    damageOnFail: 4,
+    behaviorChecks: [
+      {
+        kind: 'usesRecursion',
+        name: 'count_leaks',
+        why: 'Boxes hold boxes to any depth, so no fixed number of loops reaches the bottom. Make count_leaks() call itself on each inner list.',
+      },
+    ],
+  },
 }
+
+/** Floor 3's six challenges, which spec section 3 sets at tier 7. */
+const FLOOR_3_IDS = ['wraith-copies', 'golem-parts', 'ghost-lines', 'leak-1', 'leak-2', 'leak-3']
 
 /** Challenges whose input can never be empty, with the reason, so the empty-list rule skips them. */
 const NO_EMPTY_INPUT: Record<string, string> = {
@@ -63,14 +120,28 @@ const NO_EMPTY_INPUT: Record<string, string> = {
 const ALL = Object.entries(PYTHON_CHALLENGES)
 const DASHES = /[\u2013\u2014]/
 
+// Lists the file names a challenge's value tests write with different text in different tests.
+function clashingFiles(challenge: Challenge): string[] {
+  const seen = new Map<string, string>()
+  const clashes: string[] = []
+  for (const valueTest of challenge.valueTests) {
+    for (const [name, text] of Object.entries(valueTest.files ?? {})) {
+      const before = seen.get(name)
+      if (before !== undefined && before !== text && !clashes.includes(name)) clashes.push(name)
+      seen.set(name, text)
+    }
+  }
+  return clashes
+}
+
 // Lists every string in a challenge that the player reads.
 function playerStrings(challenge: Challenge): string[] {
   const checkWhys = challenge.behaviorChecks.flatMap((check) => (check.why === undefined ? [] : [check.why]))
   return [challenge.prompt, challenge.hints.syntax, challenge.hints.full, ...challenge.wrongAnswers.map((wrong) => wrong.why), ...checkWhys]
 }
 
-// Checks that the seven first-playable challenges and the six floor 2 challenges are present and nothing else.
-test('PYTHON_CHALLENGES holds exactly the thirteen expected ids', () => {
+// Checks that the seven first-playable challenges, the six floor 2 challenges and the six floor 3 challenges are present and nothing else.
+test('PYTHON_CHALLENGES holds exactly the nineteen expected ids', () => {
   expect(Object.keys(PYTHON_CHALLENGES).sort()).toEqual(Object.keys(EXPECTED).sort())
 })
 
@@ -165,4 +236,64 @@ test('hydra-2 names the spaghetti why line for copying bite', () => {
   const why = 'Copying the same code into two places is how spaghetti starts. Call bite() instead.'
   expect(PYTHON_CHALLENGES['hydra-2'].behaviorChecks[0].why).toBe(why)
   expect(PYTHON_CHALLENGES['hydra-2'].wrongAnswers[0].why).toBe(why)
+})
+
+// Checks the rules table has exactly the full challenges' ids, each with the same tier, speaker, damage, value test count and behavior check count.
+test('rulesMatchFullChallenges', () => {
+  expect(Object.keys(CHALLENGE_RULES).sort()).toEqual(Object.keys(PYTHON_CHALLENGES).sort())
+  for (const challenge of Object.values(PYTHON_CHALLENGES)) {
+    expect(CHALLENGE_RULES[challenge.id], challenge.id).toEqual({
+      id: challenge.id,
+      tier: challenge.tier,
+      bug: challenge.bug,
+      damageOnFail: challenge.damageOnFail,
+      tests: challenge.valueTests.length,
+      behaviors: challenge.behaviorChecks.length,
+    })
+  }
+})
+
+// Checks that no printed-output challenge has two tests writing the same file name with different text, since all of them are written before its one program run.
+test.each(ALL.filter(([, challenge]) => challenge.entry.kind === 'stdout'))('%s has no clashing test file names', (_key, challenge) => {
+  expect(clashingFiles(challenge)).toEqual([])
+})
+
+// Checks that the clash finder names a file two tests write with different text, and passes the same text written twice.
+test('clashingFiles finds a file name two tests write differently', () => {
+  const base = PYTHON_CHALLENGES['spider-range']
+  const clash: Challenge = {
+    ...base,
+    valueTests: [
+      { stdout: 'a', files: { 'log.txt': 'one', 'same.txt': 'x' } },
+      { stdout: 'b', files: { 'log.txt': 'two', 'same.txt': 'x' } },
+    ],
+  }
+  expect(clashingFiles(clash)).toEqual(['log.txt'])
+})
+
+// Checks floor 3's six challenge ids exist, each at tier 7 in both the full challenges and the rules table.
+test('floor 3 challenges exist at tier 7', () => {
+  for (const id of FLOOR_3_IDS) {
+    expect(PYTHON_CHALLENGES[id], id).toBeDefined()
+    expect(PYTHON_CHALLENGES[id].tier, id).toBe(7)
+    expect(CHALLENGE_RULES[id]?.tier, id).toBe(7)
+  }
+})
+
+// Checks the Memory Leak's recursion round tests a box nested three levels deep, as spec section 3 sets.
+test('leak-3 tests a box three levels deep', () => {
+  // Returns how many lists deep a value goes: 0 for a plain value, 1 for a flat list.
+  function depth(value: unknown): number {
+    return Array.isArray(value) ? 1 + Math.max(0, ...value.map(depth)) : 0
+  }
+  const depths = PYTHON_CHALLENGES['leak-3'].valueTests.flatMap((valueTest) => ('args' in valueTest ? [depth(valueTest.args[0])] : []))
+  expect(Math.max(...depths)).toBeGreaterThanOrEqual(3)
+})
+
+// Checks each file round writes the file its tests name, so no test opens a file that isn't there.
+test.each(['ghost-lines', 'leak-1'])('%s writes the file each test opens', (id) => {
+  for (const valueTest of PYTHON_CHALLENGES[id].valueTests) {
+    if (!('args' in valueTest)) continue
+    expect(Object.keys(valueTest.files ?? {})).toEqual([valueTest.args[0]])
+  }
 })

@@ -1,15 +1,28 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.1
+ * Version: 1.3
  * Intent: Checks how the Python runner treats messages it did not ask for (a late ready or bootFailed from a worker that already booted, and replies whose shape or id match no pending round, a behavior why line that isn't text included) a worker that reports its reset failed, and an interrupt that has to be written again.
- * Decision: A fake worker that answers only when the test says so stands in for the sandbox, so each stray message lands at a known moment without booting Pyodide.
+ * Decision: A fake worker that answers only when the test says so stands in for the sandbox, so each stray message lands at a known moment without booting Pyodide. Version 1.2 (stage 5): the runner looks each round's challenge up through a lazy load, so rounds asked for in a row must still run in that order, an unknown id is still refused, and a runner disposed during the lookup refuses the round. Version 1.3: the words module is mocked with a switch that makes its load fail, so ready is shown to reject when the challenges can't load; with the switch off every other test uses the real load.
  */
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { createPythonRunner } from '../../src/runner/pythonRunner.ts'
 import type { PythonRunner, RunnerWorker } from '../../src/runner/pythonRunner.ts'
 import type { WorkerRequest } from '../../src/runner/sandboxCore.ts'
 import type { RoundResult } from '../../src/runner/types.ts'
+
+/** A switch the words mock reads: when on, loading the challenges fails as a dropped download would. */
+const wordsLoad = vi.hoisted(() => ({ fail: false }))
+
+// Stands in for the words module: the real load, unless the test has switched it to fail.
+vi.mock('../../src/challenges/words.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/challenges/words.ts')>()
+  return {
+    ...real,
+    // Loads every challenge for real, or fails when the switch is on.
+    loadChallenges: () => (wordsLoad.fail ? Promise.reject(new Error('The challenge words failed to load.')) : real.loadChallenges()),
+  }
+})
 
 /** A fake sandbox worker: it boots at once, keeps run requests until the test answers them, and lets the test post anything. */
 interface FakeWorker extends RunnerWorker {
@@ -88,10 +101,11 @@ function answerOn(worker: FakeWorker): void {
   worker.send({ type: 'result', id: request.id, result: PASSED })
 }
 
-// Shuts the runner down after each test so no timer outlives it.
+// Shuts the runner down after each test so no timer outlives it, and turns the failing words load back off.
 afterEach(() => {
   runner?.dispose()
   runner = null
+  wordsLoad.fail = false
 })
 
 describe('python runner message guard', () => {
@@ -211,5 +225,47 @@ describe('python runner message guard', () => {
     await settle(200)
     expect(Atomics.load(flag, 0)).toBe(0)
     expect(workers).toHaveLength(2)
+  })
+
+  // Checks that rounds asked for in a row reach the worker in that order, even though each looks its challenge up first.
+  test('rounds asked for in a row run in that order', async () => {
+    const r = await startRunner()
+    const first = r.run('spider-range', 'print(1)')
+    const second = r.run('bomb-1', 'print(2)')
+    await settle()
+    expect(workers[0].runs.map((run) => run.code)).toEqual(['print(1)'])
+    answerLatest()
+    await expect(first).resolves.toEqual(PASSED)
+    await settle()
+    expect(workers[0].runs.map((run) => [run.challenge.id, run.code])).toEqual([
+      ['spider-range', 'print(1)'],
+      ['bomb-1', 'print(2)'],
+    ])
+    answerLatest()
+    await expect(second).resolves.toEqual(PASSED)
+  })
+
+  // Checks that an id no challenge has is refused with a plain message, and that a runner disposed while a round looks up its challenge refuses that round.
+  test('an unknown id and a dispose during the lookup are refused', async () => {
+    const r = await startRunner()
+    await expect(r.run('no-such-round', 'print(1)')).rejects.toThrow('No Python challenge with id no-such-round.')
+    const round = r.run('spider-range', 'print(1)')
+    r.dispose()
+    await expect(round).rejects.toThrow('The Python runner has been disposed.')
+    expect(workers[0].runs).toHaveLength(0)
+  })
+
+  // Checks that ready rejects when the challenge words fail to load, even though the worker boots, so the game shows its load failure and Try again.
+  test('readyRejectsWhenChallengeWordsFailToLoad', async () => {
+    wordsLoad.fail = true
+    workers = []
+    runner = createPythonRunner({
+      createWorker: () => {
+        const fake = fakeWorker()
+        workers.push(fake)
+        return fake
+      },
+    })
+    await expect(runner.ready).rejects.toThrow('The challenge words failed to load.')
   })
 })

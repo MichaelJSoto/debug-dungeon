@@ -1,12 +1,12 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.2
- * Intent: Unit tests for the bugs: their data, intent text and the effect each intent has on a fight, including the floor 2 Indentation Imp, the Race Condition Rats, the tougher copies of the floor 1 bugs, and the floor 2 typed bugs' names and intros.
- * Decision: Every test uses a five-card deck, so the whole deck is the hand on every turn and plays never depend on shuffle order; only the slug's pick and the rats' order are random. The slug's pick is checked against a mirror rng, and the rats' order is read back from the log, so the tests find a seed for each order instead of copying how the engine draws it.
+ * Version: 1.7
+ * Intent: Unit tests for the bugs: their data, intent text and the effect each intent has on a fight, including the floor 2 Indentation Imp, the Race Condition Rats, the tougher copies of the floor 1 bugs, the floor 2 typed bugs' names and intros, and floor 3's Stack Overflow Ogre and Heisenbug with the live Topple words.
+ * Decision: Every test uses a five-card deck, so the whole deck is the hand on every turn and plays never depend on shuffle order; only the slug's pick and the rats' order are random. The slug's pick is checked against a mirror rng, and the rats' order is read back from the log, so the tests find a seed for each order instead of copying how the engine draws it. Version 1.3 (stage 5): floor 3's four typed bugs pose challenges before their TYPED_BUGS entries land in Task 7, so the speaker test lets those four ids through only while they are still missing; once Task 7 adds them, the exception list must go. Version 1.4 (stage 5): the floor 3 card bugs' numbers and fixed words are checked against the plan, and the Topple words against a fight's live plate count. Version 1.5 (stage 5, Task 7): the four floor 3 typed bugs have their TYPED_BUGS entries, so the pending exception is gone and their names and intros are checked against spec section 3 word for word. Version 1.6 (stage 5, Task 8): the Memory Leak alone carries a damageRise of 2, so its misses cost more each time; every other typed bug has none. Version 1.7 (stage 5, Task 12 fix round 1): floor 3's tuned numbers: the Ogre 26 HP, the Heisenbug 16 HP and Attack 5, and the Leak's rise 1.
  */
 import { expect, test } from 'vitest'
-import { BUGS, INTERRUPTED_TEXT, TYPED_BUGS, toughen } from '../../src/core/bugs.ts'
+import { BUGS, INTERRUPTED_TEXT, TYPED_BUGS, toppleText, toughen } from '../../src/core/bugs.ts'
 import type { BugId, TypedBugId } from '../../src/core/bugs.ts'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 import { makeCard } from '../../src/core/cards.ts'
@@ -393,7 +393,77 @@ test('every challenge names a typed bug or the senior dev', () => {
   }
 })
 
+/** Floor 3's typed bugs with their names and the intros spec section 3 gives them, word for word. */
+const FLOOR_3_TYPED: [TypedBugId, string, string][] = [
+  [
+    'recursionWraith',
+    'Recursion Wraith',
+    'The Recursion Wraith splits into a smaller copy of itself every time you hit it, forever, unless something tells it when to stop.',
+  ],
+  ['boilerplateGolem', 'Boilerplate Golem', 'The Boilerplate Golem is built from five lines that could have been one. Say it in one line.'],
+  [
+    'danglingFileGhost',
+    'Dangling File Ghost',
+    'The Dangling File Ghost lives in every file that was opened and never closed. Open it so it closes itself.',
+  ],
+  ['memoryLeak', 'Memory Leak', 'The Memory Leak is filling the room. Every time you leave something open, it rises.'],
+]
+
+// Checks each floor 3 typed bug has its name and opens with the spec's intro word for word.
+test.each(FLOOR_3_TYPED)('%s is a typed bug named %s with the spec intro', (id, name, intro) => {
+  const { damageRise: _rise, ...words } = TYPED_BUGS[id]
+  expect(words).toEqual({ id, name, intro })
+})
+
+// Checks only the Memory Leak's misses rise in cost, by 1 a miss; every other typed bug has a flat cost.
+test('only the Memory Leak has a damageRise, of 1', () => {
+  const rising = Object.values(TYPED_BUGS).filter((bug) => bug.damageRise !== undefined)
+  expect(rising.map((bug) => [bug.id, bug.damageRise])).toEqual([['memoryLeak', 1]])
+})
+
 // Checks the interrupted words are the fixed copy from the plan.
 test('the interrupted words are the fixed copy', () => {
   expect(INTERRUPTED_TEXT).toBe('Interrupted: skips its next move.')
+})
+
+/** The Heisenbug's Vanish words, fixed by the plan. */
+const VANISH_TEXT = "Vanish: your next program's print cards miss. Damage that doesn't print still lands."
+
+// Checks the floor 3 card bugs' data: names, HP, intent cycles and the fixed Vanish words.
+test('the Ogre and the Heisenbug have the planned HP, intents and words', () => {
+  const ogre = BUGS.stackOverflowOgre
+  expect([ogre.name, ogre.hp, ogre.intents]).toEqual(['Stack Overflow Ogre', 26, [{ kind: 'stack' }, { kind: 'stack' }, { kind: 'topple', perPlate: 4 }]])
+  expect(ogre.intentText.stack).toMatch(/plate/)
+  expect(ogre.intentText.topple).toMatch(/^Topple: 4 damage for each/)
+  const heisenbug = BUGS.heisenbug
+  expect([heisenbug.name, heisenbug.hp, heisenbug.intents]).toEqual(['Heisenbug', 16, [{ kind: 'vanish' }, { kind: 'attack', amount: 5 }]])
+  expect(heisenbug.intentText.vanish).toBe(VANISH_TEXT)
+  expect(heisenbug.intentText.attack).toContain('5 damage')
+})
+
+// Checks the Topple words name the plates on the player right now and what they add up to, with one plate said as one.
+test('toppleTextUsesLivePlates', () => {
+  const s = start('stackOverflowOgre', prints(5))
+  expect(toppleText(s)).toBe('Topple: 4 damage for each of your 0 plates (0).')
+  const three = structuredClone(s)
+  three.player.plates = 3
+  expect(toppleText(three)).toBe('Topple: 4 damage for each of your 3 plates (12).')
+  const one = structuredClone(s)
+  one.player.plates = 1
+  expect(toppleText(one)).toBe('Topple: 4 damage for each of your 1 plate (4).')
+  let live = end(end(s))
+  expect(toppleText(live)).toBe('Topple: 4 damage for each of your 2 plates (8).')
+  live = end(live)
+  expect(toppleText(live)).toBe('Topple: 4 damage for each of your 0 plates (0).')
+})
+
+// Checks toughen leaves a Topple's damage per plate alone and only makes attacks stronger, so a tough Heisenbug bites for 7 while Vanish stays as it was.
+test('toughenLeavesToppleAndVanishAlone', () => {
+  const ogre = toughen(BUGS.stackOverflowOgre)
+  expect([ogre.hp, ogre.intents]).toEqual([39, [{ kind: 'stack' }, { kind: 'stack' }, { kind: 'topple', perPlate: 4 }]])
+  expect(ogre.intentText).toEqual(BUGS.stackOverflowOgre.intentText)
+  const heisenbug = toughen(BUGS.heisenbug)
+  expect(heisenbug.intents).toEqual([{ kind: 'vanish' }, { kind: 'attack', amount: 7 }])
+  expect(heisenbug.intentText.attack).toContain('7 damage')
+  expect(heisenbug.intentText.vanish).toBe(VANISH_TEXT)
 })

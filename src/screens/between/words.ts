@@ -1,17 +1,17 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: The words the screens between rooms share: any bug's name, the concept tier names, bonus lines, a list joined with "and", and the banking percent said out loud, with the note that Warm cache's starting Bug Bounty isn't banked.
- * Decision: Kept apart from the screens so the report, reward, shop, rest and run end all say the same thing the same way, and the wording can be checked in one place against the voice rules (no dashes, no mocking, plain words). The bank line names Warm cache in words here rather than importing The Repo's perk words, which would pull every perk's words into the first screen; a screen test checks the name matches The Repo's.
+ * Decision: Kept apart from the screens so the report, reward, shop, rest and run end all say the same thing the same way, and the wording can be checked in one place against the voice rules (no dashes, no mocking, plain words). The bank line names Warm cache in words here rather than importing The Repo's perk words, which would pull every perk's words into the first screen; a screen test checks the name matches The Repo's. Version 1.3 (stage 5): floor 3's tier 7 (recursion, comprehensions and with) is named Deeper, as the game design's concept table names it, so a report never says Tier 7.
  */
 import { BUGS, TYPED_BUGS } from '../../core/bugs.ts'
 import type { AnyBugId } from '../../core/bugs.ts'
 import type { Difficulty, FightBonuses, RunState } from '../../core/run.ts'
 import { BANK_BASE_PERCENT, BANK_PERCENT_PER_FLOOR } from '../../core/run.ts'
 
-/** The concept tiers by number: floor 1's 1 basics, 2 decisions, 3 loops, and floor 2's 4 lists, 5 functions, 6 errors. */
-export const TIER_NAMES: Record<number, string> = { 1: 'Basics', 2: 'Decisions', 3: 'Loops', 4: 'Lists', 5: 'Functions', 6: 'Errors' }
+/** The concept tiers by number: floor 1's 1 basics, 2 decisions, 3 loops, floor 2's 4 lists, 5 functions, 6 errors, and floor 3's 7 deeper. */
+export const TIER_NAMES: Record<number, string> = { 1: 'Basics', 2: 'Decisions', 3: 'Loops', 4: 'Lists', 5: 'Functions', 6: 'Errors', 7: 'Deeper' }
 
 /** How each paid bonus reads on the bug report. */
 export const BONUS_WORDS: Record<keyof FightBonuses, string> = { noHints: '+5 no hints', firstTry: '+5 first try', fast: '+5 speed bonus' }

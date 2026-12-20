@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.2
+ * Version: 1.5
  * Intent: Checks The Repo: the perk shelf (name, words, price and Buy, or Owned), buying and the refusal note (shown and read out), Buy off with the fixed note while a run is saved (Review Focus 3), the reference cards in tier order with each example line holding its own indent (its spaces apart from its code, so the example rebuilds from each line's --indent and code) and unproved ones dashed and pointing at their bug, the empty state, the one accent, where focus goes, and the ways in from the title, a bug report and the end of a run.
- * Decision: The Repo is a lazy part of the app, so every test waits for its Perks heading before looking, the way a player waits for it to draw. Saves and run logs are made through the same pure reducers the page uses and handed to the app as stored data, which is what a reload does.
+ * Decision: The Repo is a lazy part of the app, so every test waits for its Perks heading before looking, the way a player waits for it to draw. Saves and run logs are made through the same pure reducers the page uses and handed to the app as stored data, which is what a reload does. Version 1.3 (stage 5): a bug report's tier can now be 7 before The Repo has a tier 7 card (Task 7 adds it), so the concept link test names this report's tier as a Repo tier; the report it opens is a floor 1 one. Version 1.4 (stage 5, Task 7): The Repo holds seven reference cards now; a proved tier 7 card is rebuilt line by line like the others, its blank lines between the three examples included. Version 1.5 (stage 5, Task 11): a refusal is read out once: the app's live region says the note and the note beside the perk is not a second live region, for each press.
  */
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -124,12 +124,31 @@ test('too little banked Bug Bounty shows the refusal note', async () => {
   await openFromTitle(user)
   expect(screen.queryByText(PERK_SHORT_NOTE)).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Buy Linter' }))
-  const note = within(perkRow('Linter')).getByRole('status')
+  const note = within(perkRow('Linter')).getByText(PERK_SHORT_NOTE).closest('.note')!
   expect(note).toHaveTextContent(PERK_SHORT_NOTE)
   expect(note.textContent).not.toMatch(/\u2014/)
   await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(PERK_SHORT_NOTE))
   expect(screen.getByText('Bug Bounty banked: 10', { ignore: NOT_SHOWN })).toBeInTheDocument()
   expect(savedData(storage)).toMatchObject({ bankedBounty: 10, perks: [] })
+})
+
+// Lists the live regions on the page (status roles and aria-live areas) whose words hold the refusal note.
+function regionsSayingShort(): Element[] {
+  return [...document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')].filter((el) => el.textContent?.includes(PERK_SHORT_NOTE))
+}
+
+// Checks a refusal reaches screen readers once: the app's live region says the note, and the note shown beside the perk is not a second live region, so each refusal is one message.
+test('repoShortNoteAnnouncedOnce', async () => {
+  const user = userEvent.setup()
+  render(<App storage={memoryStorage({ initial: stored([1, 2, 3], 10) })} />)
+  await openFromTitle(user)
+  await user.click(screen.getByRole('button', { name: 'Buy Linter' }))
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(PERK_SHORT_NOTE))
+  expect(within(perkRow('Linter')).getByText(PERK_SHORT_NOTE)).toBeVisible()
+  expect(regionsSayingShort()).toEqual([screen.getByTestId('live-region')])
+  await user.click(screen.getByRole('button', { name: 'Buy Linter' }))
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(PERK_SHORT_NOTE))
+  expect(regionsSayingShort()).toEqual([screen.getByTestId('live-region')])
 })
 
 // Checks Review Focus 3: with a run saved for Continue, every Buy is off with the fixed note, nothing is spent, and Continue run still takes the player back into the run.
@@ -153,18 +172,18 @@ test('with a run saved, Buy is off with the fixed note and the run still continu
   expect(savedData(storage)).toMatchObject({ bankedBounty: 200, perks: [] })
 })
 
-// Checks the reference cards come in tier order: proved ones with their words and example (rebuilt from each line's --indent and code), the rest dashed and naming the bug that proves them.
+// Checks the reference cards come in tier order: proved ones with their words and example (rebuilt from each line's --indent and code, tier 7's blank lines between its three examples included), the rest dashed and naming the bug that proves them.
 test('reference cards in tier order, unproved ones dashed with their bug', async () => {
   const user = userEvent.setup()
-  render(<App storage={memoryStorage({ initial: stored([1, 2, 4], 0) })} />)
+  render(<App storage={memoryStorage({ initial: stored([1, 2, 4, 7], 0) })} />)
   await openFromTitle(user)
   const list = screen.getByRole('list', { name: 'Reference cards' })
   const names = within(list)
     .getAllByRole('heading', { level: 3 })
     .map((h) => h.textContent)
-  expect(names).toEqual(['Basics', 'Decisions', 'Loops', 'Lists', 'Functions', 'Errors'])
-  expect(screen.getByText('3 of 6 concepts proved')).toBeInTheDocument()
-  for (const tier of [1, 2, 4] as const) {
+  expect(names).toEqual(['Basics', 'Decisions', 'Loops', 'Lists', 'Functions', 'Errors', 'Deeper'])
+  expect(screen.getByText('4 of 7 concepts proved')).toBeInTheDocument()
+  for (const tier of [1, 2, 4, 7] as const) {
     const card = referenceCard(tier)
     expect(card).toHaveAttribute('data-proved', 'true')
     expect(within(card).getByText(REFERENCE_CARDS[tier].concepts)).toBeInTheDocument()
@@ -191,10 +210,10 @@ test('the empty state shows its fixed words', async () => {
   render(<App storage={memoryStorage()} />)
   await openFromTitle(user)
   expect(screen.getByText(EMPTY_NOTE)).toBeInTheDocument()
-  expect(screen.getByText('0 of 6 concepts proved')).toBeInTheDocument()
+  expect(screen.getByText('0 of 7 concepts proved')).toBeInTheDocument()
   expect(screen.getByText('Bug Bounty banked: 0', { ignore: NOT_SHOWN })).toBeInTheDocument()
   const list = screen.getByRole('list', { name: 'Reference cards' })
-  expect(within(list).getAllByText(/^Prove this by beating /)).toHaveLength(6)
+  expect(within(list).getAllByText(/^Prove this by beating /)).toHaveLength(7)
 })
 
 // Checks The Repo has one accent, Back to the title, with focus on its heading, and Back returns to the title.
@@ -217,7 +236,7 @@ test("a report's concept link opens The Repo at that tier", async () => {
   render(<App storage={memoryStorage()} initial={state} arena={arena} />)
   await user.click(screen.getByRole('button', { name: `See the ${TIER_NAMES[tier]} card in The Repo` }))
   await screen.findByRole('heading', { level: 2, name: 'Perks' })
-  const cardHeading = within(referenceCard(tier)).getByRole('heading', { level: 3 })
+  const cardHeading = within(referenceCard(tier as keyof typeof REFERENCE_CARDS)).getByRole('heading', { level: 3 })
   await waitFor(() => expect(cardHeading).toHaveFocus())
   expect(screen.getByText(PERKS_AFTER_RUN_NOTE)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Buy Extra RAM' })).toBeDisabled()

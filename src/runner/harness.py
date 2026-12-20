@@ -1,8 +1,8 @@
 # Programmer: Michael Soto
 # Date: 2026-12-15
-# Version: 1.3
+# Version: 1.6
 # Intent: Runs a player's Python answer against one typed challenge and reports the tests, behavior checks, output and any error as JSON.
-# Decision: Everything crosses the JS boundary as JSON text, and the player's code is compiled as "<your code>" so error lines come only from the player's own frames (or the def line when calling the entry fails), never from this file. Values are shown with repr, but printed text is shown as the lines the player would see, unless it holds something the eye would miss. Behavior checks read the parsed tree, never the text, so a word in a comment or a string can't pass or fail one; usesLoop counts comprehensions and generator expressions as loops. callsFunction looks only inside the last top-level def of the caller, the one Python keeps, and passes on any load of the callee's name there (a direct call, map(bite, ...), or an alias), but not one inside a nested def or lambda body, which may never run. A check's own why line, when it has one, is echoed into its result row for the screen to show under a failed rule.
+# Decision: Everything crosses the JS boundary as JSON text, and the player's code is compiled as "<your code>" so error lines come only from the player's own frames (or the def line when calling the entry fails), never from this file. Values are shown with repr, but printed text is shown as the lines the player would see, unless it holds something the eye would miss. Behavior checks read the parsed tree, never the text, so a word in a comment or a string can't pass or fail one; usesLoop counts comprehensions and generator expressions as loops. callsFunction looks only inside the last top-level def of the caller, the one Python keeps, and passes on any load of the callee's name there (a direct call, map(bite, ...), or an alias), but not one inside a nested def or lambda body, which may never run. A check's own why line, when it has one, is echoed into its result row for the screen to show under a failed rule. Version 1.4 (stage 5): the player's recursion limit is set only while the player's code runs (the program, each call into the player's function, and the repr, == and str the harness asks of the player's values and exceptions), with getrecursionlimit, setrecursionlimit and open captured when this file loads, so a missing base case is a normal RecursionError and the harness's own code always runs under the interpreter's limit; an exception message that can't be made reads as a stand-in instead of breaking the round. Each value test's files are written into the scratch folder just before that test (before the program, for a printed-output round), so a test can't lose its file to the test before it. Version 1.5 (stage 5): three tier 7 checks walk the tree the same way. usesRecursion follows callsFunction's rule with the function as both caller and callee, so a self call inside a nested def or lambda doesn't count; usesComprehension passes any list, set or dict comprehension or generator expression; usesWith passes any with statement, so a with that only wraps a file opened on the line before counts, since it still closes the file. Version 1.6 (stage 5 fix round 1): any with or async with counts as using with; the earlier rule that a with item must be a call failed a correct answer and then told the player the file was left open, which was untrue.
 
 import ast
 import json
@@ -10,11 +10,17 @@ import sys
 from contextlib import redirect_stdout
 
 PLAYER_FILE = "<your code>"
+NO_MESSAGE = "<a message that can't be shown>"
+get_limit = sys.getrecursionlimit
+set_limit = sys.setrecursionlimit
+write_open = open
 OUTPUT_CAP = 10_000
 REPR_CAP = 300
 PRINTED_LINE_CAP = 10
 TRY_NODES = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
-LOOP_NODES = (ast.For, ast.While, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+COMPREHENSION_NODES = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+LOOP_NODES = (ast.For, ast.While) + COMPREHENSION_NODES
+WITH_NODES = (ast.With, ast.AsyncWith)
 SCOPE_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
@@ -51,6 +57,38 @@ class CappedOutput:
     # Returns everything kept so far.
     def text(self):
         return "".join(self.parts)
+
+
+# Calls fn(*args) under the player's recursion limit and puts the harness's own limit back afterwards, even when fn raises.
+def as_player(limit, fn, *args):
+    saved = get_limit()
+    set_limit(limit)
+    try:
+        return fn(*args)
+    finally:
+        set_limit(saved)
+
+
+# Says whether a value the player's function returned equals the expected value, as a plain bool.
+def same(value, expected):
+    return bool(value == expected)
+
+
+# Returns an exception's message, or a stand-in when the player's own __str__ fails.
+def message_of(exc, limit):
+    try:
+        return as_player(limit, str, exc)
+    except KeyboardInterrupt:
+        raise
+    except BaseException:
+        return NO_MESSAGE
+
+
+# Writes a value test's files, name to text, into the scratch folder.
+def write_files(scratch, files):
+    for name, text in files.items():
+        with write_open(scratch + "/" + name, "w", encoding="utf-8") as f:
+            f.write(text)
 
 
 # Returns repr(value) cut to REPR_CAP characters, or a stand-in when the value's own repr fails.
@@ -98,6 +136,12 @@ def check_behavior(tree, check):
         return not any(isinstance(n, (ast.Global, ast.Nonlocal)) for n in nodes)
     if kind == "callsFunction":
         return calls_function(tree, check["caller"], check["callee"])
+    if kind == "usesRecursion":
+        return calls_function(tree, check["name"], check["name"])
+    if kind == "usesComprehension":
+        return any(isinstance(n, COMPREHENSION_NODES) for n in nodes)
+    if kind == "usesWith":
+        return any(isinstance(n, WITH_NODES) for n in nodes)
     return False
 
 
@@ -152,9 +196,9 @@ def def_line(fn):
     return None
 
 
-# Turns an exception from the player's code into the result's error fields and status; `blocked_message` is the import blocker's text and `called` is the entry the harness was calling, if any.
-def describe_error(exc, blocked_message, called=None):
-    message = exc.msg if isinstance(exc, SyntaxError) else str(exc)
+# Turns an exception from the player's code into the result's error fields and status; `blocked_message` is the import blocker's text, `limit` the player's recursion limit and `called` the entry the harness was calling, if any.
+def describe_error(exc, blocked_message, limit, called=None):
+    message = exc.msg if isinstance(exc, SyntaxError) else message_of(exc, limit)
     blocked = isinstance(exc, ImportError) and message == blocked_message
     line = player_line(exc)
     if line is None and called is not None:
@@ -176,6 +220,8 @@ def run(payload_json):
     value_tests = payload["valueTests"]
     checks = payload["behaviorChecks"]
     blocked_message = payload["blockedMessage"]
+    limit = payload["recursionLimit"]
+    scratch = payload["scratch"]
     result = {"status": "failed", "tests": [], "behavior": [], "stdout": ""}
 
     try:
@@ -183,7 +229,7 @@ def run(payload_json):
         tree = ast.parse(code, PLAYER_FILE)
     except SyntaxError as exc:
         result["behavior"] = [behavior_row(c, False) for c in checks]
-        result["status"], result["error"] = describe_error(exc, blocked_message)
+        result["status"], result["error"] = describe_error(exc, blocked_message, limit)
         return json.dumps(result)
 
     result["behavior"] = [behavior_row(c, check_behavior(tree, c)) for c in checks]
@@ -194,7 +240,10 @@ def run(payload_json):
 
     try:
         with redirect_stdout(out):
-            exec(compiled, namespace)
+            if entry["kind"] == "stdout":
+                for vt in value_tests:
+                    write_files(scratch, vt.get("files", {}))
+            as_player(limit, exec, compiled, namespace)
             if not out.over and entry["kind"] == "function":
                 name = entry["name"]
                 fn = namespace.get(name)
@@ -205,19 +254,20 @@ def run(payload_json):
                     for vt in value_tests:
                         row = {"label": call_label(name, vt["args"]), "passed": False, "expected": show(vt["expected"]), "got": ""}
                         tests.append(row)
+                        write_files(scratch, vt.get("files", {}))
                         calling = fn
-                        value = fn(*vt["args"])
+                        value = as_player(limit, fn, *vt["args"])
                         calling = None
                         if out.over:
                             break
-                        row["got"] = show(value)
-                        row["passed"] = bool(value == vt["expected"])
+                        row["got"] = as_player(limit, show, value)
+                        row["passed"] = as_player(limit, same, value, vt["expected"])
     except TooMuchOutput:
         pass
     except KeyboardInterrupt:
         raise
     except BaseException as exc:
-        result["status"], result["error"] = describe_error(exc, blocked_message, calling)
+        result["status"], result["error"] = describe_error(exc, blocked_message, limit, calling)
         if tests and tests[-1]["got"] == "":
             tests[-1]["got"] = type(exc).__name__
 

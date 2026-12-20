@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: The Phaser scene behind the fight screen: draws the current bug and plays each step of a turn (wobbles, floating numbers, the squash, a skipped bug turn).
- * Decision: The scene only decorates. React owns every button and all the text, the canvas is hidden from screen readers, and each step's meaning is also read out by the live region. Commands that arrive before Phaser is ready wait in a queue. Reduced motion swaps every movement for a fade of the same length.
+ * Version: 1.6
+ * Intent: The Phaser scene behind the fight screen: draws the current bug and plays each step of a turn (wobbles, floating numbers, the squash, a skipped bug turn, floor 3's plates, Topple, Vanish misses and a with block's end).
+ * Decision: The scene only decorates. React owns every button and all the text, the canvas is hidden from screen readers, and each step's meaning is also read out by the live region. Commands that arrive before Phaser is ready wait in a queue. Reduced motion swaps every movement for a fade of the same length. Version 1.4 (stage 5): a plate and a Topple float a word by the player, and a Vanish miss floats missed by the bug the way a fizzle does; the pile drawn on the player's side is the fight screen's, in Task 7. Version 1.5 (stage 5, Task 6): a with block's end floats plates cleared by the player when it cleared any, and closed when there was nothing to clear. Version 1.6 (stage 5, Task 11): a local nameError floats UnboundLocalError, the word Python uses, in place of NameError.
  */
 import Phaser from 'phaser'
 import { PALETTES } from '../ui/tokens.ts'
@@ -117,7 +117,7 @@ export class ArenaScene extends Phaser.Scene {
         this.float('fizzle', this.palette.inkSoft, BUG_AT.x - 90, BUG_AT.y - 90, step.ms, WORD_FONT)
         return
       case 'nameError':
-        this.float('NameError', this.palette.inkSoft, BUG_AT.x - 90, BUG_AT.y - 90, step.ms, WORD_FONT)
+        this.float(step.local ? 'UnboundLocalError' : 'NameError', this.palette.inkSoft, BUG_AT.x - 90, BUG_AT.y - 90, step.ms, WORD_FONT)
         return
       case 'loopBroken':
         this.float('break', this.palette.ink, BUG_AT.x, BUG_AT.y - 130, step.ms, WORD_FONT)
@@ -127,6 +127,18 @@ export class ArenaScene extends Phaser.Scene {
         return
       case 'interrupted':
         this.float('interrupted', this.palette.ink, BUG_AT.x, BUG_AT.y - 130, step.ms, WORD_FONT)
+        return
+      case 'plate':
+        this.float('+1 plate', this.palette.inkSoft, PLAYER_AT.x, PLAYER_AT.y - 40, step.ms, WORD_FONT)
+        return
+      case 'topple':
+        this.float('topple', this.palette.ink, PLAYER_AT.x, PLAYER_AT.y - 40, step.ms, WORD_FONT)
+        return
+      case 'missed':
+        this.float('missed', this.palette.inkSoft, BUG_AT.x - 90, BUG_AT.y - 90, step.ms, WORD_FONT)
+        return
+      case 'closed':
+        this.float(step.plates > 0 ? 'plates cleared' : 'closed', this.palette.inkSoft, PLAYER_AT.x, PLAYER_AT.y - 40, step.ms, WORD_FONT)
         return
       case 'squashed':
         if (!bug) return

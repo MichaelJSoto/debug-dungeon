@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
- * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, banking, settings, the perks a run starts with and buying them, and passing a typed room in a browser that can't run Python.
- * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results.
+ * Version: 2.1
+ * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, floor 3 and the Memory Leak, banking, settings, the perks a run starts with and buying them, and passing a typed room in a browser that can't run Python.
+ * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts. Version 1.9 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one and a shuffled run with none, the shop sells them up to three, askDuck spends one only after a failed run that isn't a timeout or a blocked import and only once per run, never touching the no-hints bonus, and ducks never reach the bank or the save. Version 2.0 (stage 5, Task 10 fix): an ask carries the code its run was sent with and the typed fight keeps it, an ask with no code (an older log's) still spends its duck and keeps no code, and the next result clears it. Version 2.1 (stage 5, Task 12 fix round 1): floor 3's tuned numbers: the Leak's misses cost 4, 5, 6, and floor 3's Imp and Rats are fought at floor 2 strength.
  */
+import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
 import type { SaveData } from '../../src/core/save.ts'
@@ -91,6 +92,24 @@ function beforeHydra(seed = 'flow-hydra', run?: Partial<NonNullable<GameState['r
   const s = onFloor2(seed)
   const parent = s.floor!.rooms.find((r) => r.next.includes('f2-boss'))!
   return { ...s, roomId: parent.id, visited: ['f2-start', parent.id], run: { ...s.run!, ...run } }
+}
+
+// Beats the Hydra of a seeded run and stands on the between floors screen above floor 3.
+function betweenFloors2(seed = 'flow-floors-3', run?: Partial<NonNullable<GameState['run']>>): GameState {
+  const s = send(passTypedRoom(send(beforeHydra(seed), { type: 'enterRoom', roomId: 'f2-boss' })), { type: 'continue' })
+  return { ...s, run: { ...s.run!, ...run } }
+}
+
+// Goes down from floor 2 and stands on floor 3's map with nothing entered yet.
+function onFloor3(seed = 'flow-floors-3', run?: Partial<NonNullable<GameState['run']>>): GameState {
+  return send(betweenFloors2(seed, run), { type: 'descend' })
+}
+
+// Stands on floor 3 in the room that leads to the Memory Leak, the way a player would after floor 3's row 3.
+function beforeLeak(seed = 'flow-leak', run?: Partial<NonNullable<GameState['run']>>): GameState {
+  const s = onFloor3(seed)
+  const parent = s.floor!.rooms.find((r) => r.next.includes('f3-boss'))!
+  return { ...s, roomId: parent.id, visited: ['f3-start', parent.id], run: { ...s.run!, ...run } }
 }
 
 // Stands on floor 2 in front of one room, with the start room leading straight to it.
@@ -423,27 +442,109 @@ test('tutorialStillEndsAtTheLogicBomb', () => {
   expect(s.save.provedTiers).toEqual([1, 2, 3])
 })
 
-// Checks beating the Hydra ends the run won with two floors cleared and banks the Beginner base plus 20%.
-test('hydraWinEndsTheRunWithTwoFloors', () => {
+// Checks Continue from a beaten Hydra's report opens the between floors screen with floor 2 counted, nothing banked yet, and the Hydra's Bug Bounty kept for the run.
+test('hydraContinueOpensBetweenFloors', () => {
   let s = send(beforeHydra('flow-hydra', { bounty: 100 }), { type: 'enterRoom', roomId: 'f2-boss' })
   expect(s.screen).toBe('typed')
   expect(s.typed!.speaker).toBe('spaghettiHydra')
   s = passTypedRoom(s)
   expect(s.report!.bounty).toBe(45)
+  const bank = s.save.bankedBounty
+  s = send(s, { type: 'continue' })
+  expect(s.screen).toBe('betweenFloors')
+  expect(s.bossPassed).toBe(false)
+  expect(s.run).toMatchObject({ floor: 2, floorsCleared: 2, bounty: 145 })
+  expect(s.report).toBeNull()
+  expect(s.save.bankedBounty).toBe(bank)
+  expect(s.banked).toBe(0)
+  expect(send(s, { type: 'continue' })).toBe(s)
+})
+
+// Checks the walk down from floor 2 heals 30% of max HP and builds floor 3 from the run's seed forked with floor:3, opening its map at f3-start.
+test('descendBuildsFloor3FromForkedSeed', () => {
+  const before = betweenFloors2('flow-floor3', { hp: 10 })
+  const frozen = structuredClone(before)
+  const s = send(before, { type: 'descend' })
+  expect(before).toEqual(frozen)
+  expect(s.screen).toBe('map')
+  expect(s.run!.floor).toBe(3)
+  expect(s.run!.hp).toBe(22)
+  expect(s.run!.floorsCleared).toBe(2)
+  expect(s.floor).toEqual(generateFloor(createRng('flow-floor3').fork('floor:3'), { rooms: 8, floor: 3 }))
+  expect(s.roomId).toBeNull()
+  expect(s.visited).toEqual([])
+  expect(reachable(s)).toEqual(['f3-start'])
+  expect(send(s, { type: 'descend' })).toBe(s)
+})
+
+// Checks beating the Memory Leak ends the run won with three floors cleared, banks the Beginner base plus 30%, and proves tier 7.
+test('memoryLeakEndsRunWonWithThreeFloors', () => {
+  let s = send(beforeLeak('flow-leak', { bounty: 100 }), { type: 'enterRoom', roomId: 'f3-boss' })
+  expect(s.screen).toBe('typed')
+  expect(s.typed!.speaker).toBe('memoryLeak')
+  expect(s.typed!.challengeIds).toEqual(['leak-1', 'leak-2', 'leak-3'])
+  s = passTypedRoom(s)
+  expect(s.report).toMatchObject({ bugId: 'memoryLeak', bounty: 45, provedTiers: [7] })
+  const bank = s.save.bankedBounty
   s = send(s, { type: 'continue' })
   expect(s.screen).toBe('runEnd')
   expect(s.outcome).toBe('won')
-  expect(s.run!.floorsCleared).toBe(2)
-  expect(s.banked).toBe(Math.floor((145 * 70) / 100))
-  expect(s.save.bankedBounty).toBe(101)
+  expect(s.run!.floorsCleared).toBe(3)
+  expect(s.banked).toBe(Math.floor((145 * 80) / 100))
+  expect(s.save.bankedBounty).toBe(bank + 116)
+  expect(s.save.provedTiers).toContain(7)
 })
 
-// Checks the Hydra's three heads prove tiers 4, 5 and 6, and the run end adds them to the save beside floor 1's.
+// Checks a passed Memory Leak ends the run won but leaves floor 3 uncounted and tier 7 unproved, banking the base plus 20% for the two floors beaten.
+test('passedFloor3BossDoesNotCountTheFloor', () => {
+  let s = send(beforeLeak('flow-pass-leak', { bounty: 100 }), { type: 'enterRoom', roomId: 'f3-boss' }, { type: 'passRoom' })
+  expect(s.screen).toBe('runEnd')
+  expect(s.outcome).toBe('won')
+  expect(s.run).toMatchObject({ floor: 3, floorsCleared: 2, bounty: 100, passedTyped: true })
+  expect(s.run!.provedTiers).not.toContain(7)
+  expect(s.banked).toBe(Math.floor((100 * 70) / 100))
+})
+
+// Checks the Memory Leak's misses cost 4, then 5, then 6 in the game flow, and the run's HP follows.
+test('the leak fight charges its rising miss cost', () => {
+  let s = send(beforeLeak('flow-leak-miss', { hp: 40 }), { type: 'enterRoom', roomId: 'f3-boss' }, { type: 'typedStart', nowMs: 0 })
+  const fail = failFor(PYTHON_CHALLENGES['leak-1'])
+  s = send(s, { type: 'typedResult', result: fail, nowMs: 1000 }, { type: 'typedResult', result: fail, nowMs: 2000 }, { type: 'typedResult', result: fail, nowMs: 3000 })
+  expect(s.run!.hp).toBe(40 - 4 - 5 - 6)
+  expect(s.typed!.misses).toBe(3)
+})
+
+// Checks floor 3 fights the plan's bugs as they are: floor 2's Imp and Rats at floor 2 strength, and the Ogre and the Heisenbug unchanged.
+test('floor 3 rooms fight their plan, every bug as it is', () => {
+  for (const [bugId, tough] of [['indentationImp', false], ['raceConditionRats', false], ['stackOverflowOgre', false], ['heisenbug', false]] as [BugId, boolean][]) {
+    let s = onFloor3('flow-tough-3')
+    const rooms = s.floor!.rooms.map(({ tough: _was, ...r }) => (r.id === 'f3-start' ? { ...r, bugId, ...(tough ? { tough } : {}) } : { ...r, ...(_was ? { tough: _was } : {}) }))
+    s = send({ ...s, floor: { ...s.floor!, rooms } }, { type: 'enterRoom', roomId: 'f3-start' })
+    const def = tough ? toughen(BUGS[bugId]) : BUGS[bugId]
+    expect(s.fight!.bug.maxHp).toBe(def.hp)
+    expect(bugForFight(s)).toEqual(def)
+  }
+})
+
+// Checks floor 3 rewards draw from the floor 3 pool.
+test('floor3RewardsUseFloor3Pool', () => {
+  let s = send(onFloor3('flow-pool-3'), { type: 'enterRoom', roomId: 'f3-start' })
+  s = { ...s, fight: { ...s.fight!, bug: { ...s.fight!.bug, hp: 1 } } }
+  s = send(playCardFight(s), { type: 'continue' })
+  expect(s.screen).toBe('reward')
+  expect(s.offers).toEqual(rewardOffers(createRng('flow-pool-3').fork('room:f3-start'), 'f3-start', 3))
+})
+
+// Checks the Hydra's three heads prove tiers 4, 5 and 6, which the run carries down to floor 3 and the run end adds to the save beside floor 1's.
 test('hydraProvesTiers4To6', () => {
   let s = passTypedRoom(send(beforeHydra('flow-hydra-tiers'), { type: 'enterRoom', roomId: 'f2-boss' }))
   expect(s.report!.bugId).toBe('spaghettiHydra')
   expect(s.report!.provedTiers).toEqual([4, 5, 6])
   s = send(s, { type: 'continue' })
+  expect(s.run!.provedTiers).toEqual([2, 3, 4, 5, 6])
+  s = send(s, { type: 'descend' })
+  const parent = s.floor!.rooms.find((r) => r.next.includes('f3-boss'))!
+  s = send({ ...s, roomId: parent.id, visited: ['f3-start', parent.id] }, { type: 'enterRoom', roomId: 'f3-boss' }, { type: 'passRoom' })
   expect(s.save.provedTiers).toEqual([2, 3, 4, 5, 6])
 })
 
@@ -486,12 +587,12 @@ test('floor2RewardsUseFloor2Pool', () => {
   expect(one.offers).toEqual(rewardOffers(createRng('flow-pool').fork('room:start'), 'start'))
 })
 
-// Checks a whole shuffled run plays through both floors with the greedy player and passing typed rounds, and ends won at the Hydra.
-test('a seeded greedy run plays through floor 1 and floor 2 to the Hydra', () => {
-  let s = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'flow-two-floors', difficulty: 'beginner' })
-  const screens = new Set<string>()
-  for (let guard = 0; guard < 200 && s.screen !== 'runEnd'; guard++) {
-    screens.add(s.screen)
+// Checks a whole shuffled run plays through all three floors with the greedy player and passing typed rounds, walking down twice, and ends won at the Memory Leak.
+test('a seeded greedy run plays through three floors to the Memory Leak', () => {
+  // Seed picked so this simple player finishes three floors; balance across seeds is checked in tests/unit/balance.test.ts.
+  let s = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'flow-three-floors', difficulty: 'beginner' })
+  let walks = 0
+  for (let guard = 0; guard < 400 && s.screen !== 'runEnd'; guard++) {
     if (s.screen === 'map') s = send(s, { type: 'enterRoom', roomId: reachable(s)[0] })
     else if (s.screen === 'fight') s = playCardFight(s)
     else if (s.screen === 'typed') s = passTypedRoom(s)
@@ -499,16 +600,18 @@ test('a seeded greedy run plays through floor 1 and floor 2 to the Hydra', () =>
     else if (s.screen === 'reward') s = send(s, { type: 'chooseReward', pick: { card: s.offers[0].uid } })
     else if (s.screen === 'rest') s = send(s, { type: 'rest' })
     else if (s.screen === 'shop') s = send(s, { type: 'continue' })
-    else if (s.screen === 'betweenFloors') s = send(s, { type: 'descend' })
-    else throw new Error(`Unexpected screen ${s.screen}`)
+    else if (s.screen === 'betweenFloors') {
+      walks++
+      s = send(s, { type: 'descend' })
+    } else throw new Error(`Unexpected screen ${s.screen}`)
   }
-  expect(screens.has('betweenFloors')).toBe(true)
+  expect(walks).toBe(2)
   expect(s.screen).toBe('runEnd')
   expect(s.outcome).toBe('won')
-  expect(s.run!.floor).toBe(2)
-  expect(s.run!.floorsCleared).toBe(2)
-  expect(s.visited.at(-1)).toBe('f2-boss')
-  expect(s.visited.every((id) => id.startsWith('f2-'))).toBe(true)
+  expect(s.run!.floor).toBe(3)
+  expect(s.run!.floorsCleared).toBe(3)
+  expect(s.visited.at(-1)).toBe('f3-boss')
+  expect(s.visited.every((id) => id.startsWith('f3-'))).toBe(true)
 })
 
 // Checks a startRun with perks starts the run with them, and one with no perks (as every log before The Repo has) starts plain.
@@ -573,14 +676,15 @@ test('buyPerk refusals in the game flow', () => {
   expect(send(bogus, { type: 'buyPerk', perk: 'bogus' as SaveData['perks'][number] })).toBe(bogus)
 })
 
-// Checks The Repo opens from the title and goes back to it, with a tier only when a real one is asked for.
+// Checks The Repo opens from the title and goes back to it, with a tier only when a real one is asked for (1 to 7, so a floor 3 report opens at tier 7).
 test('openRepo from the title and closeRepo back', () => {
   const title = initialGame(freshSave(), false)
   const repo = send(title, { type: 'openRepo' })
   expect(repo.screen).toBe('repo')
   expect(repo.repo).toEqual({ tier: null, from: 'title' })
   expect(send(title, { type: 'openRepo', tier: 4 }).repo).toEqual({ tier: 4, from: 'title' })
-  for (const tier of [0, 7, 2.5, Number.NaN]) expect(send(title, { type: 'openRepo', tier }).repo?.tier).toBeNull()
+  expect(send(title, { type: 'openRepo', tier: 7 }).repo).toEqual({ tier: 7, from: 'title' })
+  for (const tier of [0, 8, 2.5, Number.NaN]) expect(send(title, { type: 'openRepo', tier }).repo?.tier).toBeNull()
   const back = send(repo, { type: 'closeRepo' })
   expect(back.screen).toBe('title')
   expect(back.repo).toBeNull()
@@ -671,10 +775,12 @@ test('passRoom does nothing off the typed screen', () => {
 test('passedBossMovesOnButIsNotAFloorCleared', () => {
   let s = send(beforeBoss('flow-pass-boss', { bounty: 30 }), { type: 'enterRoom', roomId: 'boss' }, { type: 'passRoom' })
   expect(s.screen).toBe('betweenFloors')
+  expect(s.bossPassed).toBe(true)
   expect(s.run).toMatchObject({ floor: 1, floorsCleared: 0, bounty: 30, provedTiers: [], passedTyped: true })
   expect(s.report).toBeNull()
   s = send(s, { type: 'descend' })
   expect(s.screen).toBe('map')
+  expect(s.bossPassed).toBe(false)
   expect(s.run!.floor).toBe(2)
   const parent = s.floor!.rooms.find((r) => r.next.includes('f2-boss'))!
   s = send({ ...s, roomId: parent.id, visited: ['f2-start', parent.id] }, { type: 'enterRoom', roomId: 'f2-boss' })
@@ -682,6 +788,14 @@ test('passedBossMovesOnButIsNotAFloorCleared', () => {
   expect(s.typed!.index).toBe(0)
   const bankBefore = s.save.bankedBounty
   s = send(s, { type: 'passRoom' })
+  expect(s.screen).toBe('betweenFloors')
+  expect(s.bossPassed).toBe(true)
+  expect(s.run).toMatchObject({ floor: 2, floorsCleared: 0, bounty: 30, provedTiers: [] })
+  expect(s.save.bankedBounty).toBe(bankBefore)
+  s = send(s, { type: 'descend' })
+  expect(s.run!.floor).toBe(3)
+  const leakParent = s.floor!.rooms.find((r) => r.next.includes('f3-boss'))!
+  s = send({ ...s, roomId: leakParent.id, visited: ['f3-start', leakParent.id] }, { type: 'enterRoom', roomId: 'f3-boss' }, { type: 'passRoom' })
   expect(s.screen).toBe('runEnd')
   expect(s.outcome).toBe('won')
   expect(s.run).toMatchObject({ floorsCleared: 0, bounty: 30, provedTiers: [] })
@@ -690,7 +804,7 @@ test('passedBossMovesOnButIsNotAFloorCleared', () => {
   expect(s.save.provedTiers).toEqual([])
 })
 
-// Checks a passed Hydra after a beaten Logic Bomb keeps floor 1's count and its proof: only the floors whose bosses were beaten are counted, and the Hydra's tiers stay unproved.
+// Checks a passed Hydra after a beaten Logic Bomb keeps floor 1's count and its proof: the walk down says the Hydra was passed, only the floors whose bosses were beaten are counted, and the Hydra's tiers stay unproved.
 test('a passed Hydra after a beaten Logic Bomb counts one floor', () => {
   let s = onFloor2('flow-pass-hydra')
   expect(s.run!.floorsCleared).toBe(1)
@@ -698,10 +812,17 @@ test('a passed Hydra after a beaten Logic Bomb counts one floor', () => {
   expect(provedOnFloor1.length).toBeGreaterThan(0)
   const parent = s.floor!.rooms.find((r) => r.next.includes('f2-boss'))!
   s = send({ ...s, roomId: parent.id, visited: ['f2-start', parent.id] }, { type: 'enterRoom', roomId: 'f2-boss' }, { type: 'passRoom' })
-  expect(s.screen).toBe('runEnd')
+  expect(s.screen).toBe('betweenFloors')
+  expect(s.bossPassed).toBe(true)
   expect(s.run!.floorsCleared).toBe(1)
   expect(s.run!.provedTiers).toEqual(provedOnFloor1)
-  expect(s.save.provedTiers).toEqual(provedOnFloor1)
+  s = send(s, { type: 'descend' })
+  const leakParent = s.floor!.rooms.find((r) => r.next.includes('f3-boss'))!
+  s = passTypedRoom(send({ ...s, roomId: leakParent.id, visited: ['f3-start', leakParent.id] }, { type: 'enterRoom', roomId: 'f3-boss' }))
+  s = send(s, { type: 'continue' })
+  expect(s.screen).toBe('runEnd')
+  expect(s.run!.floorsCleared).toBe(2)
+  expect(s.save.provedTiers).toEqual([...provedOnFloor1, 7])
 })
 
 // Checks a tutorial with its typed rooms passed still finishes the first day won, banks its card fights, and proves no concepts.
@@ -748,4 +869,132 @@ test('the e2e moves finish a first day with its typed rooms passed', () => {
   }
   expect(s).toMatchObject({ screen: 'runEnd', outcome: 'won', banked: 10 })
   expect(s.save.provedTiers).toEqual([])
+})
+
+// Checks the reducer imports the words-free rules table and never the full challenges, so the challenge words stay out of the first screen.
+test('the reducer reads only CHALLENGE_RULES', () => {
+  const source = readFileSync(new URL('../../src/game/flow.ts', import.meta.url), 'utf8')
+  expect(source).toMatch(/import \{ CHALLENGE_RULES \} from '\.\.\/challenges\/rules\.ts'/)
+  expect(source).not.toMatch(/^import (?!type\b).*challenges\/python/m)
+})
+
+// Checks the reducer and the run rules never import the Rubber Duck's words or fingerprints, so askDuck only counts ducks and the Duck's words load with the typed screen.
+test('the reducer never imports the Duck', () => {
+  for (const path of ['../../src/game/flow.ts', '../../src/core/typedFight.ts', '../../src/core/rewards.ts', '../../src/core/run.ts', '../../src/game/runLog.ts']) {
+    const source = readFileSync(new URL(path, import.meta.url), 'utf8')
+    expect(source, path).not.toMatch(/runner\/duck|fingerprints\.json/)
+  }
+})
+
+// Builds a result shaped like a round that never reached the tests: a timeout or a blocked import.
+function stoppedResult(status: 'timeout' | 'blocked'): RoundResult {
+  return { status, tests: [], behavior: [], stdout: '', ...(status === 'blocked' ? { error: { name: 'ImportError', line: 1, message: 'blocked', plain: 'blocked' } } : {}) }
+}
+
+// Builds a result shaped like a round that stopped on a Python error in its first test.
+function errorFor(challenge: Challenge): RoundResult {
+  const fail = failFor(challenge)
+  return { ...fail, status: 'error', tests: [{ ...fail.tests[0], got: 'NameError' }], error: { name: 'NameError', line: 2, message: "name 'q' is not defined", plain: 'free' } }
+}
+
+// Checks the tutorial starts with one free duck and a shuffled run with none.
+test('tutorialGivesOneDuck', () => {
+  const tutorial = send(initialGame(freshSave(), false), { type: 'startTutorial' })
+  expect(tutorial.run!.ducks).toBe(1)
+  const shuffled = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'duck-run', difficulty: 'student' })
+  expect(shuffled.run!.ducks).toBe(0)
+})
+
+// Checks askDuck spends one duck once per failed run (asking again about the same run is free), a new result lets it be asked again, and the no-hints bonus still pays.
+test('askDuckSpendsOneOnceAndKeepsNoHintsBonus', () => {
+  const { state, eliteId } = beforeElite('flow-duck', { ducks: 2 })
+  let s = send(state, { type: 'enterRoom', roomId: eliteId }, { type: 'typedStart', nowMs: 0 })
+  expect(s.typed!.duckAsked).toBe(false)
+  expect(send(s, { type: 'askDuck' })).toBe(s)
+  const challenge = PYTHON_CHALLENGES[s.typed!.challengeIds[0]]
+  s = send(s, { type: 'typedResult', result: failFor(challenge), nowMs: 1000 })
+  s = send(s, { type: 'askDuck' })
+  expect(s.run!.ducks).toBe(1)
+  expect(s.typed!.duckAsked).toBe(true)
+  expect(send(s, { type: 'askDuck' })).toBe(s)
+  s = send(s, { type: 'typedResult', result: errorFor(challenge), nowMs: 2000 })
+  expect(s.typed!.duckAsked).toBe(false)
+  s = send(s, { type: 'askDuck' })
+  expect(s.run!.ducks).toBe(0)
+  s = send(s, { type: 'typedResult', result: failFor(challenge), nowMs: 3000 })
+  expect(send(s, { type: 'askDuck' })).toBe(s)
+  expect(s.typed!.cleanSoFar.noHints).toBe(true)
+  for (let step = 4; s.screen === 'typed'; step++) {
+    const id = s.typed!.challengeIds[s.typed!.index]
+    s = send(s, { type: 'typedResult', result: passFor(PYTHON_CHALLENGES[id]), nowMs: step * 1000 })
+  }
+  expect(s.screen).toBe('report')
+  expect(s.report!.bonuses).toContain('noHints')
+})
+
+// Checks askDuck does nothing after a timeout, a blocked import or a pass, or anywhere but the typed screen.
+test('askDuckRefusedWithoutAFailedRun', () => {
+  const { state, eliteId } = beforeElite('flow-duck-no', { ducks: 3 })
+  expect(send(state, { type: 'askDuck' })).toBe(state)
+  const s = send(state, { type: 'enterRoom', roomId: eliteId }, { type: 'typedStart', nowMs: 0 })
+  const challenge = PYTHON_CHALLENGES[s.typed!.challengeIds[0]]
+  for (const result of [stoppedResult('timeout'), stoppedResult('blocked')]) {
+    const after = send(s, { type: 'typedResult', result, nowMs: 1000 })
+    expect(after.screen).toBe('typed')
+    expect(send(after, { type: 'askDuck' })).toBe(after)
+  }
+  if (s.typed!.challengeIds.length > 1) {
+    const passed = send(s, { type: 'typedResult', result: passFor(challenge), nowMs: 1000 })
+    expect(passed.screen).toBe('typed')
+    expect(send(passed, { type: 'askDuck' })).toBe(passed)
+  }
+  const failed = send({ ...s, run: { ...s.run!, ducks: 0 } }, { type: 'typedResult', result: failFor(challenge), nowMs: 1000 })
+  expect(send(failed, { type: 'askDuck' })).toBe(failed)
+})
+
+// Checks the shop sells a duck for 15, refuses a fourth without a note, and notes a short Bug Bounty.
+test('the shop sells ducks up to three', () => {
+  let s = beforeBoss('flow-duck-shop', { bounty: 50, ducks: 2 })
+  s = { ...s, screen: 'map', roomId: 'start', visited: ['start'] }
+  const shopId = s.floor!.rooms.find((r) => r.kind === 'shop')!.id
+  s = { ...s, floor: { ...s.floor!, rooms: s.floor!.rooms.map((r) => (r.id === 'start' ? { ...r, next: [shopId] } : r)) } }
+  s = send(s, { type: 'enterRoom', roomId: shopId })
+  const offers = s.offers
+  s = send(s, { type: 'shop', buy: { duck: true } })
+  expect(s.run).toMatchObject({ ducks: 3, bounty: 35 })
+  expect(s.offers).toEqual(offers)
+  expect(send(s, { type: 'shop', buy: { duck: true } })).toBe(s)
+  const short = send({ ...s, run: { ...s.run!, ducks: 1, bounty: 14 } }, { type: 'shop', buy: { duck: true } })
+  expect(short.notes).toEqual(['notEnoughBounty'])
+  expect(short.run).toMatchObject({ ducks: 1, bounty: 14 })
+})
+
+// Checks ducks are never banked or saved: a run that ends with three banks the same as one with none, and the save gains no duck field.
+test('ducksDoNotBank', () => {
+  const end = (ducks: number) => {
+    const s = beforeBoss('flow-duck-bank', { bounty: 40, ducks })
+    return send({ ...s, run: { ...s.run!, hp: 1 } }, { type: 'enterRoom', roomId: 'boss' }, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  }
+  const none = end(0)
+  const three = end(3)
+  expect(three.screen).toBe('runEnd')
+  expect(three.banked).toBe(none.banked)
+  expect(three.save).toEqual(none.save)
+  expect(JSON.stringify(three.save)).not.toMatch(/duck/i)
+})
+
+// Checks askDuck keeps the code it carries for the note, an ask with no code still spends a duck and keeps none, and the next result clears it.
+test('askDuckKeepsItsCode', () => {
+  const { state, eliteId } = beforeElite('flow-duck-code', { ducks: 2 })
+  let s = send(state, { type: 'enterRoom', roomId: eliteId }, { type: 'typedStart', nowMs: 0 })
+  const challenge = PYTHON_CHALLENGES[s.typed!.challengeIds[0]]
+  s = send(s, { type: 'typedResult', result: failFor(challenge), nowMs: 1000 }, { type: 'askDuck', code: 'x = 1' })
+  expect(s.run!.ducks).toBe(1)
+  expect(s.typed!.duckCode).toBe('x = 1')
+  s = send(s, { type: 'typedResult', result: failFor(challenge), nowMs: 2000 })
+  expect(s.typed!.duckCode).toBeUndefined()
+  s = send(s, { type: 'askDuck' })
+  expect(s.run!.ducks).toBe(0)
+  expect(s.typed!.duckAsked).toBe(true)
+  expect(s.typed!.duckCode).toBeUndefined()
 })

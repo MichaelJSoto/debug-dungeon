@@ -1,13 +1,15 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.7
  * Intent: The rules of a typed round: which challenge the player is on, what a wrong answer costs, how many checks are left, hints, and the clean-code bonuses the fight earns.
- * Decision: Every function is pure and returns a new state, so the screens and the game flow can replay a fight in tests. A wrong answer costs one hit per attempt by default (TYPED_DAMAGE_RULE); the per-failed-test rule stays available as one setting if playtests call for it.
+ * Decision: Every function is pure and returns a new state, so the screens and the game flow can replay a fight in tests. A wrong answer costs one hit per attempt by default (TYPED_DAMAGE_RULE); the per-failed-test rule stays available as one setting if playtests call for it. Version 1.2 (stage 5): the rules read the words-free CHALLENGE_RULES table (tier, damage and check counts), never the full challenges, so the reducer that imports this file keeps the challenge words out of the first screen; behaviorText still takes a full challenge, which only the typed screen has. Version 1.3 (stage 5): behaviorText reads floor 3's three rules in the same plain words, the recursion rule naming its function from the challenge's own check. Version 1.4 (stage 5, Task 8): the fight counts its misses (every failed attempt, across all its challenges), and a miss costs missCost: the challenge's damage plus the bug's damageRise for each miss so far, so the Memory Leak charges 4, 5, 6 and a bug with no rise charges what it always did. The per-attempt rule charges missCost once; the per-failed-test rule charges it for each failed check. The rise comes from TYPED_BUGS in bugs.ts, which already sits beside BUGS in the first screen, so no words are added to it. Version 1.5 (stage 5, Task 9): duckAsked says whether the Rubber Duck was asked about the latest run; every new round result clears it, so asking twice about one run spends one duck. canAskDuck holds the rule for when asking is allowed, and askDuck marks it, never touching the clean-code bonuses. Version 1.6 (stage 5, Task 10 fix): askDuck also keeps duckCode, the code the asked-about run was sent with, beside duckAsked, so a reload that replays the ask shows the same note; every new round result clears both, and an ask with no code (from an older log) keeps none, so its note simply isn't shown. Version 1.7 (stage 5, Task 12 fix round 1): the Memory Leak's numbers were lowered for balance, so it now charges 4, 5, 6; the rules here are unchanged.
  */
+import { CHALLENGE_RULES } from '../challenges/rules.ts'
+import type { ChallengeRules } from '../challenges/rules.ts'
 import type { Challenge } from '../challenges/types.ts'
-import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
 import type { RoundResult } from '../runner/types.ts'
+import { TYPED_BUGS } from './bugs.ts'
 import type { AnyBugId } from './bugs.ts'
 import type { Room } from './floor.ts'
 import type { FightBonuses } from './run.ts'
@@ -41,18 +43,24 @@ export interface TypedFightState {
   challengeStartedAt: number
   last: RoundResult | null
   status: 'playing' | 'won' | 'lost'
+  /** Failed attempts in the whole fight, across every challenge; the Memory Leak's miss cost rises with it. */
+  misses: number
+  /** Whether the Rubber Duck was asked about the latest run; each new round result clears it. */
+  duckAsked: boolean
+  /** The code the asked-about run was sent with, kept so the Duck's note can be shown again after a reload; cleared with duckAsked. */
+  duckCode?: string
 }
 
-// Looks up a challenge by id and fails loudly if a room names one that does not exist.
-function challengeFor(id: string): Challenge {
-  const challenge = PYTHON_CHALLENGES[id]
+// Looks up a challenge's rules by id and fails loudly if a room names one that does not exist.
+function challengeFor(id: string): ChallengeRules {
+  const challenge = CHALLENGE_RULES[id]
   if (challenge === undefined) throw new Error(`Unknown challenge id: ${id}`)
   return challenge
 }
 
 // Counts every value test and behavior check a challenge has.
-function totalChecks(challenge: Challenge): number {
-  return challenge.valueTests.length + challenge.behaviorChecks.length
+function totalChecks(challenge: ChallengeRules): number {
+  return challenge.tests + challenge.behaviors
 }
 
 // Starts a typed fight on a room's first challenge; a room with no bug is posed by the senior dev.
@@ -73,15 +81,27 @@ export function startTypedFight(room: Room, player: { hp: number; maxHp: number 
     challengeStartedAt: nowMs,
     last: null,
     status: 'playing',
+    misses: 0,
+    duckAsked: false,
   }
 }
 
-// Returns the damage a result costs: none for a pass, one hit for a round that never reached the tests, otherwise by the rule.
-function damageFor(result: RoundResult, challenge: Challenge, rule: TypedDamageRule): number {
+// Returns how much each miss in this fight raises the next miss's cost: the speaker's damageRise, or 0 for a flat cost.
+export function missRise(state: TypedFightState): number {
+  return state.speaker === 'seniorDev' ? 0 : (TYPED_BUGS[state.speaker as keyof typeof TYPED_BUGS]?.damageRise ?? 0)
+}
+
+// Returns what the next miss costs: the current challenge's damage plus the speaker's damageRise for every miss so far in the fight.
+export function missCost(state: TypedFightState): number {
+  return challengeFor(state.challengeIds[state.index]).damageOnFail + missRise(state) * state.misses
+}
+
+// Returns the damage a result costs: none for a pass, one miss's cost for a round that never reached the tests, otherwise by the rule.
+function damageFor(result: RoundResult, cost: number, rule: TypedDamageRule): number {
   if (result.status === 'passed') return 0
-  if (result.status !== 'failed' || rule === 'perAttempt') return challenge.damageOnFail
+  if (result.status !== 'failed' || rule === 'perAttempt') return cost
   const failed = result.tests.filter((t) => !t.passed).length + result.behavior.filter((b) => !b.passed).length
-  return challenge.damageOnFail * Math.max(1, failed)
+  return cost * Math.max(1, failed)
 }
 
 // Applies one round's result: charges damage, or clears the challenge and moves on, and updates the clean-code bonuses.
@@ -93,21 +113,20 @@ export function applyRound(
 ): { state: TypedFightState; damage: number; cleared: boolean } {
   if (state.status !== 'playing') return { state, damage: 0, cleared: false }
 
-  const challenge = challengeFor(state.challengeIds[state.index])
   const attempts = state.attempts + 1
   const cleanSoFar = { ...state.cleanSoFar, firstTry: state.cleanSoFar.firstTry && attempts === 1 }
 
   if (result.status !== 'passed') {
-    const damage = damageFor(result, challenge, rule)
+    const damage = damageFor(result, missCost(state), rule)
     const playerHp = Math.max(0, state.playerHp - damage)
     const status = playerHp === 0 ? 'lost' : 'playing'
-    return { state: { ...state, attempts, cleanSoFar, last: result, playerHp, status }, damage, cleared: false }
+    return { state: { ...state, attempts, cleanSoFar, last: result, playerHp, status, misses: state.misses + 1, duckAsked: false, duckCode: undefined }, damage, cleared: false }
   }
 
   cleanSoFar.fast = cleanSoFar.fast && nowMs - state.challengeStartedAt <= FAST_LIMIT_MS
   const isLast = state.index === state.challengeIds.length - 1
   if (isLast) {
-    return { state: { ...state, attempts, cleanSoFar, last: result, status: 'won' }, damage: 0, cleared: true }
+    return { state: { ...state, attempts, cleanSoFar, last: result, status: 'won', duckAsked: false, duckCode: undefined }, damage: 0, cleared: true }
   }
   return {
     state: {
@@ -118,6 +137,8 @@ export function applyRound(
       cleanSoFar,
       challengeStartedAt: nowMs,
       last: result,
+      duckAsked: false,
+      duckCode: undefined,
     },
     damage: 0,
     cleared: true,
@@ -131,9 +152,9 @@ export function checksLeft(state: TypedFightState): number {
   const current = challengeFor(state.challengeIds[state.index])
   const last = state.attempts > 0 ? state.last : null
   if (last === null || last.status !== 'failed') return totalChecks(current) + later
-  const failedTests = last.tests.length === 0 ? current.valueTests.length : last.tests.filter((t) => !t.passed).length
+  const failedTests = last.tests.length === 0 ? current.tests : last.tests.filter((t) => !t.passed).length
   const failedBehavior =
-    last.behavior.length === 0 ? current.behaviorChecks.length : last.behavior.filter((b) => !b.passed).length
+    last.behavior.length === 0 ? current.behaviors : last.behavior.filter((b) => !b.passed).length
   return failedTests + failedBehavior + later
 }
 
@@ -142,6 +163,17 @@ export function useHint(state: TypedFightState, kind: 'syntax' | 'full'): TypedF
   const hints = { ...state.hints, [kind]: true }
   const cleanSoFar = { ...state.cleanSoFar, noHints: state.cleanSoFar.noHints && kind !== 'full' }
   return { ...state, hints, cleanSoFar }
+}
+
+// Says whether the Rubber Duck can be asked now: the fight is on, the latest run on this challenge failed or stopped on an error (never a timeout or a blocked import, which have their own words), and it wasn't asked about yet.
+export function canAskDuck(state: TypedFightState): boolean {
+  const last = state.attempts > 0 ? state.last : null
+  return state.status === 'playing' && !state.duckAsked && last !== null && (last.status === 'failed' || last.status === 'error')
+}
+
+// Marks the latest run as asked about and keeps the code it was sent with, if given; the clean-code bonuses stay as they are, since the Duck explains the mistake, not the answer.
+export function askDuck(state: TypedFightState, code?: string): TypedFightState {
+  return code === undefined ? { ...state, duckAsked: true } : { ...state, duckAsked: true, duckCode: code }
 }
 
 // Returns the clean-code bonuses the fight kept; each is true only if every challenge earned it.
@@ -163,5 +195,11 @@ export function behaviorText(check: { kind: string }, challenge: Challenge): str
     const rule = challenge.behaviorChecks.find((c) => c.kind === 'callsFunction')
     return rule !== undefined && 'caller' in rule ? `${rule.caller}() calls ${rule.callee}()` : 'Calls the helper function'
   }
+  if (check.kind === 'usesRecursion') {
+    const rule = challenge.behaviorChecks.find((c) => c.kind === 'usesRecursion')
+    return rule !== undefined && 'name' in rule ? `${rule.name}() calls itself` : 'Calls itself'
+  }
+  if (check.kind === 'usesComprehension') return 'Uses a comprehension'
+  if (check.kind === 'usesWith') return 'Uses a with block'
   return 'Follows the round\'s rule'
 }

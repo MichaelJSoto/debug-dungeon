@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.0
- * Intent: Runs a player's answer against a typed challenge through harness.py in Pyodide, and holds the Rubber Duck's plain-words error lines.
- * Decision: harness.py is compiled once per Pyodide instance and run with the builtin exec into a fresh namespace, then reused until resetHarness asks for a new one, so loading it never goes through Python code a round could have changed; it talks only in JSON text. The ?raw import type-checks in both tsconfigs through the vite/client reference below.
+ * Date: 2026-12-20
+ * Version: 1.3
+ * Intent: Runs a player's answer against a typed challenge through harness.py in Pyodide, and holds the free one-line plain note shown with every error.
+ * Decision: harness.py is compiled once per Pyodide instance and run with the builtin exec into a fresh namespace, then reused until resetHarness asks for a new one, so loading it never goes through Python code a round could have changed; it talks only in JSON text. The ?raw import type-checks in both tsconfigs through the vite/client reference below. Version 1.1 (stage 5): every round runs in a fresh scratch folder made and removed here from JavaScript, and harness.py gets the player's recursion limit and the scratch path in its payload; the limit lives here because the sandbox core imports this file, and the core re-exports it. Version 1.2 (stage 5, Task 9): these short lines are the free note every error gets; the Rubber Duck's longer lines live in duck.ts, which only the typed screen loads, so nothing here changed but these comments. Version 1.3 (stage 5): floor 3 teaches recursion, so RecursionError gets its own free line about a base case instead of the fallback, which told the player to read a message the screen doesn't show; it names the idea without giving the fix, and the Duck still explains it in full.
  */
 /// <reference types="vite/client" />
 import type { PyodideInterface } from 'pyodide'
@@ -11,7 +11,17 @@ import type { PyCallable, PyProxy } from 'pyodide/ffi'
 import type { Challenge } from '../challenges/types.ts'
 import type { RoundResult } from './types.ts'
 import { BLOCKED_MESSAGE } from './messages.ts'
+import { SCRATCH, enterScratch, fsOf, leaveScratch } from './files.ts'
 import harnessSource from './harness.py?raw'
+
+/**
+ * The recursion limit while the player's code runs (the harness's own code keeps the interpreter's). Measured Dec 20 in real
+ * Pyodide 314.0.8 under Node 22: a plain bottomless recursion stays a RecursionError up to a limit of 6,258 on Node's main
+ * thread (and past 19,962 in a worker thread), and one that goes through C on every call (repr) up to 1,718. Browsers and
+ * phones have smaller stacks than Node, so the limit is half the lowest Node figure, capped at 400; every tier 7 answer
+ * needs a depth under 20.
+ */
+export const PLAYER_RECURSION_LIMIT = 400
 
 /** The full text of harness.py, for the worker to load. */
 export const HARNESS_SOURCE: string = harnessSource
@@ -46,6 +56,8 @@ const PLAIN_ERRORS: Record<string, string> = {
     'This line asks for a spot in a list that isn\'t there. Lists start counting at 0, so the last item is at len(items) - 1.',
   ZeroDivisionError:
     'This line divides by zero, which Python refuses to do. Check the number after the / and handle zero before you divide.',
+  RecursionError:
+    'This line calls a function that keeps calling itself and never stops, so Python gave up. A recursive function needs a base case: an if that returns before it calls itself again.',
 }
 
 /** The same lines for an error Python gave no line number, so none of them points at "this line". */
@@ -63,6 +75,8 @@ const PLAIN_ERRORS_NO_LINE: Record<string, string> = {
     "Your code asks for a spot in a list that isn't there. Lists start counting at 0, so the last item is at len(items) - 1.",
   ZeroDivisionError:
     'Your code divides by zero, which Python refuses to do. Check the number after the / and handle zero before you divide.',
+  RecursionError:
+    'Your code calls a function that keeps calling itself and never stops, so Python gave up. A recursive function needs a base case: an if that returns before it calls itself again.',
 }
 
 /** The line for any error not listed above. */
@@ -73,7 +87,7 @@ const PLAIN_FALLBACK =
 const PLAIN_FALLBACK_NO_LINE =
   'Python stopped your code. The error name and message say what it tripped on, so start there.'
 
-// Returns the Rubber Duck's plain-words line for an error name; pass line null when Python gave no line, so the words don't point at one.
+// Returns the free plain-words note for an error name; pass line null when Python gave no line, so the words don't point at one.
 export function plainError(name: string, line?: number | null): string {
   if (line === null) return PLAIN_ERRORS_NO_LINE[name] ?? PLAIN_FALLBACK_NO_LINE
   return PLAIN_ERRORS[name] ?? PLAIN_FALLBACK
@@ -112,7 +126,7 @@ export function resetHarness(py: PyodideInterface): void {
   }
 }
 
-// Runs the player's code against the challenge in a fresh Python namespace and returns the round result; the harness itself is reused until resetHarness.
+// Runs the player's code against the challenge in a fresh Python namespace, inside a fresh scratch folder that is removed afterwards, and returns the round result; the harness itself is reused until resetHarness.
 export async function runChallenge(py: PyodideInterface, challenge: Challenge, code: string): Promise<RoundResult> {
   const payload = JSON.stringify({
     code,
@@ -120,8 +134,18 @@ export async function runChallenge(py: PyodideInterface, challenge: Challenge, c
     valueTests: challenge.valueTests,
     behaviorChecks: challenge.behaviorChecks,
     blockedMessage: BLOCKED_MESSAGE,
+    recursionLimit: PLAYER_RECURSION_LIMIT,
+    scratch: SCRATCH,
   })
-  const result = JSON.parse(harnessFor(py)(payload) as string) as RoundResult
+  const fs = fsOf(py)
+  const back = enterScratch(fs)
+  let text: string
+  try {
+    text = harnessFor(py)(payload) as string
+  } finally {
+    leaveScratch(fs, back)
+  }
+  const result = JSON.parse(text) as RoundResult
   if (result.error) {
     result.error.plain = result.status === 'blocked' ? BLOCKED_MESSAGE : plainError(result.error.name, result.error.line)
   }

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Checks the senior dev's tutorial notes in a real browser on laptop, tablet and phone sizes: on the first map, in the moth fight and in the first typed room, each note fits with no sideways scroll, never overlaps the hand or Run code, passes an axe check in both themes, and a screenshot is kept of each. In a browser that can't run Python, Pass on this room fits at 360 px and text size 1.5, passes axe on paper, after hours and high contrast, and the whole first day can be finished by passing its typed rooms, with Pyodide never asked for.
- * Decision: The map, fight and typed test pages already open the tutorial, so this uses them as they are; overlap is checked on the drawn boxes, the only place the screen width, the text size and the note's length meet. The no-Python checks use the real game page with the test build's start parameters, since the test pages pick their own runner; Python is hidden by taking WebAssembly off the page, the same check a real old browser fails, and the axe check there turns off the page's Content Security Policy as the accessibility spec does, while the first day keeps it on and watches for its messages. The whole first day is long, so it runs on the laptop and the phone, one of each way of pressing.
+ * Decision: The map, fight and typed test pages already open the tutorial, so this uses them as they are; overlap is checked on the drawn boxes, the only place the screen width, the text size and the note's length meet. The no-Python checks use the real game page with the test build's start parameters, since the test pages pick their own runner; Python is hidden by taking WebAssembly off the page, the same check a real old browser fails, and the axe check there turns off the page's Content Security Policy as the accessibility spec does, while the first day keeps it on and watches for its messages. The whole first day is long, so it runs on the laptop and the phone, one of each way of pressing. Version 1.2 (stage 5, Task 10 fix round 3): the first typed room also shows the Rubber Duck's gift note, a second note region, and a role search matches any part of a name unless told to match it exactly, so the lesson note is found by its exact name; the gift note's name no longer contains the lesson note's either.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -14,9 +14,9 @@ import { beatCardFight, beatTheMoth, hidePython, press, problems } from './suppo
 /** The projects that play the whole first day without Python: a laptop with the keyboard and a phone with taps. */
 const FIRST_DAY_PROJECTS = ['desktop', 'phone']
 
-// Returns the senior dev's note on the page.
+// Returns the senior dev's lesson note on the page, by its exact name, so the Rubber Duck's gift note beside it in the first typed room never matches too.
 function devNote(page: Page): Locator {
-  return page.getByRole('complementary', { name: 'Note from the senior dev' })
+  return page.getByRole('complementary', { name: 'Note from the senior dev', exact: true })
 }
 
 // Checks the page has no sideways scroll.

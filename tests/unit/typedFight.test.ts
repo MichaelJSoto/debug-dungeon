@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.7
  * Intent: Checks the typed round rules: moving through a room's challenges, the damage a wrong answer costs, the checks left, hints, clean-code bonuses and the code the editor starts with.
- * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser.
+ * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser. Version 1.2 (stage 5): the typed fight rules read only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.3 (stage 5): floor 3's three behavior rules read in plain words too, the recursion rule naming the function from the challenge's own check. Version 1.4 (stage 5, Task 8): the Memory Leak's miss cost rises by 2 for every miss in the fight (5, 7, 9 across its three rounds), under the per-attempt rule and the per-failed-test rule alike, while every other typed fight keeps its flat cost and counts its misses only for the record. Version 1.5 (stage 5, Task 9): the Rubber Duck can be asked once about each failed run or error, never about a timeout, a blocked import or a pass, every new result clears the asked flag, and asking leaves the clean-code bonuses alone. Version 1.6 (stage 5, Task 10 fix): asking keeps the code the run was sent with beside the flag, an ask with no code keeps none, and every new result clears both. Version 1.7 (stage 5, Task 12 fix round 1): the Leak's tuned numbers, misses cost 4, 5, 6 (a rise of 1).
  */
+import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import type { Room } from '../../src/core/floor.ts'
 import type { RoundResult } from '../../src/runner/types.ts'
@@ -13,8 +14,11 @@ import {
   FULL_HINT_COST,
   TYPED_DAMAGE_RULE,
   applyRound,
+  askDuck,
   behaviorText,
+  canAskDuck,
   checksLeft,
+  missCost,
   startTypedFight,
   typedBonuses,
   useHint,
@@ -25,6 +29,7 @@ import { starterCode } from '../../src/core/starterCode.ts'
 const BOSS: Room = { id: 'boss', kind: 'boss', bugId: 'logicBomb', next: [], challengeIds: ['bomb-1', 'bomb-2', 'bomb-3'] }
 const TUTORIAL_ROOM: Room = { id: 'tut-t1', kind: 'typed', next: ['tut-beetle'], challengeIds: ['tutorial-t1'] }
 const PLAYER = { hp: 40, maxHp: 40 }
+const LEAK: Room = { id: 'f3-boss', kind: 'boss', bugId: 'memoryLeak', next: [], challengeIds: ['leak-1', 'leak-2', 'leak-3'] }
 
 // Builds a result with the given test outcomes and behavior outcomes; its status is passed only if all of them passed.
 function result(tests: boolean[], behavior: boolean[] = []): RoundResult {
@@ -63,6 +68,8 @@ test('startTypedFight sets up the room', () => {
     challengeStartedAt: 0,
     last: null,
     status: 'playing',
+    misses: 0,
+    duckAsked: false,
   })
 })
 
@@ -235,6 +242,14 @@ test('behaviorText names the floor 2 rules', () => {
   expect(behaviorText({ kind: 'callsFunction' }, PYTHON_CHALLENGES['hydra-2'])).toBe('bites() calls bite()')
 })
 
+// Checks the three floor 3 behavior rules read in plain words, the recursion rule naming the function that must call itself.
+test('behaviorText names the floor 3 rules', () => {
+  expect(behaviorText({ kind: 'usesRecursion' }, PYTHON_CHALLENGES['wraith-copies'])).toBe('copies() calls itself')
+  expect(behaviorText({ kind: 'usesRecursion' }, PYTHON_CHALLENGES['leak-3'])).toBe('count_leaks() calls itself')
+  expect(behaviorText({ kind: 'usesComprehension' }, PYTHON_CHALLENGES['golem-parts'])).toBe('Uses a comprehension')
+  expect(behaviorText({ kind: 'usesWith' }, PYTHON_CHALLENGES['ghost-lines'])).toBe('Uses a with block')
+})
+
 // Checks a round with a helper before its entry starts the editor at the helper's def line, the first one the player writes.
 test('starterCode for hydra-2 opens on bite', () => {
   expect(starterCode(PYTHON_CHALLENGES['hydra-2'])).toBe('def bite(power):\n    ')
@@ -248,4 +263,87 @@ test('applyRound does not mutate its input', () => {
   applyRound(state, result([true, true, true], [true]), 1000)
   useHint(state, 'full')
   expect(state).toEqual(before)
+})
+
+// Checks the typed fight rules import the words-free rules table and never the full challenges, so the challenge words stay out of the first screen.
+test('typed fight rules read only CHALLENGE_RULES', () => {
+  const source = readFileSync(new URL('../../src/core/typedFight.ts', import.meta.url), 'utf8')
+  expect(source).toMatch(/import \{ CHALLENGE_RULES \} from '\.\.\/challenges\/rules\.ts'/)
+  expect(source).not.toMatch(/^import (?!type\b).*challenges\/python/m)
+})
+
+// Checks the Memory Leak's misses cost 4, then 5, then 6: the cost rises by 1 for every miss in the fight, the count goes on across its rounds, and a pass costs nothing and leaves the count alone.
+test('leakMissCostRises', () => {
+  let state = startTypedFight(LEAK, PLAYER, 0)
+  expect(missCost(state)).toBe(4)
+  let round = applyRound(state, result([false, true, true], [true]), 1000)
+  expect(round.damage).toBe(4)
+  state = round.state
+  expect(state.misses).toBe(1)
+  expect(missCost(state)).toBe(5)
+  round = applyRound(state, stopped('error'), 2000)
+  expect(round.damage).toBe(5)
+  state = round.state
+  expect(missCost(state)).toBe(6)
+  state = applyRound(state, result([true, true, true], [true]), 3000).state
+  expect(state.index).toBe(1)
+  expect(state.misses).toBe(2)
+  expect(missCost(state)).toBe(6)
+  round = applyRound(state, result([false, true, true, true, true], [true]), 4000)
+  expect(round.damage).toBe(6)
+  expect(round.state.playerHp).toBe(40 - 4 - 5 - 6)
+  expect(missCost(round.state)).toBe(7)
+})
+
+// Checks the per-failed-test rule charges the rising cost once for each failed check, so the leak still rises under it.
+test('the leak rises under the per-failed-test rule too', () => {
+  const first = applyRound(startTypedFight(LEAK, PLAYER, 0), result([false, false, true], [true]), 1000, 'perFailedTest')
+  expect(first.damage).toBe(8)
+  expect(applyRound(first.state, result([false, true, true], [true]), 2000, 'perFailedTest').damage).toBe(5)
+})
+
+// Checks every other typed fight keeps its flat miss cost: the Logic Bomb's misses are counted, but the third still costs 6.
+test('other typed fights keep a flat miss cost', () => {
+  let state = boss()
+  for (let i = 0; i < 2; i++) state = applyRound(state, result([false]), 1000).state
+  expect(state.misses).toBe(2)
+  expect(missCost(state)).toBe(6)
+  expect(applyRound(state, result([false]), 2000).damage).toBe(6)
+})
+
+// Checks the Duck can be asked after a failed run or an error, never before any run, after a timeout, a blocked import or a pass, and only once per run until the next result.
+test('canAskDuckOnlyAfterAFailedRun', () => {
+  const start = boss()
+  expect(start.duckAsked).toBe(false)
+  expect(canAskDuck(start)).toBe(false)
+  for (const status of ['timeout', 'blocked'] as const) expect(canAskDuck(applyRound(start, stopped(status), 1000).state)).toBe(false)
+  expect(canAskDuck(applyRound(start, stopped('error'), 1000).state)).toBe(true)
+  const failed = applyRound(start, result([true, false, true], [true]), 1000).state
+  expect(canAskDuck(failed)).toBe(true)
+  const asked = askDuck(failed)
+  expect(asked.duckAsked).toBe(true)
+  expect(canAskDuck(asked)).toBe(false)
+  expect(asked.cleanSoFar).toEqual(failed.cleanSoFar)
+  expect(asked.hints).toEqual(failed.hints)
+  const again = applyRound(asked, result([false, false, true], [true]), 2000).state
+  expect(again.duckAsked).toBe(false)
+  expect(canAskDuck(again)).toBe(true)
+  const cleared = applyRound(askDuck(again), result([true, true, true], [true]), 3000).state
+  expect(cleared.duckAsked).toBe(false)
+  expect(canAskDuck(cleared)).toBe(false)
+})
+
+// Checks askDuck keeps the asked-about run's code, an ask with no code keeps none, and every new result clears the code with the flag.
+test('askDuckKeepsTheCodeUntilTheNextResult', () => {
+  const failed = applyRound(boss(), result([true, false, true], [true]), 1000).state
+  expect(failed.duckCode).toBeUndefined()
+  const asked = askDuck(failed, 'print(1)')
+  expect(asked.duckAsked).toBe(true)
+  expect(asked.duckCode).toBe('print(1)')
+  expect(askDuck(failed).duckCode).toBeUndefined()
+  const again = applyRound(asked, result([false, false, true], [true]), 2000).state
+  expect(again.duckAsked).toBe(false)
+  expect(again.duckCode).toBeUndefined()
+  const cleared = applyRound(askDuck(again, 'print(2)'), result([true, true, true], [true]), 3000).state
+  expect(cleared.duckCode).toBeUndefined()
 })
