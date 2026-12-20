@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.2
+ * Date: 2026-12-20
+ * Version: 1.3
  * Intent: Checks how the harness reports trouble in the player's code: syntax errors, exceptions, blocked imports, missing functions, runaway output, behavior checks, and recursion that never stops.
- * Decision: A tiny made-up challenge drives most cases so each test isolates one rule, and plainError is checked directly because its lines are also the Rubber Duck's words. Version 1.2 (stage 5): the player's recursion limit is checked from inside the player's own code, at the top level and inside a function the harness calls, and the harness's own limit is read back after the round.
+ * Decision: A tiny made-up challenge drives most cases so each test isolates one rule, and plainError is checked directly because its lines are also the Rubber Duck's words. Version 1.2 (stage 5): the player's recursion limit is checked from inside the player's own code, at the top level and inside a function the harness calls, and the harness's own limit is read back after the round. Version 1.3 (stage 5): floor 3 teaches recursion, so RecursionError joins the errors that must have a free line of their own, and bottomless recursion must come back with it.
  */
 import { beforeAll, describe, expect, test } from 'vitest'
 import { loadPyodide } from 'pyodide'
@@ -148,13 +148,15 @@ describe('recursion in the player code', () => {
     expect(depth).toBeGreaterThan(PLAYER_RECURSION_LIMIT - 20)
   })
 
-  // Checks that a missing base case is a RecursionError on the player's own line, and that the harness's own limit is back afterwards.
+  // Checks that a missing base case is a RecursionError on the player's own line with its own plain line about a base case, and that the harness's own limit is back afterwards.
   test('bottomless recursion is a RecursionError and the harness limit is put back', async () => {
     const before = py.runPython('import sys\nsys.getrecursionlimit()') as number
     const result = await runChallenge(py, printHi, 'def f():\n    return f()\nf()')
     expect(result.status).toBe('error')
     expect(result.error?.name).toBe('RecursionError')
     expect(result.error?.line).toBe(2)
+    expect(result.error?.plain).toBe(plainError('RecursionError', 2))
+    expect(result.error?.plain).toMatch(/base case/)
     expect(py.runPython('sys.getrecursionlimit()')).toBe(before)
   })
 
@@ -235,7 +237,7 @@ describe('other outcomes', () => {
 })
 
 describe('plainError', () => {
-  const NAMES = ['SyntaxError', 'IndentationError', 'NameError', 'TypeError', 'ValueError', 'IndexError', 'ZeroDivisionError']
+  const NAMES = ['SyntaxError', 'IndentationError', 'NameError', 'TypeError', 'ValueError', 'IndexError', 'ZeroDivisionError', 'RecursionError']
 
   // Checks that each named error has its own hand-written line, distinct from the fallback.
   test('each named error has its own line', () => {

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.2
+ * Date: 2026-12-20
+ * Version: 1.3
  * Intent: Runs a player's answer against a typed challenge through harness.py in Pyodide, and holds the free one-line plain note shown with every error.
- * Decision: harness.py is compiled once per Pyodide instance and run with the builtin exec into a fresh namespace, then reused until resetHarness asks for a new one, so loading it never goes through Python code a round could have changed; it talks only in JSON text. The ?raw import type-checks in both tsconfigs through the vite/client reference below. Version 1.1 (stage 5): every round runs in a fresh scratch folder made and removed here from JavaScript, and harness.py gets the player's recursion limit and the scratch path in its payload; the limit lives here because the sandbox core imports this file, and the core re-exports it. Version 1.2 (stage 5, Task 9): these short lines are the free note every error gets; the Rubber Duck's longer lines live in duck.ts, which only the typed screen loads, so nothing here changed but these comments.
+ * Decision: harness.py is compiled once per Pyodide instance and run with the builtin exec into a fresh namespace, then reused until resetHarness asks for a new one, so loading it never goes through Python code a round could have changed; it talks only in JSON text. The ?raw import type-checks in both tsconfigs through the vite/client reference below. Version 1.1 (stage 5): every round runs in a fresh scratch folder made and removed here from JavaScript, and harness.py gets the player's recursion limit and the scratch path in its payload; the limit lives here because the sandbox core imports this file, and the core re-exports it. Version 1.2 (stage 5, Task 9): these short lines are the free note every error gets; the Rubber Duck's longer lines live in duck.ts, which only the typed screen loads, so nothing here changed but these comments. Version 1.3 (stage 5): floor 3 teaches recursion, so RecursionError gets its own free line about a base case instead of the fallback, which told the player to read a message the screen doesn't show; it names the idea without giving the fix, and the Duck still explains it in full.
  */
 /// <reference types="vite/client" />
 import type { PyodideInterface } from 'pyodide'
@@ -56,6 +56,8 @@ const PLAIN_ERRORS: Record<string, string> = {
     'This line asks for a spot in a list that isn\'t there. Lists start counting at 0, so the last item is at len(items) - 1.',
   ZeroDivisionError:
     'This line divides by zero, which Python refuses to do. Check the number after the / and handle zero before you divide.',
+  RecursionError:
+    'This line calls a function that keeps calling itself and never stops, so Python gave up. A recursive function needs a base case: an if that returns before it calls itself again.',
 }
 
 /** The same lines for an error Python gave no line number, so none of them points at "this line". */
@@ -73,6 +75,8 @@ const PLAIN_ERRORS_NO_LINE: Record<string, string> = {
     "Your code asks for a spot in a list that isn't there. Lists start counting at 0, so the last item is at len(items) - 1.",
   ZeroDivisionError:
     'Your code divides by zero, which Python refuses to do. Check the number after the / and handle zero before you divide.',
+  RecursionError:
+    'Your code calls a function that keeps calling itself and never stops, so Python gave up. A recursive function needs a base case: an if that returns before it calls itself again.',
 }
 
 /** The line for any error not listed above. */
