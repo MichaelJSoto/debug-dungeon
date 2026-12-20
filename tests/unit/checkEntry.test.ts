@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.7
+ * Version: 1.8
  * Intent: Tests the build check that keeps Phaser, CodeMirror, The Repo, every game screen past the title and the sound recipes out of the first screen's download.
- * Decision: Feeds the check small made-up build manifests, so each rule is proven without running a build; CI runs the same check on the real build. The size budgets are checked the same way, with sizes passed in. Version 1.4: every lazy screen must have a lazy chunk of its own, named in the failure when it doesn't, and the check's list of screens must match the app's list of screen loaders. Version 1.5 (stage 5): The Repo's own chunk check folds into the lazy screen tests, failures and the size list name screens in plain words (the between floors screen, The Repo), and the first screen must carry no challenge prompt, bug report or senior dev note, named by file and source when one slips in. Version 1.6 (stage 5, Task 9): the Rubber Duck's lines and every known wrong answer's why line are among the game's words, so a stray import of the Duck or its fingerprints into the first screen is named. Version 1.7 (stage 5, Task 10): the Duck's note (its words, fingerprints and sketch) has a lazy chunk of its own that neither the first screen nor the typed screen loads up front.
+ * Decision: Feeds the check small made-up build manifests, so each rule is proven without running a build; CI runs the same check on the real build. The size budgets are checked the same way, with sizes passed in. Version 1.4: every lazy screen must have a lazy chunk of its own, named in the failure when it doesn't, and the check's list of screens must match the app's list of screen loaders. Version 1.5 (stage 5): The Repo's own chunk check folds into the lazy screen tests, failures and the size list name screens in plain words (the between floors screen, The Repo), and the first screen must carry no challenge prompt, bug report or senior dev note, named by file and source when one slips in. Version 1.6 (stage 5, Task 9): the Rubber Duck's lines and every known wrong answer's why line are among the game's words, so a stray import of the Duck or its fingerprints into the first screen is named. Version 1.7 (stage 5, Task 10): the Duck's note (its words, fingerprints and sketch) has a lazy chunk of its own that neither the first screen nor the typed screen loads up front. Version 1.8 (stage 5, Task 12): the first screen budget is set from stage 5's final size, 90.0 kB, plus 2.
  */
 import { expect, test } from 'vitest'
 import { BUDGETS, GAME_WORDS, LAZY_SCREENS, LAZY_SCREEN_NAMES, REPO_ONLY_WORDS, entryFiles, gameWordsInEntry, heavyInEntry, lazyScreenProblems, duckChunkProblems, overBudget, searchablePiece, soundChunkProblems, wordsInEntry, type Manifest } from '../../scripts/check-entry.ts'
@@ -51,21 +51,21 @@ test('entryFiles throws when the entry is not in the manifest', () => {
   expect(() => entryFiles(lazy, 'missing.html')).toThrow(/missing\.html/)
 })
 
-// Checks the budgets are the ones the design set, in kB gzip; the first screen's is its stage 5 size with the words moved out (88.3) plus 2.
-test('the budgets are 90.3, 6, 430 and 130 kB gzip', () => {
-  expect(BUDGETS).toEqual({ entryJs: 90.3, entryCss: 6, phaser: 430, codemirror: 130 })
+// Checks the budgets are the ones the design set, in kB gzip; the first screen's is its stage 5 final size (90.0) plus 2.
+test('the budgets are 92, 6, 430 and 130 kB gzip', () => {
+  expect(BUDGETS).toEqual({ entryJs: 92, entryCss: 6, phaser: 430, codemirror: 130 })
 })
 
 // Checks sizes at or under every budget pass.
 test('overBudget finds nothing at or under each budget', () => {
-  expect(overBudget({ entryJs: 90.3, entryCss: 6, phaser: 430, codemirror: 130 })).toEqual([])
-  expect(overBudget({ entryJs: 88.3, entryCss: 4.1, phaser: 411.2, codemirror: 121.3 })).toEqual([])
+  expect(overBudget({ entryJs: 92, entryCss: 6, phaser: 430, codemirror: 130 })).toEqual([])
+  expect(overBudget({ entryJs: 90, entryCss: 4.9, phaser: 411.2, codemirror: 121.3 })).toEqual([])
 })
 
 // Checks each part over its budget is named with its size and its budget.
 test('overBudget names each part over its budget with both numbers', () => {
-  expect(overBudget({ entryJs: 90.4, entryCss: 6, phaser: 431, codemirror: 140.5 })).toEqual([
-    'First screen JavaScript is 90.4 kB gzip, over its 90.3 kB budget.',
+  expect(overBudget({ entryJs: 92.1, entryCss: 6, phaser: 431, codemirror: 140.5 })).toEqual([
+    'First screen JavaScript is 92.1 kB gzip, over its 92 kB budget.',
     'Phaser is 431 kB gzip, over its 430 kB budget.',
     'CodeMirror is 140.5 kB gzip, over its 130 kB budget.',
   ])

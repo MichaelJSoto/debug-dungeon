@@ -10,14 +10,15 @@ You play an intern on their first day, sent into the company's buggy codebase. T
 
 ## Status
 
-Stage 4, version 0.4.0: a run is now two floors long. Beat the Logic Bomb, heal a little on the stairs and go down to floor 2, where the Indentation Imp, the Race Condition Rats and tougher copies of the floor 1 bugs wait, along with typed elites (the new Type Error Toad and Scope Creep, and the Off-by-One Spider's nest) and the Spaghetti Code Hydra, a three-headed boss you beat by typing Python. Banked Bug Bounty now buys permanent perks in The Repo, which also keeps a reference card for every concept you have proved. Sound effects are made in code, with Quiet, Medium and Loud settings, and a browser that can't run Python can still finish a run with Pass on this room, which clears a typed room for no reward.
+Stage 5, version 0.5.0: a run is now three floors long. Beat the Spaghetti Code Hydra and go down to floor 3, where the Stack Overflow Ogre piles plates on you until they topple, the Heisenbug makes your print cards miss whenever it vanishes, and tougher copies of the floor 2 bugs wait. Its typed elites (the Recursion Wraith, the Boilerplate Golem and the Dangling File Ghost) and its boss, the Memory Leak, whose misses cost more each time, test recursion, list comprehensions and `with` blocks, and three new cards teach the same ideas in the card fights. Every shop now sells the Rubber Duck: after a failed typed round, ask the duck and it explains what went wrong in plain words, quoting the line of your code that Python stopped on, from hand-written lines with no network call. Every screen past the title now loads in the background, so the first screen downloads about a fifth less than in stage 4.
 
 - **Stage 1** built the rules: the seeded random number generator, the card fight rules, run state and Bug Bounty, floor generation with the fixed tutorial floor, the typed challenges, the sandboxed Python runner and the browser save.
 - **Stage 2** added every screen: the title and settings, the floor map, card fights in a sketched arena, typed rounds with a code editor and test list, the bug report, rewards, the shop, rest, the end of a run and the tutorial notes, in paper and after hours themes, with high contrast, text up to 1.5 times and reduced motion. Nothing has a countdown: typed challenges solved within a minute earn a small speed bonus, and taking longer costs nothing.
 - **Stage 3** put it online: deploys only after every test passes, a check of the live site after each deploy, a run that survives a reload or a new version, a note when a new version is out, performance budgets with a first fight under 3 seconds on a throttled phone, and tests in Chrome, Safari and Firefox.
 - **Stage 4** made the run longer and gave it somewhere to go: floor 2 and the Hydra, The Repo with its perks and reference cards, sound made in code, Pass on this room, a save that moved to version 2 without losing anything, and one CI job per browser so the browser tests finish sooner.
+- **Stage 5** went one floor deeper: floor 3 and its tier 7 concepts, the Rubber Duck, a sandbox that turns runaway recursion into a plain RecursionError and clears every file a round writes, and a lighter first screen that fetches the rest of the game in the background. A run saved on version 0.4.0 carries on where it was, or, if it can no longer replay the same way, is dropped with a note and never banked twice.
 
-Next: floor 3, the Rubber Duck and more goods in The Repo.
+Next: a stretch tier of concepts past floor 3, and Beginner and Student runs that differ in more than how much Bug Bounty they bank.
 
 ## How it fits together
 
@@ -60,7 +61,7 @@ npm run preview
 npm test
 ```
 
-Runs the unit tests and the Python tests in Node, and the screen tests in jsdom, with Vitest. The count isn't written down here because it changes with every stage, and `vitest list` shows fewer tests than a run does, since some Python tests are made at run time from the challenge data. The Python tests run real Pyodide, and the sandbox suite takes about 70 seconds. The balance tests play 200 seeded fights against every card bug and 200 whole two-floor runs per difficulty with a simple scripted player, so a change that makes a bug unbeatable, or floor 2 a wall, fails the build.
+Runs the unit tests and the Python tests in Node, and the screen tests in jsdom, with Vitest. The count isn't written down here because it changes with every stage, and `vitest list` shows fewer tests than a run does, since some Python tests are made at run time from the challenge data. The Python tests run real Pyodide, and the sandbox suite takes about a minute and a half. The balance tests play 200 seeded fights against every card bug and 200 whole three-floor runs per difficulty with a simple scripted player, so a change that makes a bug unbeatable, moves floor 1 or floor 2 off its measured numbers, or makes a floor easier than the one above it fails the build.
 
 ```sh
 npx playwright install chromium webkit firefox   # once
@@ -77,7 +78,7 @@ A test-mode build also takes a few address options, so a test can open any scree
 | --- | --- |
 | `npm run dev` | Starts the Vite dev server with the cross-origin isolation headers. |
 | `npm run build` | Type checks and builds the site into `dist/`. |
-| `npm run check:entry` | After a build, checks that the first screen does not load Phaser, CodeMirror, The Repo or the sound recipes and that every part fits its gzip budget. CI runs it. |
+| `npm run check:entry` | After a build, checks that the first screen does not load Phaser, CodeMirror, any screen past the title, the Rubber Duck's note, the sound recipes or the game's words, and that every part fits its gzip budget. CI runs it. |
 | `npm run check:dist` | After a build, checks that the upload fits Cloudflare's free plan and holds no build-only or test files. CI runs it. |
 | `npm run build:e2e` | The same build in test mode, which adds the runner test page and the worker's network probe. Playwright runs it for you. |
 | `npm run preview` | Serves `dist/` with the isolation headers and the Content Security Policy. |
@@ -90,9 +91,9 @@ A test-mode build also takes a few address options, so a test can open any scree
 
 | Folder | What is in it |
 | --- | --- |
-| `src/core` | Game rules in plain TypeScript: seeded RNG, cards, bugs and their tougher floor 2 copies, fights, runs, floors, perks and the save with its version 1 to 2 move. |
+| `src/core` | Game rules in plain TypeScript: seeded RNG, cards, bugs and their tougher copies on later floors, fights, runs, floors, perks and the save with its version 1 to 2 move. |
 | `src/challenges` | Typed challenges as data: the prompt, tests, a reference answer, hints and known wrong answers. |
-| `src/runner` | The Python runner: the worker, the sandbox, the test harness and the time limit. |
+| `src/runner` | The Python runner: the worker, the sandbox, the test harness, the time limit, the file reset between rounds and the Rubber Duck's explanations. |
 | `src/game` | The game flow: one pure reducer, the list of actions a screen can send, and the run log that replays a run after a reload. |
 | `src/app` | The React shell: holds the game and the save, holds the Python runner and the sound for a run, and picks the screen to show. |
 | `src/screens` | One file per screen, with folders for the fight, the typed round, the map, the screens between rooms, The Repo and the tutorial notes. |
@@ -117,7 +118,7 @@ All randomness in the rules comes from a seeded RNG, and rule functions return n
 - **React owns every control and word.** Buttons, cards, the code editor, the test list and every line of text are React, so the keyboard, screen readers and text size all work the same on every screen. A live region reads out each step of a turn as it plays.
 - **Phaser only draws.** During a fight, Phaser draws the bug in a hand-sketched style with Rough.js, along with the hits on both sides, inside a canvas that screen readers skip. The fight screen plays the turn's steps on its own clock and the arena follows, and any key or tap skips to the end.
 - **One palette.** `src/ui/tokens.ts` holds the colors, spacing, type and motion. The page reads them as CSS variables and the arena reads the same values, so the two always match in every theme and in high contrast.
-- **Light first screen.** Phaser and the CodeMirror editor load only when a fight or a typed round opens, The Repo only when it opens, and the sound recipes on the first press. A plain text box stands in until the editor arrives, and a failed load offers Try again at no cost to the player. `npm run check:entry` checks all four parts (Phaser, CodeMirror, The Repo and sound) and fails the build if any of them slips into the first screen.
+- **Light first screen.** Only the title and Settings ship in the first download. Every other screen, and the game's words (challenge prompts, bug reports and the senior dev's notes), load later: once the title has shown, the app fetches the screens in the background in the order a run meets them, and a screen that is still loading shows a stand-in, never a blank page. Phaser and the CodeMirror editor load when a fight or a typed round opens, the sound recipes on the first press and the Rubber Duck's note when Ask the duck appears. A plain text box stands in until the editor arrives, and a failed load offers Try again at no cost to the player. `npm run check:entry` checks every one of these parts and fails the build if any of them slips into the first screen.
 
 ## How it ships
 
@@ -125,16 +126,18 @@ All randomness in the rules comes from a seeded RNG, and rule functions return n
 - **Budgets.** `npm run check:entry` fails the build if a part grows past its budget, and a phone test fails if the first fight takes more than 3 seconds to become playable with a 4 times slower CPU on a Fast 4G connection. Python starts loading only once the first fight is on screen, so it never competes with it.
 - **Safe across updates.** Every build carries its version, and a page left open when a new version ships says "A new version of Debug Dungeon is out. Reload to play it, and your run picks up where you left off." The run is saved as a log of the player's own actions and replayed on load, so a reload, a closed tab or a new version offers Continue run. A run from an older version that no longer replays the same way is dropped with a note, and banked Bug Bounty is kept.
 
-| Part (gzip) | Stage 4 build | Budget |
+| Part (gzip) | Stage 5 build | Budget |
 | --- | --- | --- |
-| First screen JavaScript | 115.0 kB | 115 kB |
-| First screen CSS | 4.6 kB | 6 kB |
+| First screen JavaScript | 90.0 kB | 92 kB |
+| First screen CSS | 4.9 kB | 6 kB |
 | Phaser, loaded when the first fight opens | 411.2 kB | 430 kB |
 | CodeMirror editor, loaded when the first typed round opens | 121.3 kB | 130 kB |
-| The Repo, loaded when it opens | 2.7 kB | none |
+| Each screen past the title, fetched in the background | 0.6 to 6.5 kB | none |
+| The Repo, loaded when it opens | 3.1 kB | none |
+| The Rubber Duck's note, loaded when Ask the duck appears | 8.0 kB | none |
 | Sound recipes, loaded on the first press | 1.1 kB | none |
 
-The first screen is at its budget, about 15 bytes short of failing the check, so the next stage has to load new screens lazily or make room before it adds anything to the first screen.
+The first screen dropped from 115.0 kB in stage 4 to 90.0 kB, and its budget sits 2 kB above that, so a real jump fails the check while normal drift does not.
 
 ## Privacy
 
@@ -142,7 +145,7 @@ No analytics, no trackers, no ads and no accounts. Nothing loads from another si
 
 ## How player code is sandboxed
 
-Player code is untrusted, so it never runs on the page. It runs in Pyodide inside its own Web Worker, with a 3 second limit enforced by an interrupt and, if needed, by replacing the worker, an output cap, a module block list, the network globals removed, and a reset before every round. The main wall is the Content Security Policy: no `'unsafe-eval'`, and connections only to the site itself. One interpreter serves a whole run, which is the known limit. The full write-up, with each wall's test, is in [docs/sandboxing.md](docs/sandboxing.md).
+Player code is untrusted, so it never runs on the page. It runs in Pyodide inside its own Web Worker, with a 3 second limit enforced by an interrupt and, if needed, by replacing the worker, an output cap, a module block list, the network globals removed, a recursion limit that turns runaway recursion into a plain RecursionError, and a reset before every round that also clears every file the round wrote. The main wall is the Content Security Policy: no `'unsafe-eval'`, and connections only to the site itself. One interpreter serves a whole run, which is the known limit. The full write-up, with each wall's test, is in [docs/sandboxing.md](docs/sandboxing.md).
 
 ## Author
 
