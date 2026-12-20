@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-17
- * Version: 1.2
- * Intent: Checks the test-only start helper: a test build opens the screen the address asks for, with any perks it names and on floor 2 when it asks, and any other build ignores the address.
- * Decision: The production check runs the helper with the production mode string, the same value Vite puts in the game players get, so a player's address can never skip ahead.
+ * Version: 1.3
+ * Intent: Checks the test-only start helper: a test build opens the screen the address asks for, with any perks it names and on floor 2 or floor 3 when it asks, and any other build ignores the address.
+ * Decision: The production check runs the helper with the production mode string, the same value Vite puts in the game players get, so a player's address can never skip ahead. Version 1.3 (stage 5, Task 8): ?floor=3 takes the seeded run down the stairs twice, so the browser checks can open floor 3's map and the Memory Leak; any other value still leaves the run on floor 1.
  */
 import { expect, test } from 'vitest'
 import { testStart } from '../../src/app/testStart.ts'
@@ -61,7 +61,19 @@ test('a floor parameter of 2 opens floor 2 of the seeded run', () => {
   expect(testStart(`?seed=e2e-screens&floor=2&room=${elite.id}`, 'test', structuredClone(DEFAULT_SAVE))!.screen).toBe('typed')
 })
 
+// Checks a floor parameter of 3 takes the seeded run down the stairs twice, so the browser checks can open floor 3's map and the Memory Leak without playing two floors.
+test('a floor parameter of 3 opens floor 3 of the seeded run', () => {
+  const map = testStart('?seed=e2e-screens&floor=3', 'test', structuredClone(DEFAULT_SAVE))!
+  expect(map.screen).toBe('map')
+  expect(map.run!.floor).toBe(3)
+  expect(map.floor!.bossId).toBe('f3-boss')
+  const boss = testStart('?seed=e2e-screens&floor=3&room=f3-boss', 'test', structuredClone(DEFAULT_SAVE))!
+  expect(boss.screen).toBe('typed')
+  expect(boss.typed!.speaker).toBe('memoryLeak')
+})
+
 // Checks any other floor value leaves the run on floor 1.
-test('a floor parameter other than 2 leaves the run on floor 1', () => {
-  expect(testStart('?seed=e2e-screens&floor=3', 'test', structuredClone(DEFAULT_SAVE))!.run!.floor).toBe(1)
+test('a floor parameter other than 2 or 3 leaves the run on floor 1', () => {
+  expect(testStart('?seed=e2e-screens&floor=4', 'test', structuredClone(DEFAULT_SAVE))!.run!.floor).toBe(1)
+  expect(testStart('?seed=e2e-screens&floor=1', 'test', structuredClone(DEFAULT_SAVE))!.run!.floor).toBe(1)
 })

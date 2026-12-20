@@ -1,14 +1,15 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: The rules of a typed round: which challenge the player is on, what a wrong answer costs, how many checks are left, hints, and the clean-code bonuses the fight earns.
- * Decision: Every function is pure and returns a new state, so the screens and the game flow can replay a fight in tests. A wrong answer costs one hit per attempt by default (TYPED_DAMAGE_RULE); the per-failed-test rule stays available as one setting if playtests call for it. Version 1.2 (stage 5): the rules read the words-free CHALLENGE_RULES table (tier, damage and check counts), never the full challenges, so the reducer that imports this file keeps the challenge words out of the first screen; behaviorText still takes a full challenge, which only the typed screen has. Version 1.3 (stage 5): behaviorText reads floor 3's three rules in the same plain words, the recursion rule naming its function from the challenge's own check.
+ * Decision: Every function is pure and returns a new state, so the screens and the game flow can replay a fight in tests. A wrong answer costs one hit per attempt by default (TYPED_DAMAGE_RULE); the per-failed-test rule stays available as one setting if playtests call for it. Version 1.2 (stage 5): the rules read the words-free CHALLENGE_RULES table (tier, damage and check counts), never the full challenges, so the reducer that imports this file keeps the challenge words out of the first screen; behaviorText still takes a full challenge, which only the typed screen has. Version 1.3 (stage 5): behaviorText reads floor 3's three rules in the same plain words, the recursion rule naming its function from the challenge's own check. Version 1.4 (stage 5, Task 8): the fight counts its misses (every failed attempt, across all its challenges), and a miss costs missCost: the challenge's damage plus the bug's damageRise for each miss so far, so the Memory Leak charges 5, 7, 9 and a bug with no rise charges what it always did. The per-attempt rule charges missCost once; the per-failed-test rule charges it for each failed check. The rise comes from TYPED_BUGS in bugs.ts, which already sits beside BUGS in the first screen, so no words are added to it.
  */
 import { CHALLENGE_RULES } from '../challenges/rules.ts'
 import type { ChallengeRules } from '../challenges/rules.ts'
 import type { Challenge } from '../challenges/types.ts'
 import type { RoundResult } from '../runner/types.ts'
+import { TYPED_BUGS } from './bugs.ts'
 import type { AnyBugId } from './bugs.ts'
 import type { Room } from './floor.ts'
 import type { FightBonuses } from './run.ts'
@@ -42,6 +43,8 @@ export interface TypedFightState {
   challengeStartedAt: number
   last: RoundResult | null
   status: 'playing' | 'won' | 'lost'
+  /** Failed attempts in the whole fight, across every challenge; the Memory Leak's miss cost rises with it. */
+  misses: number
 }
 
 // Looks up a challenge's rules by id and fails loudly if a room names one that does not exist.
@@ -74,15 +77,26 @@ export function startTypedFight(room: Room, player: { hp: number; maxHp: number 
     challengeStartedAt: nowMs,
     last: null,
     status: 'playing',
+    misses: 0,
   }
 }
 
-// Returns the damage a result costs: none for a pass, one hit for a round that never reached the tests, otherwise by the rule.
-function damageFor(result: RoundResult, challenge: ChallengeRules, rule: TypedDamageRule): number {
+// Returns how much each miss in this fight raises the next miss's cost: the speaker's damageRise, or 0 for a flat cost.
+export function missRise(state: TypedFightState): number {
+  return state.speaker === 'seniorDev' ? 0 : (TYPED_BUGS[state.speaker as keyof typeof TYPED_BUGS]?.damageRise ?? 0)
+}
+
+// Returns what the next miss costs: the current challenge's damage plus the speaker's damageRise for every miss so far in the fight.
+export function missCost(state: TypedFightState): number {
+  return challengeFor(state.challengeIds[state.index]).damageOnFail + missRise(state) * state.misses
+}
+
+// Returns the damage a result costs: none for a pass, one miss's cost for a round that never reached the tests, otherwise by the rule.
+function damageFor(result: RoundResult, cost: number, rule: TypedDamageRule): number {
   if (result.status === 'passed') return 0
-  if (result.status !== 'failed' || rule === 'perAttempt') return challenge.damageOnFail
+  if (result.status !== 'failed' || rule === 'perAttempt') return cost
   const failed = result.tests.filter((t) => !t.passed).length + result.behavior.filter((b) => !b.passed).length
-  return challenge.damageOnFail * Math.max(1, failed)
+  return cost * Math.max(1, failed)
 }
 
 // Applies one round's result: charges damage, or clears the challenge and moves on, and updates the clean-code bonuses.
@@ -94,15 +108,14 @@ export function applyRound(
 ): { state: TypedFightState; damage: number; cleared: boolean } {
   if (state.status !== 'playing') return { state, damage: 0, cleared: false }
 
-  const challenge = challengeFor(state.challengeIds[state.index])
   const attempts = state.attempts + 1
   const cleanSoFar = { ...state.cleanSoFar, firstTry: state.cleanSoFar.firstTry && attempts === 1 }
 
   if (result.status !== 'passed') {
-    const damage = damageFor(result, challenge, rule)
+    const damage = damageFor(result, missCost(state), rule)
     const playerHp = Math.max(0, state.playerHp - damage)
     const status = playerHp === 0 ? 'lost' : 'playing'
-    return { state: { ...state, attempts, cleanSoFar, last: result, playerHp, status }, damage, cleared: false }
+    return { state: { ...state, attempts, cleanSoFar, last: result, playerHp, status, misses: state.misses + 1 }, damage, cleared: false }
   }
 
   cleanSoFar.fast = cleanSoFar.fast && nowMs - state.challengeStartedAt <= FAST_LIMIT_MS

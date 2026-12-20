@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.9
+ * Version: 2.0
  * Intent: The game flow: one reducer that takes the player from the title through a run's rooms, fights, typed rounds, reports, rewards, shop and rest, down the stairs between floors, to the end of the run, and keeps the save up to date.
- * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it. A shuffled run is two floors long: Continue from the Logic Bomb's report counts floor 1 as cleared and opens the between floors screen (nothing is banked yet, so a run is banked once, at its end), and descend heals 30% of max HP and builds floor 2 from the run's seed forked with floor:2, so it replays exactly. The tutorial stays one floor long and ends at its Logic Bomb. A tough room fights toughen() of its bug, and bugForFight gives the fight screen that same bug, so the words it shows always match the numbers the fight uses. Rewards and the shop pass the run's floor, so floor 2 offers the floor 2 cards while floor 1 offers stay as they were. startRun builds the run with the perks the action carries, never the save's, so a replay builds the same run whatever the save owns later; the tutorial never takes perks. buyPerk is handled here only between runs (the title, or a run that has ended): mid-run it is refused with a note, and the app refuses it too while a run is saved for Continue, which only the app can see. The Repo is a screen of its own: it opens from the title, from the end of a run (which leaves the finished run behind, since it is banked) or from a bug report's concept link (which keeps the run and comes back to the same report), at a tier when one is named; it never opens in the middle of a room, and opening or closing it changes nothing but the screen, so it is never logged and a reload there resumes where the run was. passRoom is Pass on this room: on a typed screen it clears the whole room (every challenge in it, so all three Hydra heads at once) for moving on with no Bug Bounty, bonuses, proof, card offers or HP lost, and marks the run as having passed a typed room. A passed boss still moves on (between floors on floor 1 of a shuffled run, the run end as won otherwise) but is not a floor cleared, and a tutorial with a pass proves nothing. The reducer never asks whether Python can run here, so a logged pass replays to the same run on any browser; only the typed screen limits the button to a browser that can't run Python. Version 1.8 (stage 5): the proved tiers come from the words-free CHALLENGE_RULES table, so the reducer carries no challenge prompts, hints or answers into the first screen. Version 1.9 (stage 5, Task 7): The Repo opens at any of the seven concept tiers, so a floor 3 report's concept link lands on the tier 7 card.
+ * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it. A shuffled run is two floors long: Continue from the Logic Bomb's report counts floor 1 as cleared and opens the between floors screen (nothing is banked yet, so a run is banked once, at its end), and descend heals 30% of max HP and builds floor 2 from the run's seed forked with floor:2, so it replays exactly. The tutorial stays one floor long and ends at its Logic Bomb. A tough room fights toughen() of its bug, and bugForFight gives the fight screen that same bug, so the words it shows always match the numbers the fight uses. Rewards and the shop pass the run's floor, so floor 2 offers the floor 2 cards while floor 1 offers stay as they were. startRun builds the run with the perks the action carries, never the save's, so a replay builds the same run whatever the save owns later; the tutorial never takes perks. buyPerk is handled here only between runs (the title, or a run that has ended): mid-run it is refused with a note, and the app refuses it too while a run is saved for Continue, which only the app can see. The Repo is a screen of its own: it opens from the title, from the end of a run (which leaves the finished run behind, since it is banked) or from a bug report's concept link (which keeps the run and comes back to the same report), at a tier when one is named; it never opens in the middle of a room, and opening or closing it changes nothing but the screen, so it is never logged and a reload there resumes where the run was. passRoom is Pass on this room: on a typed screen it clears the whole room (every challenge in it, so all three Hydra heads at once) for moving on with no Bug Bounty, bonuses, proof, card offers or HP lost, and marks the run as having passed a typed room. A passed boss still moves on (between floors on floor 1 of a shuffled run, the run end as won otherwise) but is not a floor cleared, and a tutorial with a pass proves nothing. The reducer never asks whether Python can run here, so a logged pass replays to the same run on any browser; only the typed screen limits the button to a browser that can't run Python. Version 1.8 (stage 5): the proved tiers come from the words-free CHALLENGE_RULES table, so the reducer carries no challenge prompts, hints or answers into the first screen. Version 1.9 (stage 5, Task 7): The Repo opens at any of the seven concept tiers, so a floor 3 report's concept link lands on the tier 7 card. Version 2.0 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report counts floor 2 and opens the between floors screen again, and descend goes down one floor at a time, building floor 3 from the run's seed forked with floor:3 the way floor 2 uses floor:2, so floors 1 and 2 replay exactly as before. Only the last floor's boss (the Memory Leak) ends the run won, with three floors cleared; a passed Hydra walks down like a passed Logic Bomb, and a passed Memory Leak ends the run won without counting floor 3. bossPassed tells the between floors screen whether the boss behind it was passed or beaten, which floorsCleared alone can't say once floor 1 may have been passed; it is false everywhere else.
  */
 import { BUGS, toughen } from '../core/bugs.ts'
 import type { AnyBugId, BugDef, BugId } from '../core/bugs.ts'
@@ -68,6 +68,8 @@ export interface GameState {
   banked: number
   notes: ('reshuffled' | 'notEnoughBounty' | 'runDropped' | 'perksAfterRun')[]
   repo: RepoView | null
+  /** True on the between floors screen when the boss behind it was passed rather than beaten. */
+  bossPassed: boolean
 }
 
 // Builds the title screen state around a loaded save.
@@ -89,7 +91,16 @@ export function initialGame(save: SaveData, saveFailed: boolean): GameState {
     banked: 0,
     notes: [],
     repo: null,
+    bossPassed: false,
   }
+}
+
+/** The floors a shuffled run goes down through; beating the last one's boss wins the run. */
+const LAST_FLOOR = 3
+
+// Says whether a boss room on this run leads down another floor rather than ending the run: any boss but the last floor's, and never in the tutorial.
+function bossLeadsDown(state: GameState): boolean {
+  return !state.tutorial && state.run!.floor < LAST_FLOOR
 }
 
 // Lists the rooms the map may enter now: the floor's first room before any room, then the rooms ahead of the current one.
@@ -228,12 +239,13 @@ function hint(state: GameState, kind: 'syntax' | 'full'): GameState {
   return { ...state, typed: useHint(typed, 'full'), run: { ...run, bounty: run.bounty - FULL_HINT_COST }, notes: [] }
 }
 
-// Moves on from the report: the floor 1 boss of a shuffled run opens the between floors screen with the floor counted as cleared; any other boss ends the run won; other rooms show their card rewards, or the map if there are none.
+// Moves on from the report: a shuffled run's floor 1 or floor 2 boss opens the between floors screen with the floor counted as cleared; the last floor's boss, or the tutorial's, ends the run won; other rooms show their card rewards, or the map if there are none.
 function continueFromReport(state: GameState): GameState {
   const room = currentRoom(state)!
   const run = state.run!
-  if (room.kind === 'boss' && !state.tutorial && run.floor === 1) {
-    return { ...state, screen: 'betweenFloors', run: { ...run, floorsCleared: run.floorsCleared + 1 }, fight: null, typed: null, report: null, offers: [], notes: [] }
+  if (room.kind === 'boss' && bossLeadsDown(state)) {
+    const cleared = { ...run, floorsCleared: run.floorsCleared + 1 }
+    return { ...state, screen: 'betweenFloors', run: cleared, fight: null, typed: null, report: null, offers: [], notes: [], bossPassed: false }
   }
   if (room.kind === 'boss') return endRun(state, 'won')
   const offers = state.tutorial ? tutorialOffers(room.id) : rewardOffers(roomRng(run, `room:${room.id}`), room.id, run.floor)
@@ -242,13 +254,13 @@ function continueFromReport(state: GameState): GameState {
   return { ...cleared, screen: 'reward', offers }
 }
 
-// Passes the typed room: no pay, proof, offers or HP lost; a passed boss moves on without counting its floor, and any other room goes back to the map.
+// Passes the typed room: no pay, proof, offers or HP lost; a passed boss moves on (down a floor, or to the run end on the last floor) without counting its floor, and any other room goes back to the map.
 function passRoom(state: GameState): GameState {
   const room = currentRoom(state)!
   const run = { ...state.run!, passedTyped: true }
   const passed: GameState = { ...state, run, fight: null, typed: null, report: null, offers: [], notes: [] }
   if (room.kind !== 'boss') return { ...passed, screen: 'map' }
-  if (!state.tutorial && run.floor === 1) return { ...passed, screen: 'betweenFloors' }
+  if (bossLeadsDown(state)) return { ...passed, screen: 'betweenFloors', bossPassed: true }
   return endRun(passed, 'won', true)
 }
 
@@ -285,11 +297,12 @@ function shop(state: GameState, buy: Extract<GameAction, { type: 'shop' }>['buy'
   return { ...state, run: result.run, offers, notes: [] }
 }
 
-// Goes down to floor 2: heals for the walk, builds floor 2 from the run's seed forked with floor:2, and opens its map with no room entered yet.
+// Goes down one floor: heals for the walk, builds the next floor from the run's seed forked with floor:<n> (floor:2, then floor:3), and opens its map with no room entered yet.
 function descend(state: GameState): GameState {
-  const run = healBetweenFloors({ ...state.run!, floor: 2 })
-  const floor = generateFloor(createRng(run.seed).fork('floor:2'), { rooms: 8, floor: 2 })
-  return { ...state, screen: 'map', run, floor, roomId: null, visited: [], fight: null, typed: null, report: null, offers: [], notes: [] }
+  const below = (state.run!.floor + 1) as 2 | 3
+  const run = healBetweenFloors({ ...state.run!, floor: below })
+  const floor = generateFloor(createRng(run.seed).fork(`floor:${below}`), { rooms: 8, floor: below })
+  return { ...state, screen: 'map', run, floor, roomId: null, visited: [], fight: null, typed: null, report: null, offers: [], notes: [], bossPassed: false }
 }
 
 // Buys a perk between runs: a run still on the go refuses with a note, a short bank adds the short note, an owned or unknown perk changes nothing.
@@ -375,7 +388,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case 'rest':
       return state.screen === 'rest' ? { ...state, run: rest(state.run!), screen: 'map', notes: [] } : state
     case 'descend':
-      return state.screen === 'betweenFloors' && state.run !== null ? descend(state) : state
+      return state.screen === 'betweenFloors' && state.run !== null && state.run.floor < LAST_FLOOR ? descend(state) : state
     case 'toTitle':
       return initialGame(state.save, state.saveFailed)
     case 'settings':

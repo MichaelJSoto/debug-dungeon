@@ -1,14 +1,17 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: The hand-drawn look of every bug on all three floors and the senior dev, as a few simple shapes in a 256 by 256 box.
- * Decision: Shapes are plain data so a test can check they fit the box, and Rough.js turns them into wobbly pencil lines at draw time. Googly eyes on everything keep the bugs friendly rather than gross. The Off-by-One Spider has seven legs on purpose. The Indentation Imp is small and points, as if telling a line where to go; the Race Condition Rats are two rats side by side, one eye each in profile, so the pair still has the two googly eyes every face has. The Type Error Toad is round and lumpy with a fly it is counting; Scope Creep is a vine that started in its own box and has spilled out over the edge; the floor 2 spider is the floor 1 spider drawn again, shape for shape, with an egg sac beside it; the Spaghetti Code Hydra has three heads, two googly eyes each, on wavy noodle necks that loop into each other. No sketch uses the accent color, which is kept for the one thing to press. Version 1.3 (stage 5): the Stack Overflow Ogre is broad and holds a pile of four plates in its arms, the plates it stacks on the player; the Heisenbug is drawn faintly with a dashed outline, so it looks half there, and only its googly eyes are solid, which keeps it friendly and gives the eye something to find. A shape can ask to be dashed, which the draw code renders as a fainter dashed line. Version 1.4 (stage 5, Task 7): floor 3's typed bugs, from spec section 3. The Recursion Wraith is three wispy sheet ghosts in a row, tails flicking out to the right, each about two thirds the size of the one before and standing on the same floor, with a face each, like one call splitting into smaller and smaller copies. The Boilerplate Golem is five blocks stacked like lines of code, a scribbled line on each, with stubby arms and its eyes on the top block. The Dangling File Ghost is a page with a folded corner, its last lines showing under a sheet thrown over it, with the eyes on the sheet. The Memory Leak is a lumpy blob with three drips under it and a level water line across the bottom of the box with ripples below; the line is still here, and any rise is drawn by whoever shows it. Ghost and block shapes come from two small helpers so their numbers stay readable.
+ * Decision: Shapes are plain data so a test can check they fit the box, and Rough.js turns them into wobbly pencil lines at draw time. Googly eyes on everything keep the bugs friendly rather than gross. The Off-by-One Spider has seven legs on purpose. The Indentation Imp is small and points, as if telling a line where to go; the Race Condition Rats are two rats side by side, one eye each in profile, so the pair still has the two googly eyes every face has. The Type Error Toad is round and lumpy with a fly it is counting; Scope Creep is a vine that started in its own box and has spilled out over the edge; the floor 2 spider is the floor 1 spider drawn again, shape for shape, with an egg sac beside it; the Spaghetti Code Hydra has three heads, two googly eyes each, on wavy noodle necks that loop into each other. No sketch uses the accent color, which is kept for the one thing to press. Version 1.3 (stage 5): the Stack Overflow Ogre is broad and holds a pile of four plates in its arms, the plates it stacks on the player; the Heisenbug is drawn faintly with a dashed outline, so it looks half there, and only its googly eyes are solid, which keeps it friendly and gives the eye something to find. A shape can ask to be dashed, which the draw code renders as a fainter dashed line. Version 1.4 (stage 5, Task 7): floor 3's typed bugs, from spec section 3. The Recursion Wraith is three wispy sheet ghosts in a row, tails flicking out to the right, each about two thirds the size of the one before and standing on the same floor, with a face each, like one call splitting into smaller and smaller copies. The Boilerplate Golem is five blocks stacked like lines of code, a scribbled line on each, with stubby arms and its eyes on the top block. The Dangling File Ghost is a page with a folded corner, its last lines showing under a sheet thrown over it, with the eyes on the sheet. The Memory Leak is a lumpy blob with three drips under it and a level water line across the bottom of the box with ripples below; the line is still here, and any rise is drawn by whoever shows it. Ghost and block shapes come from two small helpers so their numbers stay readable. Version 1.5 (stage 5, Task 8): the Memory Leak's water line sits at LEAK_WATER_Y, named here so the typed screen can tell the water (every shape from that line down) from the blob and raise it one level for each miss.
  */
 import type { ArenaSubject } from './types.ts'
 
 /** The width and height of the box every sketch is drawn in. */
 export const SKETCH_SIZE = 256
+
+/** Where the Memory Leak's water line sits in its sketch before anything has missed; every shape from here down is water. */
+export const LEAK_WATER_Y = 218
 
 /**
  * One shape of a sketch. Points by kind: ellipse [cx, cy, width, height], circle [cx, cy, diameter],
@@ -232,7 +235,7 @@ export const SKETCHES: Record<ArenaSubject, SketchShape[]> = {
     { kind: 'ellipse', points: [150, 206, 12, 18], fill: 'ink' },
     { kind: 'ellipse', points: [182, 196, 8, 12], fill: 'ink' },
     { kind: 'arc', points: [128, 120, 56, 24, 0, Math.PI] },
-    line(16, 218, 240, 218),
+    line(16, LEAK_WATER_Y, 240, LEAK_WATER_Y),
     { kind: 'arc', points: [56, 232, 48, 14, 0, Math.PI] },
     { kind: 'arc', points: [128, 232, 48, 14, 0, Math.PI] },
     { kind: 'arc', points: [200, 232, 48, 14, 0, Math.PI] },

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
- * Intent: Script for the between rooms test page: starts a fixed-seed run and stands the player on the screen named by ?screen= (report, reward, shop, rest, betweenFloors, runEnd, repo, fight or typed). For a fight, ?bug= names the card bug (the Stack Overflow Ogre unless named) and ?plates= the plates already on the player; for a typed round, ?bug= names a floor 3 typed bug (the Memory Leak unless named), whose room asks for its own challenges. ?bounty= and ?hp= set those numbers, ?won ends the run won, ?theme=afterHours picks the after hours colors, ?contrast=high high contrast and ?scale=1.5 the largest text size. For The Repo, ?proved= (a comma list of tiers), ?bank= and ?perks= (a comma list of perk ids) set the save, and ?from=report opens it from a bug report, so a run is on the go and Buy is off.
- * Decision: Each screen is reached from the real game flow with only the numbers under test set by hand, the same way the screen tests do it, so every device sees the same state and screenshots can be compared. Version 1.4 (stage 5, Task 7): floor 3's screens can be checked before a run can reach floor 3: a card fight against any card bug with plates already on the player, standing in the first room as that bug, and a typed round against a floor 3 typed bug, standing in the boss room with that bug's challenges, both built with the same fight starters the game flow uses; tiers up to 7 can be proved for The Repo.
+ * Version: 1.5
+ * Intent: Script for the between rooms test page: starts a fixed-seed run and stands the player on the screen named by ?screen= (report, reward, shop, rest, betweenFloors, runEnd, repo, fight or typed). For a fight, ?bug= names the card bug (the Stack Overflow Ogre unless named) and ?plates= the plates already on the player; for a typed round, ?bug= names a floor 3 typed bug (the Memory Leak unless named), whose room asks for its own challenges, and ?misses= how many misses the fight has had (the Memory Leak's water rises with them). For the walk down, ?floor=2 stands after the Hydra, above floor 3. ?bounty= and ?hp= set those numbers, ?won ends the run won, ?theme=afterHours picks the after hours colors, ?contrast=high high contrast and ?scale=1.5 the largest text size. For The Repo, ?proved= (a comma list of tiers), ?bank= and ?perks= (a comma list of perk ids) set the save, and ?from=report opens it from a bug report, so a run is on the go and Buy is off.
+ * Decision: Each screen is reached from the real game flow with only the numbers under test set by hand, the same way the screen tests do it, so every device sees the same state and screenshots can be compared. Version 1.4 (stage 5, Task 7): floor 3's screens can be checked before a run can reach floor 3: a card fight against any card bug with plates already on the player, standing in the first room as that bug, and a typed round against a floor 3 typed bug, standing in the boss room with that bug's challenges, both built with the same fight starters the game flow uses; tiers up to 7 can be proved for The Repo. Version 1.5 (stage 5, Task 8): the walk down after the Hydra opens with ?floor=2, through the real flow's descend from floor 1 so the run stands on floor 2 with both floors counted; a typed round can start with misses already counted, so the risen water line and its words are measured and screenshotted.
  */
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -77,8 +77,13 @@ function stateFor(screen: string | null): GameState {
     const bugId = (params.get('bug') ?? 'memoryLeak') as AnyBugId
     const boss = { ...base.floor!.rooms.find((r) => r.id === base.floor!.bossId)!, bugId, challengeIds: FLOOR_3_TYPED[bugId] }
     const rooms = base.floor!.rooms.map((r) => (r.id === boss.id ? boss : r))
-    const typed = startTypedFight(boss, { hp: run.hp, maxHp: run.maxHp }, 0)
+    const typed = { ...startTypedFight(boss, { hp: run.hp, maxHp: run.maxHp }, 0), misses: Number(params.get('misses') ?? 0) }
     return { ...base, screen: 'typed', floor: { ...base.floor!, rooms }, roomId: boss.id, visited: ['start', boss.id], run, typed }
+  }
+  if (screen === 'betweenFloors' && params.get('floor') === '2') {
+    const down = gameReducer({ ...base, screen: 'betweenFloors' as const }, { type: 'descend' })
+    const visited = ['f2-start', 'f2-r1a', 'f2-r2a', 'f2-r3a', 'f2-boss']
+    return { ...down, screen: 'betweenFloors' as const, roomId: 'f2-boss', visited, run: { ...down.run!, bounty, hp, floorsCleared: 2 } }
   }
   if (screen === 'betweenFloors') {
     return { ...base, screen: 'betweenFloors' as const, roomId: 'boss', visited: ['start', 'r1a', 'r2a', 'r3a', 'boss'], run: { ...run, floorsCleared: 1 } }

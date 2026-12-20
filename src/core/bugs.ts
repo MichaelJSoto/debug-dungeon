@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.8
+ * Version: 1.9
  * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent and for an interrupted bug, the floor 1, floor 2 and floor 3 card bug data, the tougher copies of earlier bugs, the live Topple words, and the typed-round bugs of all three floors with their names and opening lines.
- * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth. The floor 2 spider is its own typed id (spiderEggs) with the floor 1 spider's name, so it can have its own list-version intro, sketch and report while the player still meets the same spider. upcomingIntents is the Linter perk's look ahead: the moves the bug will make, in order. A turn skipped by a raise is not a move and leaves the bug's place in its list where it was, so the look ahead after a skip starts at the move that was skipped. Version 1.7 (stage 5): floor 3 adds the Stack Overflow Ogre (Stack, Stack, Topple) and the Heisenbug (Vanish, Attack 6). A Topple's damage depends on the plates the player carries when it lands, so its header words come from toppleText, worked out from the fight state; the BugDef's own topple words are the general form, for the Linter's look ahead, where the count is not known yet. toughen changes only attacks and races, so a Topple keeps 4 a plate and Vanish stays Vanish. Version 1.8 (stage 5, Task 7): floor 3's typed bugs join TYPED_BUGS with the intros spec section 3 gives them, word for word: the Recursion Wraith, the Boilerplate Golem and the Dangling File Ghost (its elites, one picked by seed) and the Memory Leak (its boss).
+ * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth. The floor 2 spider is its own typed id (spiderEggs) with the floor 1 spider's name, so it can have its own list-version intro, sketch and report while the player still meets the same spider. upcomingIntents is the Linter perk's look ahead: the moves the bug will make, in order. A turn skipped by a raise is not a move and leaves the bug's place in its list where it was, so the look ahead after a skip starts at the move that was skipped. Version 1.7 (stage 5): floor 3 adds the Stack Overflow Ogre (Stack, Stack, Topple) and the Heisenbug (Vanish, Attack 6). A Topple's damage depends on the plates the player carries when it lands, so its header words come from toppleText, worked out from the fight state; the BugDef's own topple words are the general form, for the Linter's look ahead, where the count is not known yet. toughen changes only attacks and races, so a Topple keeps 4 a plate and Vanish stays Vanish. Version 1.8 (stage 5, Task 7): floor 3's typed bugs join TYPED_BUGS with the intros spec section 3 gives them, word for word: the Recursion Wraith, the Boilerplate Golem and the Dangling File Ghost (its elites, one picked by seed) and the Memory Leak (its boss). Version 1.9 (stage 5, Task 8): a typed bug may carry damageRise, how much each miss in its fight adds to the next miss's cost; only the Memory Leak has one (2), so its misses cost 5, 7, 9 and every other typed fight keeps its flat cost.
  */
 import type { FightState } from './fight.ts'
 
@@ -50,11 +50,13 @@ export type TypedBugId =
 /** Any bug in the game, card or typed. */
 export type AnyBugId = BugId | TypedBugId
 
-/** A typed-round bug's name and the line it opens with. */
+/** A typed-round bug's name, the line it opens with, and how much each miss in its fight raises the next one's cost, if it does. */
 export interface TypedBugDef {
   id: TypedBugId
   name: string
   intro: string
+  /** HP each miss in the fight adds to the cost of the next miss; left out for a flat cost. */
+  damageRise?: number
 }
 
 /** The elites and bosses of all three floors, fought in typed rounds; their challenges live in src/challenges. */
@@ -108,6 +110,7 @@ export const TYPED_BUGS: Record<TypedBugId, TypedBugDef> = {
     id: 'memoryLeak',
     name: 'Memory Leak',
     intro: 'The Memory Leak is filling the room. Every time you leave something open, it rises.',
+    damageRise: 2,
   },
 }
 

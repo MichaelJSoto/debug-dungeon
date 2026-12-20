@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.4
+ * Version: 1.5
  * Intent: Run state that lasts between fights: HP, Bug Bounty, the deck, the floor the run is on, floors cleared, proved tiers, the perks it started with and whether a typed room was passed, plus the rules for rewards, rest, the heal between floors and banking.
- * Decision: Every function is pure and returns fresh objects, and percentages use integer math with Math.floor, so a run replays exactly from its seed with no float drift. A run's perks are passed in when it starts and kept on it, so the run never reads the save; with none passed it is exactly the run from before The Repo, so old run logs replay unchanged. Warm cache's starting Bug Bounty is kept as startBounty and left out of the bank (spec call 15), so the bank is about what the run earned.
+ * Decision: Every function is pure and returns fresh objects, and percentages use integer math with Math.floor, so a run replays exactly from its seed with no float drift. A run's perks are passed in when it starts and kept on it, so the run never reads the save; with none passed it is exactly the run from before The Repo, so old run logs replay unchanged. Warm cache's starting Bug Bounty is kept as startBounty and left out of the bank (spec call 15), so the bank is about what the run earned. Version 1.5 (stage 5, Task 8): a shuffled run is three floors long, so floor can be 3, and a run that clears all three banks its base plus 30%.
  */
 import { makeCard } from './cards.ts'
 import type { Card, CardId } from './cards.ts'
@@ -21,8 +21,8 @@ export interface RunState {
   maxHp: number
   bounty: number
   deck: Card[]
-  /** The floor the run is on: every run starts on floor 1, and a shuffled run goes down to floor 2 after the Logic Bomb. */
-  floor: 1 | 2
+  /** The floor the run is on: every run starts on floor 1, and a shuffled run goes down to floor 2 after the Logic Bomb and to floor 3 after the Hydra. */
+  floor: 1 | 2 | 3
   floorsCleared: number
   provedTiers: number[]
   /** The perks the run started with, in The Repo's order; the tutorial and runs from before The Repo have none. */

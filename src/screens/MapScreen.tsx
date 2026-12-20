@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-17
- * Version: 1.5
+ * Version: 1.6
  * Intent: The floor map: which floor it is, where the player has been, which rooms they can enter next, their HP, Bug Bounty and deck.
- * Decision: The lines are a picture, but every room is a real button placed over it, named in words with "next" or "done", so keyboard, touch and screen readers get the same map. Only the rooms ahead are enabled and they form one tab stop; the arrow keys move between them and the focused one is the single accent, so the thing to press next is always the thing in focus. On the tutorial's first map the senior dev note sits under the header. A shuffled run's heading names its floor, "Floor 1 map" or "Floor 2 map", so the floor is the first thing a screen reader hears when focus lands there, after the walk down too; the tutorial has one floor and keeps "The floor map". The boss room shows the boss that waits in it, the Hydra's icon on floor 2 and the bomb on floor 1.
+ * Decision: The lines are a picture, but every room is a real button placed over it, named in words with "next" or "done", so keyboard, touch and screen readers get the same map. Only the rooms ahead are enabled and they form one tab stop; the arrow keys move between them and the focused one is the single accent, so the thing to press next is always the thing in focus. On the tutorial's first map the senior dev note sits under the header. A shuffled run's heading names its floor, "Floor 1 map" or "Floor 2 map", so the floor is the first thing a screen reader hears when focus lands there, after the walk down too; the tutorial has one floor and keeps "The floor map". The boss room shows the boss that waits in it, the Hydra's icon on floor 2 and the bomb on floor 1. Version 1.6 (stage 5, Task 8): floor 3's map is headed "Floor 3 map" by the same rule, and its boss room shows the Memory Leak's icon, so each floor's boss room draws its own boss.
  */
 import { useId, useMemo, useState } from 'react'
 import type { KeyboardEvent } from 'react'
@@ -17,6 +17,9 @@ import type { MapSpot } from './map/layoutMap.ts'
 import { mapLines } from './map/mapLines.ts'
 import { DoneMark, RoomIcon } from './map/RoomIcon.tsx'
 import { DevNote } from './tutorial/DevNote.tsx'
+
+/** The boss icon each floor's boss room draws; a boss not listed draws the plain boss icon, the Logic Bomb's bomb. */
+const BOSS_ICONS: Partial<Record<NonNullable<Room['bugId']>, 'hydra' | 'leak'>> = { spaghettiHydra: 'hydra', memoryLeak: 'leak' }
 
 /** Keys that move focus to the next room ahead, and to the one before. */
 const FORWARD_KEYS = ['ArrowRight', 'ArrowDown']
@@ -51,7 +54,7 @@ function RoomButton(props: {
       onFocus={props.onFocus}
       onKeyDown={props.onKeyDown}
     >
-      <RoomIcon kind={room.bugId === 'spaghettiHydra' ? 'hydra' : room.kind} />
+      <RoomIcon kind={(room.kind === 'boss' && room.bugId && BOSS_ICONS[room.bugId]) || room.kind} />
       {hidden ? (
         <>
           <span className="room-word" aria-hidden="true">
