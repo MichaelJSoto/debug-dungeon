@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks the typed round rules: moving through a room's challenges, the damage a wrong answer costs, the checks left, hints, clean-code bonuses and the code the editor starts with.
- * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser. Version 1.2 (stage 5): the typed fight rules read only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that.
+ * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser. Version 1.2 (stage 5): the typed fight rules read only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.3 (stage 5): floor 3's three behavior rules read in plain words too, the recursion rule naming the function from the challenge's own check.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -234,6 +234,14 @@ test('behaviorText names the floor 2 rules', () => {
   expect(behaviorText({ kind: 'usesTry' }, PYTHON_CHALLENGES['toad-flies'])).toBe('Uses try')
   expect(behaviorText({ kind: 'noGlobal' }, PYTHON_CHALLENGES['creep-grow'])).toBe("Doesn't use global or nonlocal")
   expect(behaviorText({ kind: 'callsFunction' }, PYTHON_CHALLENGES['hydra-2'])).toBe('bites() calls bite()')
+})
+
+// Checks the three floor 3 behavior rules read in plain words, the recursion rule naming the function that must call itself.
+test('behaviorText names the floor 3 rules', () => {
+  expect(behaviorText({ kind: 'usesRecursion' }, PYTHON_CHALLENGES['wraith-copies'])).toBe('copies() calls itself')
+  expect(behaviorText({ kind: 'usesRecursion' }, PYTHON_CHALLENGES['leak-3'])).toBe('count_leaks() calls itself')
+  expect(behaviorText({ kind: 'usesComprehension' }, PYTHON_CHALLENGES['golem-parts'])).toBe('Uses a comprehension')
+  expect(behaviorText({ kind: 'usesWith' }, PYTHON_CHALLENGES['ghost-lines'])).toBe('Uses a with block')
 })
 
 // Checks a round with a helper before its entry starts the editor at the helper's def line, the first one the player writes.

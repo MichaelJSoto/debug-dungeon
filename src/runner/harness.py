@@ -1,8 +1,8 @@
 # Programmer: Michael Soto
 # Date: 2026-12-15
-# Version: 1.4
+# Version: 1.5
 # Intent: Runs a player's Python answer against one typed challenge and reports the tests, behavior checks, output and any error as JSON.
-# Decision: Everything crosses the JS boundary as JSON text, and the player's code is compiled as "<your code>" so error lines come only from the player's own frames (or the def line when calling the entry fails), never from this file. Values are shown with repr, but printed text is shown as the lines the player would see, unless it holds something the eye would miss. Behavior checks read the parsed tree, never the text, so a word in a comment or a string can't pass or fail one; usesLoop counts comprehensions and generator expressions as loops. callsFunction looks only inside the last top-level def of the caller, the one Python keeps, and passes on any load of the callee's name there (a direct call, map(bite, ...), or an alias), but not one inside a nested def or lambda body, which may never run. A check's own why line, when it has one, is echoed into its result row for the screen to show under a failed rule. Version 1.4 (stage 5): the player's recursion limit is set only while the player's code runs (the program, each call into the player's function, and the repr, == and str the harness asks of the player's values and exceptions), with getrecursionlimit, setrecursionlimit and open captured when this file loads, so a missing base case is a normal RecursionError and the harness's own code always runs under the interpreter's limit; an exception message that can't be made reads as a stand-in instead of breaking the round. Each value test's files are written into the scratch folder just before that test (before the program, for a printed-output round), so a test can't lose its file to the test before it.
+# Decision: Everything crosses the JS boundary as JSON text, and the player's code is compiled as "<your code>" so error lines come only from the player's own frames (or the def line when calling the entry fails), never from this file. Values are shown with repr, but printed text is shown as the lines the player would see, unless it holds something the eye would miss. Behavior checks read the parsed tree, never the text, so a word in a comment or a string can't pass or fail one; usesLoop counts comprehensions and generator expressions as loops. callsFunction looks only inside the last top-level def of the caller, the one Python keeps, and passes on any load of the callee's name there (a direct call, map(bite, ...), or an alias), but not one inside a nested def or lambda body, which may never run. A check's own why line, when it has one, is echoed into its result row for the screen to show under a failed rule. Version 1.4 (stage 5): the player's recursion limit is set only while the player's code runs (the program, each call into the player's function, and the repr, == and str the harness asks of the player's values and exceptions), with getrecursionlimit, setrecursionlimit and open captured when this file loads, so a missing base case is a normal RecursionError and the harness's own code always runs under the interpreter's limit; an exception message that can't be made reads as a stand-in instead of breaking the round. Each value test's files are written into the scratch folder just before that test (before the program, for a printed-output round), so a test can't lose its file to the test before it. Version 1.5 (stage 5): three tier 7 checks walk the tree the same way. usesRecursion follows callsFunction's rule with the function as both caller and callee, so a self call inside a nested def or lambda doesn't count; usesComprehension passes any list, set or dict comprehension or generator expression; usesWith passes a with statement with at least one item that is a call (open(path), Path(p).open()), so a with that only wraps an object opened earlier, which opens nothing, does not.
 
 import ast
 import json
@@ -18,7 +18,9 @@ OUTPUT_CAP = 10_000
 REPR_CAP = 300
 PRINTED_LINE_CAP = 10
 TRY_NODES = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
-LOOP_NODES = (ast.For, ast.While, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+COMPREHENSION_NODES = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+LOOP_NODES = (ast.For, ast.While) + COMPREHENSION_NODES
+WITH_NODES = (ast.With, ast.AsyncWith)
 SCOPE_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
@@ -134,6 +136,12 @@ def check_behavior(tree, check):
         return not any(isinstance(n, (ast.Global, ast.Nonlocal)) for n in nodes)
     if kind == "callsFunction":
         return calls_function(tree, check["caller"], check["callee"])
+    if kind == "usesRecursion":
+        return calls_function(tree, check["name"], check["name"])
+    if kind == "usesComprehension":
+        return any(isinstance(n, COMPREHENSION_NODES) for n in nodes)
+    if kind == "usesWith":
+        return any(isinstance(n, WITH_NODES) and any(isinstance(i.context_expr, ast.Call) for i in n.items) for n in nodes)
     return False
 
 

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.4
+ * Version: 1.5
  * Intent: Shape tests for the typed challenges: every challenge (the first playable's seven and floor 2's six) exists and carries the fields, values and wording rules the game relies on.
- * Decision: This file checks shape and data only; whether references pass and wrong answers fail is proved in real Python by the runner tests, so this suite stays fast and needs no Pyodide. A function answer may define helpers before its entry (the Hydra's bite before bites), so programs need to define the entry, not start with it. Version 1.3 (stage 5): the rules table the reducer reads (tier, speaker, damage and check counts, with no words) is written by hand beside the full challenges, so a test holds the two to the same ids and numbers. Version 1.4 (stage 5 fix round 1): a printed-output challenge writes every test's files before its one program run, so no two of its tests may name the same file with different text.
+ * Decision: This file checks shape and data only; whether references pass and wrong answers fail is proved in real Python by the runner tests, so this suite stays fast and needs no Pyodide. A function answer may define helpers before its entry (the Hydra's bite before bites), so programs need to define the entry, not start with it. Version 1.3 (stage 5): the rules table the reducer reads (tier, speaker, damage and check counts, with no words) is written by hand beside the full challenges, so a test holds the two to the same ids and numbers. Version 1.4 (stage 5 fix round 1): a printed-output challenge writes every test's files before its one program run, so no two of its tests may name the same file with different text. Version 1.5 (stage 5): floor 3's six tier 7 challenges join the table, the three elites' behavior checks carrying the spec's why lines; the bugs' intros are checked with the bugs in Task 7, where they land.
  */
 import { expect, test } from 'vitest'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
@@ -54,7 +54,63 @@ const EXPECTED: Record<string, Expected> = {
     ],
   },
   'hydra-3': { tier: 6, bug: 'spaghettiHydra', entry: 'function', damageOnFail: 7, behaviorChecks: [{ kind: 'usesTry' }] },
+  'wraith-copies': {
+    tier: 7,
+    bug: 'recursionWraith',
+    entry: 'function',
+    damageOnFail: 7,
+    behaviorChecks: [{ kind: 'usesRecursion', name: 'copies', why: 'The Wraith only stops for a base case. Make copies() call itself.' }],
+  },
+  'golem-parts': {
+    tier: 7,
+    bug: 'boilerplateGolem',
+    entry: 'function',
+    damageOnFail: 7,
+    behaviorChecks: [
+      {
+        kind: 'usesComprehension',
+        why: "That works, but it's the boilerplate the Golem is made of. Build the list in one line with [... for part in parts if ...].",
+      },
+    ],
+  },
+  'ghost-lines': {
+    tier: 7,
+    bug: 'danglingFileGhost',
+    entry: 'function',
+    damageOnFail: 7,
+    behaviorChecks: [{ kind: 'usesWith', why: 'The file is still open when the function returns. A with block closes it for you.' }],
+  },
+  'leak-1': {
+    tier: 7,
+    bug: 'memoryLeak',
+    entry: 'function',
+    damageOnFail: 5,
+    behaviorChecks: [{ kind: 'usesWith', why: 'Leave a file open and the leak rises. A with block closes it however the function ends.' }],
+  },
+  'leak-2': {
+    tier: 7,
+    bug: 'memoryLeak',
+    entry: 'function',
+    damageOnFail: 5,
+    behaviorChecks: [{ kind: 'usesComprehension', why: 'Every extra line is more for the leak to fill. Build the list in one line with [... for name in objects if ...].' }],
+  },
+  'leak-3': {
+    tier: 7,
+    bug: 'memoryLeak',
+    entry: 'function',
+    damageOnFail: 5,
+    behaviorChecks: [
+      {
+        kind: 'usesRecursion',
+        name: 'count_leaks',
+        why: 'Boxes hold boxes to any depth, so no fixed number of loops reaches the bottom. Make count_leaks() call itself on each inner list.',
+      },
+    ],
+  },
 }
+
+/** Floor 3's six challenges, which spec section 3 sets at tier 7. */
+const FLOOR_3_IDS = ['wraith-copies', 'golem-parts', 'ghost-lines', 'leak-1', 'leak-2', 'leak-3']
 
 /** Challenges whose input can never be empty, with the reason, so the empty-list rule skips them. */
 const NO_EMPTY_INPUT: Record<string, string> = {
@@ -84,8 +140,8 @@ function playerStrings(challenge: Challenge): string[] {
   return [challenge.prompt, challenge.hints.syntax, challenge.hints.full, ...challenge.wrongAnswers.map((wrong) => wrong.why), ...checkWhys]
 }
 
-// Checks that the seven first-playable challenges and the six floor 2 challenges are present and nothing else.
-test('PYTHON_CHALLENGES holds exactly the thirteen expected ids', () => {
+// Checks that the seven first-playable challenges, the six floor 2 challenges and the six floor 3 challenges are present and nothing else.
+test('PYTHON_CHALLENGES holds exactly the nineteen expected ids', () => {
   expect(Object.keys(PYTHON_CHALLENGES).sort()).toEqual(Object.keys(EXPECTED).sort())
 })
 
@@ -213,4 +269,31 @@ test('clashingFiles finds a file name two tests write differently', () => {
     ],
   }
   expect(clashingFiles(clash)).toEqual(['log.txt'])
+})
+
+// Checks floor 3's six challenge ids exist, each at tier 7 in both the full challenges and the rules table.
+test('floor 3 challenges exist at tier 7', () => {
+  for (const id of FLOOR_3_IDS) {
+    expect(PYTHON_CHALLENGES[id], id).toBeDefined()
+    expect(PYTHON_CHALLENGES[id].tier, id).toBe(7)
+    expect(CHALLENGE_RULES[id]?.tier, id).toBe(7)
+  }
+})
+
+// Checks the Memory Leak's recursion round tests a box nested three levels deep, as spec section 3 sets.
+test('leak-3 tests a box three levels deep', () => {
+  // Returns how many lists deep a value goes: 0 for a plain value, 1 for a flat list.
+  function depth(value: unknown): number {
+    return Array.isArray(value) ? 1 + Math.max(0, ...value.map(depth)) : 0
+  }
+  const depths = PYTHON_CHALLENGES['leak-3'].valueTests.flatMap((valueTest) => ('args' in valueTest ? [depth(valueTest.args[0])] : []))
+  expect(Math.max(...depths)).toBeGreaterThanOrEqual(3)
+})
+
+// Checks each file round writes the file its tests name, so no test opens a file that isn't there.
+test.each(['ghost-lines', 'leak-1'])('%s writes the file each test opens', (id) => {
+  for (const valueTest of PYTHON_CHALLENGES[id].valueTests) {
+    if (!('args' in valueTest)) continue
+    expect(Object.keys(valueTest.files ?? {})).toEqual([valueTest.args[0]])
+  }
 })

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: The rules of a typed round: which challenge the player is on, what a wrong answer costs, how many checks are left, hints, and the clean-code bonuses the fight earns.
- * Decision: Every function is pure and returns a new state, so the screens and the game flow can replay a fight in tests. A wrong answer costs one hit per attempt by default (TYPED_DAMAGE_RULE); the per-failed-test rule stays available as one setting if playtests call for it. Version 1.2 (stage 5): the rules read the words-free CHALLENGE_RULES table (tier, damage and check counts), never the full challenges, so the reducer that imports this file keeps the challenge words out of the first screen; behaviorText still takes a full challenge, which only the typed screen has.
+ * Decision: Every function is pure and returns a new state, so the screens and the game flow can replay a fight in tests. A wrong answer costs one hit per attempt by default (TYPED_DAMAGE_RULE); the per-failed-test rule stays available as one setting if playtests call for it. Version 1.2 (stage 5): the rules read the words-free CHALLENGE_RULES table (tier, damage and check counts), never the full challenges, so the reducer that imports this file keeps the challenge words out of the first screen; behaviorText still takes a full challenge, which only the typed screen has. Version 1.3 (stage 5): behaviorText reads floor 3's three rules in the same plain words, the recursion rule naming its function from the challenge's own check.
  */
 import { CHALLENGE_RULES } from '../challenges/rules.ts'
 import type { ChallengeRules } from '../challenges/rules.ts'
@@ -164,5 +164,11 @@ export function behaviorText(check: { kind: string }, challenge: Challenge): str
     const rule = challenge.behaviorChecks.find((c) => c.kind === 'callsFunction')
     return rule !== undefined && 'caller' in rule ? `${rule.caller}() calls ${rule.callee}()` : 'Calls the helper function'
   }
+  if (check.kind === 'usesRecursion') {
+    const rule = challenge.behaviorChecks.find((c) => c.kind === 'usesRecursion')
+    return rule !== undefined && 'name' in rule ? `${rule.name}() calls itself` : 'Calls itself'
+  }
+  if (check.kind === 'usesComprehension') return 'Uses a comprehension'
+  if (check.kind === 'usesWith') return 'Uses a with block'
   return 'Follows the round\'s rule'
 }

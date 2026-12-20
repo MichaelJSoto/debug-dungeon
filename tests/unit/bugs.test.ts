@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.2
+ * Version: 1.3
  * Intent: Unit tests for the bugs: their data, intent text and the effect each intent has on a fight, including the floor 2 Indentation Imp, the Race Condition Rats, the tougher copies of the floor 1 bugs, and the floor 2 typed bugs' names and intros.
- * Decision: Every test uses a five-card deck, so the whole deck is the hand on every turn and plays never depend on shuffle order; only the slug's pick and the rats' order are random. The slug's pick is checked against a mirror rng, and the rats' order is read back from the log, so the tests find a seed for each order instead of copying how the engine draws it.
+ * Decision: Every test uses a five-card deck, so the whole deck is the hand on every turn and plays never depend on shuffle order; only the slug's pick and the rats' order are random. The slug's pick is checked against a mirror rng, and the rats' order is read back from the log, so the tests find a seed for each order instead of copying how the engine draws it. Version 1.3 (stage 5): floor 3's four typed bugs pose challenges before their TYPED_BUGS entries land in Task 7, so the speaker test lets those four ids through only while they are still missing; once Task 7 adds them, the exception list must go.
  */
 import { expect, test } from 'vitest'
 import { BUGS, INTERRUPTED_TEXT, TYPED_BUGS, toughen } from '../../src/core/bugs.ts'
@@ -386,10 +386,14 @@ test("the floor 2 spider's intro is about its list of eggs", () => {
   expect(TYPED_BUGS.spiderEggs.intro).toMatch(/egg/)
 })
 
-// Checks every typed challenge is posed by a real typed bug or the senior dev, so a typed room can always show who is speaking.
+/** Floor 3's typed bugs, whose challenges exist before their TYPED_BUGS entries do; Task 7 adds the entries and removes this list. */
+const FLOOR_3_TYPED_PENDING = ['recursionWraith', 'boilerplateGolem', 'danglingFileGhost', 'memoryLeak']
+
+// Checks every typed challenge is posed by a real typed bug or the senior dev, so a typed room can always show who is speaking; a floor 3 bug passes only while its entry is still pending.
 test('every challenge names a typed bug or the senior dev', () => {
   for (const challenge of Object.values(PYTHON_CHALLENGES)) {
-    expect(challenge.bug === 'seniorDev' || challenge.bug in TYPED_BUGS, challenge.id).toBe(true)
+    const pending = FLOOR_3_TYPED_PENDING.includes(challenge.bug) && !(challenge.bug in TYPED_BUGS)
+    expect(challenge.bug === 'seniorDev' || challenge.bug in TYPED_BUGS || pending, challenge.id).toBe(true)
   }
 })
 

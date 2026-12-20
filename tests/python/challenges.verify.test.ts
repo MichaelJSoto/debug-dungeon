@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: Proves every Python challenge in real Python: its reference passes and every listed wrong answer fails or errors, and floor 2's wrong answers fail for the reason their why line names.
- * Decision: One Pyodide instance is loaded for the whole file and every challenge runs through runChallenge, the same path the game uses, so a weak test set shows up here and is fixed in the challenge data. The reasons live in this file, by challenge id and wrong answer position, so the challenge data stays the shape the game reads.
+ * Decision: One Pyodide instance is loaded for the whole file and every challenge runs through runChallenge, the same path the game uses, so a weak test set shows up here and is fixed in the challenge data. The reasons live in this file, by challenge id and wrong answer position, so the challenge data stays the shape the game reads. Version 1.4 (stage 5): floor 3's wrong answers join the reasons table, and the three tier 7 checks are proved on the edges a player could slip through: a self call hidden in a nested def or lambda, a plain loop in place of a comprehension, and the word with in a comment or a string.
  */
 import { beforeAll, describe, expect, test } from 'vitest'
 import { loadPyodide } from 'pyodide'
@@ -24,7 +24,56 @@ const REASONS: Record<string, Reason[]> = {
   'hydra-1': [{ failsTest: true }, { failsTest: true }],
   'hydra-2': [{ failsBehavior: 'callsFunction' }, { failsTest: true }],
   'hydra-3': [{ error: 'ValueError' }, { failsTest: true }],
+  'wraith-copies': [{ error: 'RecursionError' }, { failsBehavior: 'usesRecursion' }, { failsTest: true }],
+  'golem-parts': [{ failsBehavior: 'usesComprehension' }, { failsTest: true }],
+  'ghost-lines': [{ failsBehavior: 'usesWith' }, { failsTest: true }],
+  'leak-1': [{ failsBehavior: 'usesWith' }, { failsTest: true }, { error: 'IndexError' }],
+  'leak-2': [{ failsBehavior: 'usesComprehension' }, { failsTest: true }],
+  'leak-3': [{ failsTest: true }, { failsTest: true }],
 }
+
+/** A copies() whose only self call sits in a nested def and a lambda, so copies itself never recurses. */
+const COPIES_IN_NESTED_DEF = [
+  'def copies(size):',
+  '    def helper(n):',
+  '        return copies(n)',
+  '    later = lambda n: copies(n)',
+  '    count = 1',
+  '    while size > 1:',
+  '        size //= 2',
+  '        count += 1',
+  '    return count',
+].join('\n')
+
+/** A copies() that recurses for real, through a nested helper that calls copies, to show the rule is about copies' own body. */
+const COPIES_RECURSES = ['def copies(size):', '    if size <= 1:', '        return 1', '    return 1 + copies(size // 2)'].join('\n')
+
+/** A loud_parts() that builds the list with a plain for loop and the word comprehension only in a comment and a string. */
+const PARTS_LOOP_NAMED = [
+  'def loud_parts(parts):',
+  '    # [part.upper() for part in parts if part] would be a comprehension',
+  '    note = "[p for p in parts]"',
+  '    loud = []',
+  '    for part in parts:',
+  '        if part != "":',
+  '            loud.append(part.upper())',
+  '    return loud',
+].join('\n')
+
+/** A loud_parts() written with a generator expression handed to list(), which is a comprehension too. */
+const PARTS_GENERATOR = ['def loud_parts(parts):', '    return list(part.upper() for part in parts if part != "")'].join('\n')
+
+/** A count_lines() that says with only in a comment and a string, and leaves its file open. */
+const WITH_ONLY_IN_TEXT = [
+  'def count_lines(path):',
+  '    # with open(path) as f: would close it',
+  '    note = "with open(path) as f:"',
+  '    f = open(path)',
+  '    return len(f.readlines())',
+].join('\n')
+
+/** A count_lines() whose with block holds an already open file instead of opening one, so the with opens nothing. */
+const WITH_NO_OPEN = ['def count_lines(path):', '    f = open(path)', '    with f:', '        return len(f.readlines())'].join('\n')
 
 // Loads Pyodide once from node_modules before any challenge runs.
 beforeAll(async () => {
@@ -73,6 +122,39 @@ describe.each(Object.entries(REASONS))('%s wrong answers', (id, reasons) => {
       expect(result.tests.every((t) => t.passed)).toBe(true)
       expect(result.behavior.filter((b) => !b.passed).map((b) => b.kind)).toEqual([reason.failsBehavior])
     }
+  })
+})
+
+describe('tier 7 behavior checks', () => {
+  // Returns whether each behavior check passed for one round, by kind.
+  async function checks(id: string, code: string): Promise<Record<string, boolean>> {
+    const result = await runChallenge(py, PYTHON_CHALLENGES[id], code)
+    return Object.fromEntries(result.behavior.map((b) => [b.kind, b.passed]))
+  }
+
+  // Checks usesRecursion fails a copies() whose only self call is inside a nested def or lambda, and passes one that calls itself in its own body.
+  test('usesRecursionIgnoresANestedDef', async () => {
+    const nested = await runChallenge(py, PYTHON_CHALLENGES['wraith-copies'], COPIES_IN_NESTED_DEF)
+    expect(nested.tests.every((t) => t.passed)).toBe(true)
+    expect(nested.behavior.map((b) => b.passed)).toEqual([false])
+    expect(nested.status).toBe('failed')
+    expect(await checks('wraith-copies', COPIES_RECURSES)).toEqual({ usesRecursion: true })
+  })
+
+  // Checks usesComprehension fails a plain loop even when a comment and a string spell out a comprehension, and passes a generator expression.
+  test('usesComprehensionRejectsAPlainLoop', async () => {
+    const loop = await runChallenge(py, PYTHON_CHALLENGES['golem-parts'], PARTS_LOOP_NAMED)
+    expect(loop.tests.every((t) => t.passed)).toBe(true)
+    expect(loop.behavior.map((b) => b.passed)).toEqual([false])
+    expect(loop.status).toBe('failed')
+    expect(await checks('golem-parts', PARTS_GENERATOR)).toEqual({ usesComprehension: true })
+  })
+
+  // Checks usesWith fails code that only says with in a comment or a string, and a with block that opens nothing, and passes the reference.
+  test('usesWithNeedsAWithStatement', async () => {
+    expect(await checks('ghost-lines', WITH_ONLY_IN_TEXT)).toEqual({ usesWith: false })
+    expect(await checks('ghost-lines', WITH_NO_OPEN)).toEqual({ usesWith: false })
+    expect(await checks('ghost-lines', PYTHON_CHALLENGES['ghost-lines'].reference)).toEqual({ usesWith: true })
   })
 })
 
