@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.1
+ * Version: 1.2
  * Intent: Browser checks for the sandboxed Python runner: isolation, a passing round, the loop timeout, capped output, blocked modules, no network, the CSP stopping JavaScript built from a string, no state carried between rounds, and bottomless recursion ending as a RecursionError.
- * Decision: Every check drives the real worker through the bare runner test page under vite preview, with the site's real headers, and any console error (a CSP block or a 404) fails the test. Version 1.1 (stage 5): the recursion check runs in every browser project that runs this spec (Chrome, Safari's WebKit on a phone, Firefox), since stack sizes differ by browser; its waits are spelled out because it was written where no browser could run it.
+ * Decision: Every check drives the real worker through the bare runner test page under vite preview, with the site's real headers, and any console error (a CSP block or a 404) fails the test. Version 1.1 (stage 5): the recursion check runs in every browser project that runs this spec (Chrome, Safari's WebKit on a phone, Firefox), since stack sizes differ by browser; its waits are spelled out because it was written where no browser could run it. Version 1.2 (stage 5 fix round 1): the recursion check also recurses through C, a generator inside sum, which uses more of the stack per Python call.
  */
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -113,7 +113,7 @@ test('state does not leak between runs', async ({ page }) => {
   expect(result.error?.name).toBe('NameError')
 })
 
-// Checks that a missing base case ends as a normal RecursionError in this browser, so the worker survived its own stack, and that the next round passes on it.
+// Checks that a missing base case ends as a normal RecursionError in this browser, plain and through C (a generator inside sum), so the worker survived its own stack, and that the next round passes on it each time.
 test('recursionErrorKeepsWorkerAlive', async ({ page }) => {
   test.setTimeout(60_000)
   const recursion = await page.evaluate(() => window.dungeon.run('spider-range', 'def f():\n    return f()\nf()'))
@@ -122,4 +122,9 @@ test('recursionErrorKeepsWorkerAlive', async ({ page }) => {
   expect(recursion.error?.line).toBe(2)
   const next = await page.evaluate((code) => window.dungeon.run('spider-range', code), REFERENCE)
   expect(next.status).toBe('passed')
+  const throughC = await page.evaluate(() => window.dungeon.run('spider-range', 'def f(n):\n    return sum(f(x) for x in [n])\nf(0)'))
+  expect(throughC.status).toBe('error')
+  expect(throughC.error?.name).toBe('RecursionError')
+  const after = await page.evaluate((code) => window.dungeon.run('spider-range', code), REFERENCE)
+  expect(after.status).toBe('passed')
 })

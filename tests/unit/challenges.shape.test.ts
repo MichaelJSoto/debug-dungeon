@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.3
+ * Version: 1.4
  * Intent: Shape tests for the typed challenges: every challenge (the first playable's seven and floor 2's six) exists and carries the fields, values and wording rules the game relies on.
- * Decision: This file checks shape and data only; whether references pass and wrong answers fail is proved in real Python by the runner tests, so this suite stays fast and needs no Pyodide. A function answer may define helpers before its entry (the Hydra's bite before bites), so programs need to define the entry, not start with it. Version 1.3 (stage 5): the rules table the reducer reads (tier, speaker, damage and check counts, with no words) is written by hand beside the full challenges, so a test holds the two to the same ids and numbers.
+ * Decision: This file checks shape and data only; whether references pass and wrong answers fail is proved in real Python by the runner tests, so this suite stays fast and needs no Pyodide. A function answer may define helpers before its entry (the Hydra's bite before bites), so programs need to define the entry, not start with it. Version 1.3 (stage 5): the rules table the reducer reads (tier, speaker, damage and check counts, with no words) is written by hand beside the full challenges, so a test holds the two to the same ids and numbers. Version 1.4 (stage 5 fix round 1): a printed-output challenge writes every test's files before its one program run, so no two of its tests may name the same file with different text.
  */
 import { expect, test } from 'vitest'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
@@ -63,6 +63,20 @@ const NO_EMPTY_INPUT: Record<string, string> = {
 
 const ALL = Object.entries(PYTHON_CHALLENGES)
 const DASHES = /[\u2013\u2014]/
+
+// Lists the file names a challenge's value tests write with different text in different tests.
+function clashingFiles(challenge: Challenge): string[] {
+  const seen = new Map<string, string>()
+  const clashes: string[] = []
+  for (const valueTest of challenge.valueTests) {
+    for (const [name, text] of Object.entries(valueTest.files ?? {})) {
+      const before = seen.get(name)
+      if (before !== undefined && before !== text && !clashes.includes(name)) clashes.push(name)
+      seen.set(name, text)
+    }
+  }
+  return clashes
+}
 
 // Lists every string in a challenge that the player reads.
 function playerStrings(challenge: Challenge): string[] {
@@ -181,4 +195,22 @@ test('rulesMatchFullChallenges', () => {
       behaviors: challenge.behaviorChecks.length,
     })
   }
+})
+
+// Checks that no printed-output challenge has two tests writing the same file name with different text, since all of them are written before its one program run.
+test.each(ALL.filter(([, challenge]) => challenge.entry.kind === 'stdout'))('%s has no clashing test file names', (_key, challenge) => {
+  expect(clashingFiles(challenge)).toEqual([])
+})
+
+// Checks that the clash finder names a file two tests write with different text, and passes the same text written twice.
+test('clashingFiles finds a file name two tests write differently', () => {
+  const base = PYTHON_CHALLENGES['spider-range']
+  const clash: Challenge = {
+    ...base,
+    valueTests: [
+      { stdout: 'a', files: { 'log.txt': 'one', 'same.txt': 'x' } },
+      { stdout: 'b', files: { 'log.txt': 'two', 'same.txt': 'x' } },
+    ],
+  }
+  expect(clashingFiles(clash)).toEqual(['log.txt'])
 })

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: Checks the sandboxed Python runner's walls in Node, and the behavior checks through it (usesTry, noGlobal, callsFunction by any load of the callee's name outside nested defs and lambdas, usesLoop counting comprehensions, and a check's why line carried into the result): a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no route through gc to the Pyodide API, an interrupt that keeps working after each of the named attack rounds (and the terminate path for a finalizer chain the reset does not stop), no network, and fresh state after the listed tampering rounds.
- * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes. Version 1.4 (stage 5): bottomless recursion is a RecursionError on the same worker (and a round that raises the limit itself and overflows the stack costs only that round), files a round writes in /scratch, /tmp, the home folder or anywhere else outside /lib never reach the next round, even after the round tampers with those folders, and a value test's files are written for the player's code to open; rounds with a made-up challenge go straight to a worker thread, since the runner only knows the real challenges.
+ * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes. Version 1.4 (stage 5): bottomless recursion is a RecursionError on the same worker (and a round that raises the limit itself and overflows the stack costs only that round), files a round writes in /scratch, /tmp, the home folder or anywhere else outside /lib never reach the next round, even after the round tampers with those folders, and a value test's files are written for the player's code to open; rounds with a made-up challenge go straight to a worker thread, since the runner only knows the real challenges. Version 1.5 (stage 5 fix round 1): bottomless recursion through C (a generator inside sum) is a RecursionError on the same worker too, and a file and a folder a round adds under /lib are gone the next round.
  */
 import { afterEach, describe, expect, test } from 'vitest'
 import { Worker } from 'node:worker_threads'
@@ -659,6 +659,20 @@ const LOOKS_AFTER_TAMPERING = [
 ].join('\n')
 
 /** A round that raises the limit itself and recurses through repr, which goes through C on every call and so overflows the WebAssembly stack quickly. */
+const ADDS_UNDER_LIB = [
+  'import os',
+  'open("/lib/stash.txt", "w").write("x")',
+  'os.makedirs("/lib/stash/inner")',
+  'open("/lib/stash/inner/note.txt", "w").write("x")',
+  'open("/lib/python3.14/stashmod.py", "w").write("X = 1")',
+  'print("stashed")',
+].join('\n')
+
+const LOOKS_UNDER_LIB = [
+  'import os',
+  'print(os.path.exists("/lib/stash.txt"), os.path.exists("/lib/stash"), os.path.exists("/lib/python3.14/stashmod.py"), os.path.isdir("/lib/python3.14"))',
+].join('\n')
+
 const OVERFLOWS_THE_STACK = [
   'import sys',
   'sys.setrecursionlimit(10_000_000)',
@@ -734,6 +748,16 @@ describe('recursion and files', { timeout: 60_000 }, () => {
     expect(workersMade).toBe(2)
   })
 
+  // Checks that bottomless recursion through C (each call goes through sum and a generator) is also a RecursionError and the same worker passes the next round.
+  test('bottomless recursion through C is a RecursionError', async () => {
+    const r = await startRunner()
+    const result = await r.run('spider-range', 'def f(n):\n    return sum(f(x) for x in [n])\nf(0)')
+    expect(result.status).toBe('error')
+    expect(result.error?.name).toBe('RecursionError')
+    expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
+    expect(workersMade).toBe(2)
+  })
+
   // Checks that the player's code sees the player's limit, which is the number this stage measured and set.
   test('the player code runs under PLAYER_RECURSION_LIMIT', async () => {
     const r = await startRunner()
@@ -760,6 +784,19 @@ describe('recursion and files', { timeout: 60_000 }, () => {
     expect(wrote.stdout).toBe('wrote\n')
     const seen = await r.run('spider-range', SEES_THREE_FILES)
     expect(seen.stdout).toBe('[]\n')
+    expect(workersMade).toBe(2)
+  })
+
+  // Checks that a file, a folder and a module a round adds under /lib are gone the next round, and the standard library folder is still there.
+  test('files added under /lib do not outlive a round', async () => {
+    const r = await startRunner()
+    const stash = await r.run('spider-range', ADDS_UNDER_LIB)
+    expect(stash.error).toBeUndefined()
+    expect(stash.stdout).toBe('stashed\n')
+    const seen = await r.run('spider-range', LOOKS_UNDER_LIB)
+    expect(seen.error).toBeUndefined()
+    expect(seen.stdout).toBe('False False False True\n')
+    expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
     expect(workersMade).toBe(2)
   })
 
