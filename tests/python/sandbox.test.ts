@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: Checks the sandboxed Python runner's walls in Node, and the behavior checks through it (usesTry, noGlobal, callsFunction by any load of the callee's name outside nested defs and lambdas, usesLoop counting comprehensions, and a check's why line carried into the result): a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no route through gc to the Pyodide API, an interrupt that keeps working after each of the named attack rounds (and the terminate path for a finalizer chain the reset does not stop), no network, and fresh state after the listed tampering rounds.
- * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes. Version 1.4 (stage 5): bottomless recursion is a RecursionError on the same worker (and a round that raises the limit itself and overflows the stack costs only that round), files a round writes in /scratch, /tmp, the home folder or anywhere else outside /lib never reach the next round, even after the round tampers with those folders, and a value test's files are written for the player's code to open; rounds with a made-up challenge go straight to a worker thread, since the runner only knows the real challenges. Version 1.5 (stage 5 fix round 1): bottomless recursion through C (a generator inside sum) is a RecursionError on the same worker too, and a file and a folder a round adds under /lib are gone the next round.
+ * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes. Version 1.4 (stage 5): bottomless recursion is a RecursionError on the same worker (and a round that raises the limit itself and overflows the stack costs only that round), files a round writes in /scratch, /tmp, the home folder or anywhere else outside /lib never reach the next round, even after the round tampers with those folders, and a value test's files are written for the player's code to open; rounds with a made-up challenge go straight to a worker thread, since the runner only knows the real challenges. Version 1.5 (stage 5 fix round 1): bottomless recursion through C (a generator inside sum) is a RecursionError on the same worker too, and a file and a folder a round adds under /lib are gone the next round. Version 1.6 (stage 5, Task 12): the stack overflow backstop test keeps its threads' printed output, since a real stack overflow makes Pyodide print its fatal error line; the test checks that line came and passes any other output on, so the suite's output stays clean without hiding anything unexpected.
  */
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Worker } from 'node:worker_threads'
 import { createPythonRunner } from '../../src/runner/pythonRunner.ts'
 import type { PythonRunner, RunnerWorker } from '../../src/runner/pythonRunner.ts'
@@ -219,9 +219,13 @@ const FINALIZER_CHAIN = [
   'plant()',
 ].join('\n')
 
-// Wraps a Node worker thread running the sandbox core so the runner can use it like a browser Worker.
-function threadWorker(): RunnerWorker {
-  const thread = new Worker(THREAD)
+// Wraps a Node worker thread running the sandbox core so the runner can use it like a browser Worker; given a list, the thread's stdout and stderr are kept there instead of printed.
+function threadWorker(output?: string[]): RunnerWorker {
+  const thread = new Worker(THREAD, output ? { stdout: true, stderr: true } : {})
+  if (output) {
+    thread.stdout.on('data', (chunk: Buffer) => output.push(chunk.toString()))
+    thread.stderr.on('data', (chunk: Buffer) => output.push(chunk.toString()))
+  }
   return {
     postMessage: (message) => thread.postMessage(message),
     terminate: () => void thread.terminate(),
@@ -235,15 +239,15 @@ function threadWorker(): RunnerWorker {
 let runner: PythonRunner | null = null
 let workersMade = 0
 
-// Starts a runner on worker threads with short limits (or the given ones) and counts how many workers it asks for.
-async function startRunner(timeoutMs = TIMEOUT_MS, graceMs = GRACE_MS): Promise<PythonRunner> {
+// Starts a runner on worker threads with short limits (or the given ones) and counts how many workers it asks for; given a list, the threads' printed output is kept there.
+async function startRunner(timeoutMs = TIMEOUT_MS, graceMs = GRACE_MS, output?: string[]): Promise<PythonRunner> {
   workersMade = 0
   runner = createPythonRunner({
     timeoutMs,
     graceMs,
     createWorker: () => {
       workersMade += 1
-      return threadWorker()
+      return threadWorker(output)
     },
   })
   await runner.ready
@@ -673,6 +677,9 @@ const LOOKS_UNDER_LIB = [
   'print(os.path.exists("/lib/stash.txt"), os.path.exists("/lib/stash"), os.path.exists("/lib/python3.14/stashmod.py"), os.path.isdir("/lib/python3.14"))',
 ].join('\n')
 
+/** The line Pyodide prints when its stack overflows for real, which only the stack overflow backstop test expects. */
+const PYODIDE_FATAL_LINE = 'Pyodide has suffered a fatal error'
+
 const OVERFLOWS_THE_STACK = [
   'import sys',
   'sys.setrecursionlimit(10_000_000)',
@@ -767,13 +774,17 @@ describe('recursion and files', { timeout: 60_000 }, () => {
     expect(PLAYER_RECURSION_LIMIT).toBeLessThanOrEqual(400)
   })
 
-  // Checks the backstop: a round that raises the limit itself and recurses until the stack overflows costs only that round, and the spare runs the next one.
+  // Checks the backstop: a round that raises the limit itself and recurses until the stack overflows costs only that round, and the spare runs the next one. The crashed thread's Pyodide prints its fatal error line, which is expected here, so the test keeps the threads' output, checks that line came, and passes any other output on.
   test('a round that raises the limit and overflows the stack costs only that round', async () => {
-    const r = await startRunner()
+    const output: string[] = []
+    const r = await startRunner(TIMEOUT_MS, GRACE_MS, output)
     const code = OVERFLOWS_THE_STACK
     await expect(r.run('spider-range', code)).rejects.toThrow()
     expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
     expect(workersMade).toBe(3)
+    await vi.waitFor(() => expect(output.join('')).toContain(PYODIDE_FATAL_LINE))
+    const other = output.join('').split('\n').filter((line) => line.trim() !== '' && !line.includes(PYODIDE_FATAL_LINE))
+    if (other.length > 0) process.stderr.write(`${other.join('\n')}\n`)
   })
 
   // Checks that files written in the scratch folder, /tmp and the home folder in one round are gone in the next.
