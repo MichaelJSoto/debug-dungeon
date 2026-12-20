@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.7
+ * Version: 1.8
  * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, floor 3 and the Memory Leak, banking, settings, the perks a run starts with and buying them, and passing a typed room in a browser that can't run Python.
- * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed.
+ * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -589,6 +589,7 @@ test('floor2RewardsUseFloor2Pool', () => {
 
 // Checks a whole shuffled run plays through all three floors with the greedy player and passing typed rounds, walking down twice, and ends won at the Memory Leak.
 test('a seeded greedy run plays through three floors to the Memory Leak', () => {
+  // Seed picked so this simple player finishes three floors; balance across seeds is checked in tests/unit/balance.test.ts.
   let s = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'flow-three-floors', difficulty: 'beginner' })
   let walks = 0
   for (let guard = 0; guard < 400 && s.screen !== 'runEnd'; guard++) {

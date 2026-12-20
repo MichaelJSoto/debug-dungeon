@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.4
+ * Version: 1.5
  * Intent: Proves that the program panel's Python text always compiles, for 200 seeded random programs of 1 to 5 cards drawn from every card, each shown as played, as shoved by the Indentation Imp, and with a saved strike() at the top and the lines after a raise greyed; and that every reference card example in The Repo runs as real Python and prints what its comments say.
- * Decision: Each program is wrapped in a one-pass loop after the stubs, as the pre-flight ruling says, so a top-level break is valid, and all 600 compile in a single Python call to keep the suite fast. The stubs give hits and strike, so the floor 2 cards read as they would in a fight. Greying changes no text, but the greyed variant still compiles so the check covers exactly what the panel shows. Version 1.4 (stage 5): the stubs also give fall, hand and a bug with hp, so the floor 3 cards read as they would in a fight, and a second check compiles every order of every card up to three cards long (as played, shoved and saved in a strike()), so no pairing of the new with header and the cards around it can slip past the random draw. No panel line may print fall's result, since fall deals damage and prints nothing.
+ * Decision: Each program is wrapped in a one-pass loop after the stubs, as the pre-flight ruling says, so a top-level break is valid, and all 600 compile in a single Python call to keep the suite fast. The stubs give hits and strike, so the floor 2 cards read as they would in a fight. Greying changes no text, but the greyed variant still compiles so the check covers exactly what the panel shows. Version 1.4 (stage 5): the stubs also give fall, hand and a bug with hp, so the floor 3 cards read as they would in a fight, and a second check compiles every order of every card up to three cards long (as played, shoved and saved in a strike()), so no pairing of the new with header and the cards around it can slip past the random draw. No panel line may print fall's result, since fall deals damage and prints nothing. Version 1.5: the every-order check already compiles its 9,516 sources in one Python call, and now carries a 60 s timeout like the Pyodide load, since a slower CI runner went past Vitest's default 5 s.
  */
 import { beforeAll, expect, test } from 'vitest'
 import { loadPyodide } from 'pyodide'
@@ -120,7 +120,7 @@ test('every order of every card up to three long compiles, the floor 3 cards inc
   }
   expect(sources.some((src) => /print\([^)]*fall/.test(src))).toBe(false)
   expect(compileFailures(sources)).toEqual([])
-})
+}, 60_000)
 
 // Lists what an example's comments say it prints: the text after "# " on each line that calls print, split on ", " for a print in a loop, one entry per printed line.
 function promisedOutput(example: string): string[] {

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.0
- * Intent: The Memory Leak on its typed screen: its pencil sketch with the water line raised one level for each miss in the fight, and, once something has missed, the words "The leak rises: the next miss costs N" beside the test list.
- * Decision: The words carry the meaning and the sketch is decoration, hidden from screen readers, so nothing depends on the picture or on color: it is drawn in ink and soft ink on paper like the arena's sketches, never in the accent, which stays on Run code. The shapes are the arena's own Memory Leak data (sketches.ts), drawn with Rough.js's path generator into a small SVG the way the Ogre's plate pile is, so the sketch follows the theme and high contrast through CSS and the arena's canvas code stays out of the typed screen. Every shape from the sketch's water line down is water, drawn once at the floor with a sparse soft hatch below the line, and the water group is moved up by a CSS transform, so a rise never redraws the wobble. The rise is 24 units a miss and stops after four, with the water at the blob's chin and its eyes still dry; the words always give the real number past that. The move eases over 250 ms; reduced motion turns that transition off through the app's global rule, so the line simply stands at its new level. The water's hatch reaches far below the box, so the raised water never leaves a gap at the bottom, and the SVG clips it.
+ * Version: 1.1
+ * Intent: The Memory Leak on its typed screen: its pencil sketch with the water line raised one level for each miss in the fight.
+ * Decision: The words carry the meaning and the sketch is decoration, hidden from screen readers, so nothing depends on the picture or on color: it is drawn in ink and soft ink on paper like the arena's sketches, never in the accent, which stays on Run code. The shapes are the arena's own Memory Leak data (sketches.ts), drawn with Rough.js's path generator into a small SVG the way the Ogre's plate pile is, so the sketch follows the theme and high contrast through CSS and the arena's canvas code stays out of the typed screen. Every shape from the sketch's water line down is water, drawn once at the floor with a sparse soft hatch below the line, and the water group is moved up by a CSS transform, so a rise never redraws the wobble. The rise is 24 units a miss and stops after four, with the water at the blob's chin and its eyes still dry; the words always give the real number past that. The move eases over 250 ms; reduced motion turns that transition off through the app's global rule, so the line simply stands at its new level. The water's hatch reaches far below the box, so the raised water never leaves a gap at the bottom, and the SVG clips it. Version 1.1: the typed screen loads this file lazily, only in the Memory Leak's fight, so it keeps Rough.js out of every other typed room; the words beside the sketch moved to the typed screen so they never wait on this file, and LeakLevel went with them.
  */
 import * as roughModule from 'roughjs'
 import type { RoughGenerator } from 'roughjs/bin/generator.js'
@@ -125,15 +125,5 @@ export function LeakSketch({ misses }: { misses: number }) {
         <Paths paths={water} />
       </g>
     </svg>
-  )
-}
-
-// Renders the leak's block on the typed screen: the sketch, and once anything has missed, what the next miss costs.
-export function LeakLevel({ misses, nextCost }: { misses: number; nextCost: number }) {
-  return (
-    <div className="leak">
-      <LeakSketch misses={misses} />
-      {misses > 0 && <p className="leak-words">The leak rises: the next miss costs {nextCost}</p>}
-    </div>
   )
 }

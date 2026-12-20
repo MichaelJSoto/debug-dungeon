@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.7
+ * Version: 1.8
  * Intent: The typed round screen: the challenge in the speaker's voice, the Python editor, Run code, the test list with what went in, what was expected and what came out, hints, and every state the design asks for (booting, running, loop stopped, Python error, failed to load, long output).
- * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. The cost of a miss sits beside Run code, taken from the challenge itself, so the player knows it before pressing and the number can't drift from the rules. Checks left counts a pass as soon as it shows, even though the game flow only hears of it on Continue. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code. When the runner failed because a newer version is online, the new version note above the screen takes the place of the failed-to-load note. In a browser that can't run Python the unsupported note shows instead of booting, and Run code stays disabled and costs nothing; Pass on this room takes the accent there (Run code goes plain beside it), with a line saying a pass pays and proves nothing, in place of the miss cost, and Run code is described by the unsupported note so a screen reader hears why it does nothing. A runner that failed to load is not that browser: it keeps Try again and never offers the pass. Each test row plays a pass or fail sound as it ticks in, one sound for each tick (with reduced motion every row shows at once, so one sound says whether they all passed). Version 1.7 (stage 5, Task 8): the cost beside Run code is the fight's missCost, so it follows the Memory Leak's rise (5, then 7, then 9), and in the leak's room it adds how much each miss raises it. The leak's room shows its sketch just above the test list with the water raised a level for each miss, and after a miss the words "The leak rises: the next miss costs N" beside it; the water moves only when the round is settled, the same moment the HP drops. The round's spoken summary ends with the same line, so a screen reader hears the new cost when a miss lands.
+ * Decision: The screen keeps its own small phase (editing, running, revealing, passed, failed to load) and only tells the game flow about a round once its tests have ticked in, so damage lands when the player sees why. A pass waits on the player's Continue or Next challenge, so a winning list is never whisked away. A run that rejects, or a runner that never loaded, is the interpreter's fault, not the player's, so it costs no HP and offers Try again. A ref guards Run code so a double press sends one run. The cost of a miss sits beside Run code, taken from the challenge itself, so the player knows it before pressing and the number can't drift from the rules. Checks left counts a pass as soon as it shows, even though the game flow only hears of it on Continue. In the tutorial and its boss room, the senior dev note sits under the header, above the challenge, never over Run code. When the runner failed because a newer version is online, the new version note above the screen takes the place of the failed-to-load note. In a browser that can't run Python the unsupported note shows instead of booting, and Run code stays disabled and costs nothing; Pass on this room takes the accent there (Run code goes plain beside it), with a line saying a pass pays and proves nothing, in place of the miss cost, and Run code is described by the unsupported note so a screen reader hears why it does nothing. A runner that failed to load is not that browser: it keeps Try again and never offers the pass. Each test row plays a pass or fail sound as it ticks in, one sound for each tick (with reduced motion every row shows at once, so one sound says whether they all passed). Version 1.7 (stage 5, Task 8): the cost beside Run code is the fight's missCost, so it follows the Memory Leak's rise (5, then 7, then 9), and in the leak's room it adds how much each miss raises it. The leak's room shows its sketch just above the test list with the water raised a level for each miss, and after a miss the words "The leak rises: the next miss costs N" beside it; the water moves only when the round is settled, the same moment the HP drops. The round's spoken summary ends with the same line, so a screen reader hears the new cost when a miss lands. Version 1.8 (stage 5): the leak's sketch loads lazily, only in the Memory Leak's fight, so no other typed room (the tutorial's included) downloads Rough.js; the words "The leak rises: the next miss costs N" live here, outside the lazy part, so they show at once and never wait on the sketch, and a box of the sketch's size holds its place while it loads. When a miss loses the fight, the spoken summary leaves out the leak's next cost, since there is no next miss.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
 import { TYPED_BUGS } from '../core/bugs.ts'
 import { starterCode } from '../core/starterCode.ts'
@@ -23,7 +23,6 @@ import { StickyNote } from '../ui/StickyNote.tsx'
 import { DevNote } from './tutorial/DevNote.tsx'
 import { CodeEditor } from './typed/CodeEditor.tsx'
 import { CodeKeys, useCoarsePointer } from './typed/CodeKeys.tsx'
-import { LeakLevel } from './typed/LeakSketch.tsx'
 import { TestList, rowCount } from './typed/TestList.tsx'
 import type { EditorHandle } from './typed/editorTypes.ts'
 
@@ -47,6 +46,9 @@ export const PASS_TIP = 'A pass pays no Bug Bounty and proves nothing.'
 
 /** The tip under the editor. */
 export const EDITOR_TIP = 'In the editor, Tab indents. Press Escape, then Tab, to move on.'
+
+/** The Memory Leak's sketch, loaded only when its fight opens, so other typed rooms never download Rough.js. */
+const LeakSketch = lazy(() => import('./typed/LeakSketch.tsx').then((m) => ({ default: m.LeakSketch })))
 
 /** Where the screen is in a round. */
 type Phase =
@@ -168,7 +170,7 @@ export function TypedScreen() {
     }
     if (phase.shown >= rows) {
       const after = applyRound(typed, phase.result, phase.at).state
-      const rises = phase.result.status !== 'passed' && missRise(typed) > 0
+      const rises = phase.result.status !== 'passed' && missRise(typed) > 0 && after.status !== 'lost'
       announce(rises ? `${summary(phase.result)} The leak rises: the next miss costs ${missCost(after)}.` : summary(phase.result))
       if (phase.result.status === 'passed') setPhase({ kind: 'passed', result: phase.result, at: phase.at })
       else settle(phase.result, phase.at)
@@ -332,7 +334,14 @@ export function TypedScreen() {
         )}
       </div>
 
-      {missRise(typed) > 0 && <LeakLevel misses={typed.misses} nextCost={missCost(typed)} />}
+      {missRise(typed) > 0 && (
+        <div className="leak">
+          <Suspense fallback={<span className="leak-sketch-wait" aria-hidden="true" />}>
+            <LeakSketch misses={typed.misses} />
+          </Suspense>
+          {typed.misses > 0 && <p className="leak-words">The leak rises: the next miss costs {missCost(typed)}</p>}
+        </div>
+      )}
 
       {showing && (
         <div className="results">

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: Checks the run log: a run in progress is kept as its own list of actions and played back to the same state after a reload, on either floor, and a log from v0.3.0 (before floor 2) still replays on floor 1 or is dropped, never banked twice; the perks a run starts with are logged in its startRun, buying a perk is never logged and is refused while a run is saved; and Pass on this room is logged and replays after a reload.
- * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run. Version 1.4 (stage 5, Task 8): a run is three floors long, so a log can be on floor 3, and two logs recorded by v0.4.0 itself (tests/unit/fixtures/runLogV040.ts) are checked: one saved a turn into floor 2's first fight replays and goes on down to floor 3, and one saved on the Hydra's report is dropped whole with the dropped-run note once v0.4.0 banked the run or logged its Continue, never banked twice; one that was never banked replays only to the report, whose Continue now walks down to floor 3.
+ * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run. Version 1.4 (stage 5, Task 8): a run is three floors long, so a log can be on floor 3, and two logs recorded by v0.4.0 itself (tests/unit/fixtures/runLogV040.ts) are checked: one saved a turn into floor 2's first fight replays and goes on down to floor 3, and one saved on the Hydra's report is dropped whole with the dropped-run note once v0.4.0 banked the run or logged its Continue, never banked twice; one that was never banked replays only to the report, whose Continue now walks down to floor 3. Version 1.5: the Hydra's report check is split in two, named for what each asserts: a banked or past-Continue log is dropped, and an unbanked one replays and goes down to floor 3.
  */
 import { expect, test } from 'vitest'
 import { DEFAULT_SAVE, writeSave } from '../../src/core/save.ts'
@@ -527,8 +527,8 @@ test('v04FloorTwoLogReplays', () => {
   expect(replayRun(app.game.save, app.log!)).toEqual(app.game)
 })
 
-// Checks a run log v0.4.0 saved on the Hydra's report (Review Focus 4): once v0.4.0 banked the run it is dropped whole with the dropped-run note and the bank stays put, a log that went on past the Hydra's Continue is refused, and one never banked replays only to the report, whose Continue walks down to floor 3 banking nothing.
-test('v04HydraReportLogIsDropped', () => {
+// Checks a run log v0.4.0 saved on the Hydra's report (Review Focus 4) is dropped whole with the dropped-run note once v0.4.0 banked the run, with the bank left put, and is refused once it went on past the Hydra's Continue.
+test('a v0.4.0 Hydra report log that was banked or went past Continue is dropped', () => {
   const old = JSON.parse(V040_HYDRA_REPORT_LOG) as RunLog
   expect(old.check).toMatchObject({ screen: 'report', roomId: 'f2-boss', floor: 2 })
 
@@ -549,7 +549,12 @@ test('v04HydraReportLogIsDropped', () => {
   const unbankedStorage = memoryStorage()
   unbankedStorage.setItem(RUN_LOG_KEY, JSON.stringify(pastContinue))
   expect(loadAppState(unbankedStorage).game.notes).toEqual(['runDropped'])
+})
 
+// Checks a run log v0.4.0 saved on the Hydra's report and never banked replays only to the report, whose Continue walks down to floor 3 banking nothing.
+test('an unbanked v0.4.0 Hydra report log replays and its Continue goes down to floor 3', () => {
+  const old = JSON.parse(V040_HYDRA_REPORT_LOG) as RunLog
+  expect(old.check).toMatchObject({ screen: 'report', roomId: 'f2-boss', floor: 2 })
   const replayed = replayRun(freshSave(), old)
   expect(replayed).not.toBeNull()
   expect(replayed!.screen).toBe('report')

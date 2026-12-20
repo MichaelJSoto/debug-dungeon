@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.9
+ * Version: 2.0
  * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, a failed behavior row's why line, the Logic Bomb played by touch from its first wire to Continue, and on touch screens the layout that keeps Run code above the code keys row.
  * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue. jsdom draws nothing, so the code keys layout is checked in two parts: the DOM shape its rules depend on (the run row and the keys row as children of the screen marked has-keys, only on a touch screen), and the stylesheet's rules themselves, read as text; the browser test measures the drawn boxes. Version 1.8 (stage 5, Task 7): each floor 3 typed bug opens its room in its own voice, with its name as the heading and its spec intro.
  Version 1.9 (stage 5, Task 8): the Memory Leak's room shows its sketch with a water line that rises one level with each miss and says beside the test list what the next miss costs (5, then 7, then 9); the miss cost by Run code follows the same number, and no other room shows the leak.
+ Version 2.0 (stage 5): the sketch loads lazily, so the tests wait for it to appear while the words beside it never wait; a miss that loses the leak's fight leaves the next miss's cost out of the spoken summary.
  */
 import { readFileSync } from 'node:fs'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -510,9 +511,9 @@ test('a behavior row without a why line, or one that passed, shows nothing extra
 /** The Memory Leak's room on floor 3, with its three challenges. */
 const LEAK_ROOM: Room = { id: 'f3-boss', kind: 'boss', bugId: 'memoryLeak', next: [], challengeIds: ['leak-1', 'leak-2', 'leak-3'] }
 
-// Builds a game standing in the Memory Leak's room at full HP.
-function leakRoom(): GameState {
-  const base = typedRoom('boss')
+// Builds a game standing in the Memory Leak's room, at full HP unless given less.
+function leakRoom(hp?: number): GameState {
+  const base = typedRoom('boss', { hp })
   const typed = startTypedFight(LEAK_ROOM, { hp: base.run!.hp, maxHp: base.run!.maxHp }, 0)
   return { ...base, roomId: LEAK_ROOM.id, typed }
 }
@@ -534,10 +535,10 @@ function waterLevel(): string | null {
 }
 
 // Checks the leak's room shows its sketch with the water at the floor and says by Run code that a miss costs 5 and each miss adds 2, before anything has missed.
-test('the Memory Leak room shows its water line and the rising cost before the first miss', () => {
+test('the Memory Leak room shows its water line and the rising cost before the first miss', async () => {
   renderTyped(leakRoom(), fakeRunner([]))
   expect(screen.getByRole('heading', { level: 1, name: 'Memory Leak' })).toBeInTheDocument()
-  expect(waterLevel()).toBe('0')
+  await waitFor(() => expect(waterLevel()).toBe('0'))
   expect(document.querySelector('.leak-sketch')).toHaveAttribute('aria-hidden', 'true')
   expect(screen.getByText('A miss costs 5 HP, and each miss adds 2 HP to the next one.')).toBeInTheDocument()
   expect(screen.queryByText(/The leak rises/, { ignore: NOT_SHOWN })).toBeNull()
@@ -559,6 +560,15 @@ test('each leak miss raises the water and says the next miss costs more', async 
   await waitFor(() => expect(screen.getByText('HP 28 of 40')).toBeInTheDocument(), RUN_WAIT)
   expect(screen.getByText('The leak rises: the next miss costs 9', { ignore: NOT_SHOWN })).toBeInTheDocument()
   expect(waterLevel()).toBe('2')
+})
+
+// Checks a miss that loses the leak's fight says only how the round went, with no next miss cost, since there is no next miss.
+test('a leak miss that loses the fight says nothing of the next miss', async () => {
+  const user = userEvent.setup()
+  renderTyped(leakRoom(5), fakeRunner([leakMiss()]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(/checks passed\.$/), RUN_WAIT)
+  expect(screen.getByTestId('live-region')).not.toHaveTextContent(/The leak rises/)
 })
 
 // Checks the water only moves by a transition on transform, which the global reduced motion rule turns off, so with reduced motion the line simply stands at its new level.
