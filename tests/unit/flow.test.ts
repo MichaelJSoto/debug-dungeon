@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.9
+ * Version: 2.0
  * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, floor 3 and the Memory Leak, banking, settings, the perks a run starts with and buying them, and passing a typed room in a browser that can't run Python.
- * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts. Version 1.9 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one and a shuffled run with none, the shop sells them up to three, askDuck spends one only after a failed run that isn't a timeout or a blocked import and only once per run, never touching the no-hints bonus, and ducks never reach the bank or the save.
+ * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts. Version 1.9 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one and a shuffled run with none, the shop sells them up to three, askDuck spends one only after a failed run that isn't a timeout or a blocked import and only once per run, never touching the no-hints bonus, and ducks never reach the bank or the save. Version 2.0 (stage 5, Task 10 fix): an ask carries the code its run was sent with and the typed fight keeps it, an ask with no code (an older log's) still spends its duck and keeps no code, and the next result clears it.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -981,4 +981,20 @@ test('ducksDoNotBank', () => {
   expect(three.banked).toBe(none.banked)
   expect(three.save).toEqual(none.save)
   expect(JSON.stringify(three.save)).not.toMatch(/duck/i)
+})
+
+// Checks askDuck keeps the code it carries for the note, an ask with no code still spends a duck and keeps none, and the next result clears it.
+test('askDuckKeepsItsCode', () => {
+  const { state, eliteId } = beforeElite('flow-duck-code', { ducks: 2 })
+  let s = send(state, { type: 'enterRoom', roomId: eliteId }, { type: 'typedStart', nowMs: 0 })
+  const challenge = PYTHON_CHALLENGES[s.typed!.challengeIds[0]]
+  s = send(s, { type: 'typedResult', result: failFor(challenge), nowMs: 1000 }, { type: 'askDuck', code: 'x = 1' })
+  expect(s.run!.ducks).toBe(1)
+  expect(s.typed!.duckCode).toBe('x = 1')
+  s = send(s, { type: 'typedResult', result: failFor(challenge), nowMs: 2000 })
+  expect(s.typed!.duckCode).toBeUndefined()
+  s = send(s, { type: 'askDuck' })
+  expect(s.run!.ducks).toBe(0)
+  expect(s.typed!.duckAsked).toBe(true)
+  expect(s.typed!.duckCode).toBeUndefined()
 })

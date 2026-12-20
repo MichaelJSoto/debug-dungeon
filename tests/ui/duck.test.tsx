@@ -1,14 +1,16 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the Rubber Duck on screen: Ask the duck shows only after a failed run, as a plain button with the count beside it, is off with a reason in words when no ducks are left, and opens the Duck's note, which quotes the code that failed and stays until the next run; the shop sells ducks up to three; the tutorial's first typed room gives the gift note once.
- * Decision: A fake runner answers with results written for each test and the plain textarea stands in for CodeMirror, as in the typed screen's own tests, so every state is reached in jsdom without Pyodide; the browser test runs a real failed run and asks the real Duck. The note loads lazily, so tests wait for it with findBy.
+ * Decision: A fake runner answers with results written for each test and the plain textarea stands in for CodeMirror, as in the typed screen's own tests, so every state is reached in jsdom without Pyodide; the browser test runs a real failed run and asks the real Duck. The note loads lazily, so tests wait for it with findBy. Version 1.1 (stage 5, Task 10 fix): a paid duck's note survives a reload, since the ask is logged with the code it was about, and an older ask with no code shows no note and breaks nothing; a press spends a duck only once the note's part has arrived, so a failed download then a retry costs one duck; Ask is off while a run is on its way; asking lowers the count the next failed run shows; and a failed load leaves focus on Try again. The download tests load a fresh copy of the app and the note's loader, as the lazy screen tests do, so the note's part hasn't arrived yet and its loader can be made to fail.
  */
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import App from '../../src/App.tsx'
+import { appReducer } from '../../src/app/appState.ts'
+import type { AppState } from '../../src/app/appState.ts'
 import type { ArenaHandle } from '../../src/arena/types.ts'
 import { SENIOR_DEV_NOTES } from '../../src/content/seniorDevNotes.ts'
 import { rewardOffers } from '../../src/core/rewards.ts'
@@ -17,9 +19,12 @@ import { DEFAULT_SAVE } from '../../src/core/save.ts'
 import { startTypedFight } from '../../src/core/typedFight.ts'
 import { gameReducer, initialGame } from '../../src/game/flow.ts'
 import type { GameState } from '../../src/game/flow.ts'
+import type { GameAction } from '../../src/game/actions.ts'
+import { writeRunLog } from '../../src/game/runLog.ts'
 import { BLOCKED_MESSAGE, TIMEOUT_MESSAGE } from '../../src/runner/messages.ts'
 import type { PythonRunner } from '../../src/runner/pythonRunner.ts'
 import type { RoundResult } from '../../src/runner/types.ts'
+import { greedyPlays } from '../support/greedyPlayer.ts'
 import { memoryStorage } from './support/memoryStorage.ts'
 
 /** Text matchers skip the live region, which repeats notes for screen readers. */
@@ -251,4 +256,152 @@ test('tutorialGiftNoteShowsOnce: at the first typed room only', () => {
   unmount()
   renderAt(typedRoom('elite'))
   expect(screen.queryByRole('complementary', { name: GIFT_NAME })).toBeNull()
+})
+
+/** The code the reload tests' failed run was sent with: line 2 adds a number to text. */
+const FAILED_CODE = 'def add_bonus(text):\n    return text + 3'
+
+/** What a failed download of a lazy part says, the way a browser words it. */
+const NO_NETWORK = 'Failed to fetch dynamically imported module'
+
+// Puts the real loaders back after each test.
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+// Plays the tutorial through the moth to the first typed room, fails it on line 2, and asks the duck with the given ask, the way the page would log it.
+function askedInTutorial(ask: GameAction): AppState {
+  let s: AppState = { game: initialGame(structuredClone(DEFAULT_SAVE), false), log: null }
+  s = ([{ type: 'startTutorial' }, { type: 'enterRoom', roomId: 'tut-moth' }] as GameAction[]).reduce(appReducer, s)
+  for (let turn = 0; turn < 40 && s.game.screen === 'fight'; turn++) {
+    const plays = greedyPlays(s.game.fight!).map((uid): GameAction => ({ type: 'playCard', uid }))
+    s = [...plays, { type: 'endTurn' } as GameAction].reduce(appReducer, s)
+  }
+  for (let i = 0; i < 5 && s.game.screen !== 'map'; i++) s = appReducer(s, s.game.screen === 'reward' ? { type: 'chooseReward', pick: 'skip' } : { type: 'continue' })
+  const actions: GameAction[] = [{ type: 'enterRoom', roomId: 'tut-t1' }, { type: 'typedStart', nowMs: 0 }, { type: 'typedResult', result: typeError(), nowMs: 1000 }, ask]
+  return actions.reduce(appReducer, s)
+}
+
+// Makes a storage holding a saved run that asked the duck with the given ask, the way a reload finds it.
+function savedAsk(ask: GameAction): Storage {
+  const app = askedInTutorial(ask)
+  expect(app.game.run!.ducks).toBe(0)
+  expect(app.log!.actions.at(-1)).toEqual(ask)
+  const storage = memoryStorage()
+  writeRunLog(storage, app.log!)
+  return storage
+}
+
+// Stands in for the Phaser arena in the reload and download tests.
+const fakeArena = async (): Promise<ArenaHandle> => ({ send: () => undefined, destroy: () => undefined })
+
+/** A version check that finds no newer version. */
+const noUpdate = async () => new Response('', { status: 404 })
+
+// Loads a fresh copy of the app and the Duck's note loader, with the note's part not fetched yet, and makes every load of it fail while failing.on is true.
+async function freshApp() {
+  vi.resetModules()
+  const { default: FreshApp } = await import('../../src/App.tsx')
+  const loader = await import('../../src/screens/typed/loadDuckNote.ts')
+  const real = loader.DUCK_NOTE_LOADER.load
+  const failing = { on: true }
+  const load = vi.spyOn(loader.DUCK_NOTE_LOADER, 'load').mockImplementation(() => (failing.on ? Promise.reject(new TypeError(NO_NETWORK)) : real()))
+  return { FreshApp, failing, load }
+}
+
+// Checks Review Focus for I1: a paid duck's note comes back after a reload, from the logged ask and its code, with the same quote and no second duck spent.
+test('a paid duck note survives a reload', async () => {
+  const user = userEvent.setup()
+  const storage = savedAsk({ type: 'askDuck', code: FAILED_CODE })
+  render(<App storage={storage} arena={fakeArena} runner={() => fakeRunner([]).runner} editor="plain" fetcher={noUpdate} />)
+  await user.click(screen.getByRole('button', { name: 'Continue run' }))
+  const note = await screen.findByRole('complementary', { name: NOTE_NAME }, RUN_WAIT)
+  expect(within(note).getByText('Line 2')).toBeInTheDocument()
+  expect(note.querySelector('.duck-quote code')!.textContent).toBe('    return text + 3')
+  expect(within(note).getByText(/Python can't do that with the kinds of values it was given/)).toBeInTheDocument()
+  expect(within(note).getByRole('heading', { name: NOTE_NAME })).not.toHaveFocus()
+  expect(askButton()).toBeNull()
+})
+
+// Checks an ask logged before asks carried code replays (the duck stays spent) and simply shows no note and no Ask, with Run code still working.
+test('an older ask with no code replays and shows no note', async () => {
+  const user = userEvent.setup()
+  const fake = fakeRunner([failed()])
+  const storage = savedAsk({ type: 'askDuck' })
+  render(<App storage={storage} arena={fakeArena} runner={() => fake.runner} editor="plain" fetcher={noUpdate} />)
+  await user.click(screen.getByRole('button', { name: 'Continue run' }))
+  await screen.findByRole('button', { name: 'Run code' }, RUN_WAIT)
+  expect(screen.getByText('TypeError on line 2')).toBeInTheDocument()
+  expect(screen.queryByRole('complementary', { name: NOTE_NAME })).toBeNull()
+  expect(screen.queryByText(/line null/)).toBeNull()
+  expect(askButton()).toBeNull()
+  await runOnce(user)
+  expect(askButton()).toHaveAccessibleDescription('No ducks left. The shop sells them for 15 Bug Bounty.')
+})
+
+// Checks Ask the duck stays in view but off while the next run is on its way.
+test('Ask is off while a run is on its way', async () => {
+  const user = userEvent.setup()
+  renderAt(typedRoom('tut-t1', { ducks: 2 }), fakeRunner([failed()]))
+  await runOnce(user)
+  expect(askButton()).not.toHaveAttribute('aria-disabled')
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  expect(askButton()).toHaveAttribute('aria-disabled', 'true')
+  await user.click(askButton()!)
+  expect(screen.queryByRole('complementary', { name: NOTE_NAME })).toBeNull()
+})
+
+// Checks asking spends one duck: the next failed run shows one fewer beside Ask.
+test('asking lowers the count the next failed run shows', async () => {
+  const user = userEvent.setup()
+  renderAt(typedRoom('tut-t1', { ducks: 2 }), fakeRunner([failed(), failed()]))
+  await runOnce(user)
+  expect(askButton()).toHaveAccessibleDescription('2 left')
+  await user.click(askButton()!)
+  await screen.findByRole('complementary', { name: NOTE_NAME }, RUN_WAIT)
+  await runOnce(user)
+  expect(askButton()).toHaveAccessibleDescription('1 left')
+  expect(screen.getByText('1 left', { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Checks a press whose note part fails to download keeps Ask with focus, says no duck was spent, and a retry that loads spends exactly one duck.
+test('a failed note load then a retry costs one duck', async () => {
+  const { FreshApp, failing, load } = await freshApp()
+  const user = userEvent.setup()
+  const typed = await import('../../src/screens/TypedScreen.tsx')
+  render(<FreshApp storage={memoryStorage()} initial={typedRoom('tut-t1', { ducks: 2 })} arena={fakeArena} runner={() => fakeRunner([failed(), failed()]).runner} editor="plain" fetcher={noUpdate} />)
+  await screen.findByRole('button', { name: 'Run code' }, RUN_WAIT)
+  await runOnce(user)
+  await user.click(askButton()!)
+  expect(await screen.findByText(typed.DUCK_ASK_FAILED, { ignore: NOT_SHOWN })).toBeInTheDocument()
+  expect(askButton()).toHaveFocus()
+  expect(askButton()).toHaveAccessibleDescription('2 left')
+  expect(screen.queryByRole('complementary', { name: NOTE_NAME })).toBeNull()
+  failing.on = false
+  await user.click(askButton()!)
+  const note = await screen.findByRole('complementary', { name: NOTE_NAME }, RUN_WAIT)
+  await waitFor(() => expect(within(note).getByRole('heading', { name: NOTE_NAME })).toHaveFocus())
+  expect(screen.queryByText(typed.DUCK_WAIT, { ignore: NOT_SHOWN })).toBeNull()
+  expect(load).toHaveBeenCalled()
+  await runOnce(user)
+  expect(askButton()).toHaveAccessibleDescription('1 left')
+})
+
+// Checks a note that fails to load after a reload offers Try again, and a Try again that fails again leaves focus on the new Try again, never on the page.
+test('focus after a failed note load lands on Try again', async () => {
+  const { FreshApp, failing } = await freshApp()
+  const user = userEvent.setup()
+  const typed = await import('../../src/screens/TypedScreen.tsx')
+  const storage = savedAsk({ type: 'askDuck', code: FAILED_CODE })
+  render(<FreshApp storage={storage} arena={fakeArena} runner={() => fakeRunner([]).runner} editor="plain" fetcher={noUpdate} />)
+  await user.click(screen.getByRole('button', { name: 'Continue run' }))
+  expect(await screen.findByText(typed.DUCK_FAILED, { ignore: NOT_SHOWN }, RUN_WAIT)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Try again' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toHaveFocus())
+  expect(document.activeElement).not.toBe(document.body)
+  failing.on = false
+  await user.click(screen.getByRole('button', { name: 'Try again' }))
+  const note = await screen.findByRole('complementary', { name: NOTE_NAME }, RUN_WAIT)
+  await waitFor(() => expect(within(note).getByRole('heading', { name: NOTE_NAME })).toHaveFocus())
+  expect(note.querySelector('.duck-quote code')!.textContent).toBe('    return text + 3')
 })

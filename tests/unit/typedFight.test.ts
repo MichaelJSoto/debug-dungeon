@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: Checks the typed round rules: moving through a room's challenges, the damage a wrong answer costs, the checks left, hints, clean-code bonuses and the code the editor starts with.
- * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser. Version 1.2 (stage 5): the typed fight rules read only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.3 (stage 5): floor 3's three behavior rules read in plain words too, the recursion rule naming the function from the challenge's own check. Version 1.4 (stage 5, Task 8): the Memory Leak's miss cost rises by 2 for every miss in the fight (5, 7, 9 across its three rounds), under the per-attempt rule and the per-failed-test rule alike, while every other typed fight keeps its flat cost and counts its misses only for the record. Version 1.5 (stage 5, Task 9): the Rubber Duck can be asked once about each failed run or error, never about a timeout, a blocked import or a pass, every new result clears the asked flag, and asking leaves the clean-code bonuses alone.
+ * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser. Version 1.2 (stage 5): the typed fight rules read only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.3 (stage 5): floor 3's three behavior rules read in plain words too, the recursion rule naming the function from the challenge's own check. Version 1.4 (stage 5, Task 8): the Memory Leak's miss cost rises by 2 for every miss in the fight (5, 7, 9 across its three rounds), under the per-attempt rule and the per-failed-test rule alike, while every other typed fight keeps its flat cost and counts its misses only for the record. Version 1.5 (stage 5, Task 9): the Rubber Duck can be asked once about each failed run or error, never about a timeout, a blocked import or a pass, every new result clears the asked flag, and asking leaves the clean-code bonuses alone. Version 1.6 (stage 5, Task 10 fix): asking keeps the code the run was sent with beside the flag, an ask with no code keeps none, and every new result clears both.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -331,4 +331,19 @@ test('canAskDuckOnlyAfterAFailedRun', () => {
   const cleared = applyRound(askDuck(again), result([true, true, true], [true]), 3000).state
   expect(cleared.duckAsked).toBe(false)
   expect(canAskDuck(cleared)).toBe(false)
+})
+
+// Checks askDuck keeps the asked-about run's code, an ask with no code keeps none, and every new result clears the code with the flag.
+test('askDuckKeepsTheCodeUntilTheNextResult', () => {
+  const failed = applyRound(boss(), result([true, false, true], [true]), 1000).state
+  expect(failed.duckCode).toBeUndefined()
+  const asked = askDuck(failed, 'print(1)')
+  expect(asked.duckAsked).toBe(true)
+  expect(asked.duckCode).toBe('print(1)')
+  expect(askDuck(failed).duckCode).toBeUndefined()
+  const again = applyRound(asked, result([false, false, true], [true]), 2000).state
+  expect(again.duckAsked).toBe(false)
+  expect(again.duckCode).toBeUndefined()
+  const cleared = applyRound(askDuck(again, 'print(2)'), result([true, true, true], [true]), 3000).state
+  expect(cleared.duckCode).toBeUndefined()
 })

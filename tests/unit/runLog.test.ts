@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.6
+ * Version: 1.7
  * Intent: Checks the run log: a run in progress is kept as its own list of actions and played back to the same state after a reload, on either floor, and a log from v0.3.0 (before floor 2) still replays on floor 1 or is dropped, never banked twice; the perks a run starts with are logged in its startRun, buying a perk is never logged and is refused while a run is saved; and Pass on this room is logged and replays after a reload.
- * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run. Version 1.4 (stage 5, Task 8): a run is three floors long, so a log can be on floor 3, and two logs recorded by v0.4.0 itself (tests/unit/fixtures/runLogV040.ts) are checked: one saved a turn into floor 2's first fight replays and goes on down to floor 3, and one saved on the Hydra's report is dropped whole with the dropped-run note once v0.4.0 banked the run or logged its Continue, never banked twice; one that was never banked replays only to the report, whose Continue now walks down to floor 3. Version 1.5: the Hydra's report check is split in two, named for what each asserts: a banked or past-Continue log is dropped, and an unbanked one replays and goes down to floor 3. Version 1.6 (stage 5, Task 9): askDuck is logged and a replay spends the same ducks, and a v0.4.0 log, which never knew ducks, replays with none.
+ * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run. Version 1.4 (stage 5, Task 8): a run is three floors long, so a log can be on floor 3, and two logs recorded by v0.4.0 itself (tests/unit/fixtures/runLogV040.ts) are checked: one saved a turn into floor 2's first fight replays and goes on down to floor 3, and one saved on the Hydra's report is dropped whole with the dropped-run note once v0.4.0 banked the run or logged its Continue, never banked twice; one that was never banked replays only to the report, whose Continue now walks down to floor 3. Version 1.5: the Hydra's report check is split in two, named for what each asserts: a banked or past-Continue log is dropped, and an unbanked one replays and goes down to floor 3. Version 1.6 (stage 5, Task 9): askDuck is logged and a replay spends the same ducks, and a v0.4.0 log, which never knew ducks, replays with none. Version 1.7 (stage 5, Task 10 fix): an ask logged with its code is read back and replays with the same code, an ask with no code (as Task 9 logged it) is still read and replays, and an ask whose code isn't text is not read as a run log.
  */
 import { expect, test } from 'vitest'
 import { DEFAULT_SAVE, writeSave } from '../../src/core/save.ts'
@@ -598,4 +598,37 @@ test('askDuckReplays', () => {
   expect(replayed).toEqual(p.state)
   expect(replayed!.run!.ducks).toBe(0)
   expect(replayed!.typed!.duckAsked).toBe(true)
+})
+
+// Checks an ask logged with its run's code is read back and replays with that code, an older ask with no code still replays, and a code that isn't text is refused.
+test('askDuckWithCodeReplays', () => {
+  let p = play(fromTitle(), { type: 'startTutorial' }, { type: 'enterRoom', roomId: 'tut-moth' })
+  p = playFight(p)
+  for (let i = 0; i < 5 && p.state.screen !== 'map'; i++) {
+    p = play(p, p.state.screen === 'reward' ? { type: 'chooseReward', pick: 'skip' } : { type: 'continue' })
+  }
+  p = play(p, { type: 'enterRoom', roomId: reachable(p.state)[0] })
+  const pass = passFor(PYTHON_CHALLENGES[p.state.typed!.challengeIds[0]])
+  const failed: RoundResult = { ...pass, status: 'failed', tests: pass.tests.map((t, i) => (i === 0 ? { ...t, passed: false, got: 'no' } : t)) }
+  const before = play(p, { type: 'typedStart', nowMs: 0 }, { type: 'typedResult', result: failed, nowMs: 1000 })
+  const withCode = play(before, { type: 'askDuck', code: 'def f():\n    return 1' })
+  const storage = memoryStorage()
+  expect(writeRunLog(storage, withCode.log!)).toBe(true)
+  const read = readRunLog(storage)
+  expect(read!.actions.at(-1)).toEqual({ type: 'askDuck', code: 'def f():\n    return 1' })
+  const replayed = replayRun(withCode.state.save, read!)
+  expect(replayed).toEqual(withCode.state)
+  expect(replayed!.typed!.duckCode).toBe('def f():\n    return 1')
+  const older = play(before, { type: 'askDuck' })
+  const oldStorage = memoryStorage()
+  writeRunLog(oldStorage, older.log!)
+  const oldReplay = replayRun(older.state.save, readRunLog(oldStorage)!)
+  expect(oldReplay!.run!.ducks).toBe(0)
+  expect(oldReplay!.typed!.duckAsked).toBe(true)
+  expect(oldReplay!.typed!.duckCode).toBeUndefined()
+  for (const code of [3, null, ['x']]) {
+    const bad = memoryStorage()
+    bad.setItem(RUN_LOG_KEY, JSON.stringify({ ...withCode.log!, actions: [...withCode.log!.actions.slice(0, -1), { type: 'askDuck', code }] }))
+    expect(readRunLog(bad)).toBeNull()
+  }
 })
