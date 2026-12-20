@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.3
- * Intent: The senior dev's sticky notes: one lesson for each tutorial room, a second note for the moth once the first card is played, one for the first look at the map, one for the end of the tutorial, and one for the walk down between floors.
- * Decision: Every note teaches one thing in at most three short lines, in a friendly, dry voice that is on the player's side; the bugs get the jokes and the player never does. Notes are plain data keyed by room id, so the screens only choose which key to show and a test can read every note at once. The between-floors note shows after a beaten boss and after a passed one, so it says floor 1 is behind you, never that it is clean.
+ * Version: 1.4
+ * Intent: The senior dev's sticky notes: one lesson for each tutorial room, a second note for the moth once the first card is played, one for the first look at the map, one for the end of the tutorial, and one for each walk down between floors.
+ * Decision: Every note teaches one thing in at most three short lines, in a friendly, dry voice that is on the player's side; the bugs get the jokes and the player never does. Notes are plain data keyed by room id, so the screens only choose which key to show and a test can read every note at once. The between-floors note shows after a beaten boss and after a passed one, so it says floor 1 is behind you, never that it is clean. Version 1.4 (stage 5, Task 7): the walk down to floor 3 has its own note, between-floor-3, in the same shape as floor 2's: where you are, what floor 3's tickets teach and who waits at the end, then one habit to carry down. Like floor 2's, it says floor 2 is behind you, never that it is clean, since a passed Hydra shows it too.
  */
 
 /** One sticky note: the lesson in a few words, then up to three short lines. */
@@ -12,7 +12,7 @@ export interface SeniorDevNote {
   lines: string[]
 }
 
-/** Every senior dev note, keyed by the tutorial room it belongs to, plus map-first, run-end-first and between-floors. */
+/** Every senior dev note, keyed by the tutorial room it belongs to, plus map-first, run-end-first, between-floors and between-floor-3. */
 export const SENIOR_DEV_NOTES: Record<string, SeniorDevNote> = {
   'map-first': {
     lesson: 'The floor map',
@@ -91,6 +91,14 @@ export const SENIOR_DEV_NOTES: Record<string, SeniorDevNote> = {
       'Floor 1 is behind you. Floor 2 is older code, and older code has had time to tangle.',
       'Down there the tickets are about lists, functions and errors, and a Hydra made of spaghetti waits at the end.',
       'Same habit as up here: read the next move, then plan your program.',
+    ],
+  },
+  'between-floor-3': {
+    lesson: 'Down to floor 3',
+    lines: [
+      "Floor 2 is behind you. Floor 3 is the basement, where everything nobody cleaned up ends up.",
+      'Down here the tickets are about recursion, comprehensions and with blocks, and the Memory Leak waits at the end.',
+      'Give every function that calls itself a base case, and close whatever you open.',
     ],
   },
 }

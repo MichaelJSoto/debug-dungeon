@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: Checks that a turn's fight log becomes the right playback steps for the arena and the screen reader, including the rats' gnaw, a raise that stops the program, and floor 3's plates, Topple and Vanish misses.
- * Decision: Each test runs a real program through the fight engine where it can, so the steps follow the events the game actually logs. Version 1.4 (stage 5): the Vanish test plays a real Heisenbug fight, so the missed line it names is the one the program panel shows. Version 1.5 (stage 5, Task 6): a Topple says how many plates fall and how much each one hits for, since each plate is its own hit that a shield can catch; a block says shield, since a with block's upgrade shields too; and a with block's end says what it cleared, played through a real fight.
+ * Decision: Each test runs a real program through the fight engine where it can, so the steps follow the events the game actually logs. Version 1.4 (stage 5): the Vanish test plays a real Heisenbug fight, so the missed line it names is the one the program panel shows. Version 1.5 (stage 5, Task 6): a Topple says how many plates fall and how much each one hits for, since each plate is its own hit that a shield can catch; a block says shield, since a with block's upgrade shields too; and a with block's end says what it cleared, played through a real fight. Version 1.6 (stage 5, Task 7): a print that misses under Vanish over and over in a loop reads the reason once, folded into one step that counts the misses, and a later print that misses on its own line only says it missed too.
  */
 import { expect, test } from 'vitest'
 import { stageScript } from '../../src/arena/stageScript.ts'
@@ -191,4 +191,37 @@ test('a Vanish miss names its line and says why', () => {
   const missed = steps.find((s) => s.kind === 'missed')
   expect(missed).toMatchObject({ kind: 'missed', line: 0, say: 'The Heisenbug vanished when you looked at it with print.' })
   expect(steps.some((s) => s.kind === 'hitBug')).toBe(false)
+})
+
+// Plays the given cards in order on the Heisenbug's Vanish turn and returns the playback steps of that program's turn.
+function vanishTurn(ids: CardId[], hits = 1): ReturnType<typeof stageScript> {
+  const deck = [...ids, 'print', 'print', 'print', 'print', 'print'].slice(0, 5).map((id, i) => makeCard(id as CardId, `c${i}`))
+  let state: FightState = endTurn(startFight(BUGS.heisenbug, deck, { hp: 40, maxHp: 40 }, createRng('stage')), createRng('stage-1'))
+  state = { ...state, hits, player: { ...state.player, compute: 9 } }
+  for (const uid of ids.map((_, i) => `c${i}`)) {
+    const played = playCard(state, uid)
+    if (!played.ok) throw new Error(played.reason)
+    state = played.state
+  }
+  const events = endTurn(state, createRng('stage-2')).log.slice(state.log.length)
+  return stageScript(events, programLines(state.program), BUGS.heisenbug.name, { reducedMotion: false })
+}
+
+// Checks a loop over a print under Vanish reads the reason once: its repeats fold into one missed step that says how many times it missed, as a raise's unreached cards fold into one.
+test('a looped print that misses under Vanish reads the reason once', () => {
+  const steps = vanishTurn(['for', 'print'])
+  const missed = steps.filter((s) => s.kind === 'missed')
+  expect(missed).toEqual([
+    expect.objectContaining({ line: 1, say: 'The Heisenbug vanished when you looked at it with print. That print missed all 3 times.' }),
+  ])
+  expect(steps.filter((s) => s.kind === 'highlight').map((s) => (s.kind === 'highlight' ? s.line : -1))).toEqual([0, 1])
+})
+
+// Checks a second print that misses on its own line doesn't read the whole reason again, only that it missed too.
+test('a second print that misses under Vanish says it missed too', () => {
+  const steps = vanishTurn(['print', 'print'])
+  expect(steps.filter((s) => s.kind === 'missed').map((s) => s.say)).toEqual([
+    'The Heisenbug vanished when you looked at it with print.',
+    'print("hit") missed too.',
+  ])
 })

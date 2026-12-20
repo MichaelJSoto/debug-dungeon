@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.7
+ * Version: 1.8
  * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, a failed behavior row's why line, the Logic Bomb played by touch from its first wire to Continue, and on touch screens the layout that keeps Run code above the code keys row.
- * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue. jsdom draws nothing, so the code keys layout is checked in two parts: the DOM shape its rules depend on (the run row and the keys row as children of the screen marked has-keys, only on a touch screen), and the stylesheet's rules themselves, read as text; the browser test measures the drawn boxes.
+ * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue. jsdom draws nothing, so the code keys layout is checked in two parts: the DOM shape its rules depend on (the run row and the keys row as children of the screen marked has-keys, only on a touch screen), and the stylesheet's rules themselves, read as text; the browser test measures the drawn boxes. Version 1.8 (stage 5, Task 7): each floor 3 typed bug opens its room in its own voice, with its name as the heading and its spec intro.
  */
 import { readFileSync } from 'node:fs'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -168,6 +168,22 @@ test("a Hydra room shows the Hydra's name and intro", () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Spaghetti Code Hydra' })).toBeInTheDocument()
   expect(screen.getByText(TYPED_BUGS.spaghettiHydra.intro)).toBeInTheDocument()
   expect(screen.getByRole('heading', { level: 2, name: 'Challenge 1 of 3' })).toBeInTheDocument()
+})
+
+// Checks each floor 3 typed bug opens a room in its own voice: its name as the heading and the spec's intro, before its first challenge.
+test.each([
+  ['recursionWraith', 'Recursion Wraith', ['wraith-copies']],
+  ['boilerplateGolem', 'Boilerplate Golem', ['golem-parts']],
+  ['danglingFileGhost', 'Dangling File Ghost', ['ghost-lines']],
+  ['memoryLeak', 'Memory Leak', ['leak-1', 'leak-2', 'leak-3']],
+] as const)('a %s room shows its name and intro', (bugId, name, challengeIds) => {
+  const base = typedRoom('boss')
+  const room: Room = { id: 'f3-room', kind: 'boss', bugId, next: [], challengeIds: [...challengeIds] }
+  const typed = startTypedFight(room, { hp: base.run!.hp, maxHp: base.run!.maxHp }, 0)
+  renderTyped({ ...base, roomId: room.id, typed }, fakeRunner([]))
+  expect(screen.getByRole('heading', { level: 1, name })).toBeInTheDocument()
+  expect(screen.getByText(TYPED_BUGS[bugId].intro)).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: `Challenge 1 of ${challengeIds.length}` })).toBeInTheDocument()
 })
 
 // Checks the boss poses its three challenges one after another.

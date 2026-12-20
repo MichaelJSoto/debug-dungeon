@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: Turns one turn's fight log into the playback steps the arena animates and the live region reads aloud, including a raise that stops the program and the bug turn it skips, floor 3's plates, Topple and Vanish misses, and a with block's end.
- * Decision: A pure function, so the playback is tested without a canvas. Each step says in plain words what happened, so a player who cannot see the arena gets the same story. The first 12 steps take 200 ms and later ones 80 ms, so a long program still plays back in a few seconds; reduced motion keeps the same timing and the arena swaps movement for fades. The cards a raise kept from running become one step, not one each, so the player hears once that the rest never ran. Version 1.3 (stage 5): a plate step says how many plates the player now carries, a Topple says its total (the hit itself follows as its own step, or a block), and a print that missed under Vanish lights its line, or the strike() line when strike() saved it, and reads the engine's reason. Version 1.4 (stage 5, Task 6): a Topple says how many plates fall and what each one hits for, since each plate is now its own hit and the hits and blocks follow as their own steps; a block says shield, because a with block's upgrade shields as well as try; and a with block's end lights its line (or the strike() line when strike() saved it, as a miss does) and says how many plates it cleared and any hits it will block.
+ * Decision: A pure function, so the playback is tested without a canvas. Each step says in plain words what happened, so a player who cannot see the arena gets the same story. The first 12 steps take 200 ms and later ones 80 ms, so a long program still plays back in a few seconds; reduced motion keeps the same timing and the arena swaps movement for fades. The cards a raise kept from running become one step, not one each, so the player hears once that the rest never ran. Version 1.3 (stage 5): a plate step says how many plates the player now carries, a Topple says its total (the hit itself follows as its own step, or a block), and a print that missed under Vanish lights its line, or the strike() line when strike() saved it, and reads the engine's reason. Version 1.4 (stage 5, Task 6): a Topple says how many plates fall and what each one hits for, since each plate is now its own hit and the hits and blocks follow as their own steps; a block says shield, because a with block's upgrade shields as well as try; and a with block's end lights its line (or the strike() line when strike() saved it, as a miss does) and says how many plates it cleared and any hits it will block. Version 1.5 (stage 5, Task 7): a print that misses under Vanish over and over in a loop reads the reason once: each repeat (its line lit again, then the same miss) folds into the first missed step, which then says how many times that print missed, the way a raise's unreached cards fold into one step; a print on another line that misses for a reason already read only says that its line missed too.
  */
 import type { FightEvent } from '../core/fight.ts'
 import type { ProgramLine } from '../core/program.ts'
@@ -27,6 +27,9 @@ export function stageScript(
   void opts.reducedMotion
   let current: number | null = null
   const steps: StageStep[] = []
+  /** Each folded missed step's own words and how many times its print has missed, so a print that misses again in a loop folds into its first step. */
+  const misses = new Map<StageStep, { said: string; times: number }>()
+  const saidReasons = new Set<string>()
   for (const event of events) {
     const last = steps[steps.length - 1]
     if (event.kind === 'unreached' && last?.kind === 'unreached') {
@@ -35,10 +38,35 @@ export function stageScript(
       continue
     }
     const body = toBody(event, lines, current)
+    if (body.kind === 'missed') {
+      const again = repeatedMiss(steps, body)
+      if (again !== null) {
+        steps.pop()
+        const fold = misses.get(again) ?? { said: again.say, times: 1 }
+        fold.times += 1
+        misses.set(again, fold)
+        again.say = `${fold.said} That print missed all ${fold.times} times.`
+        continue
+      }
+    }
     if (body.kind === 'highlight') current = body.line
-    steps.push({ ...body, ms: steps.length < FULL_STEPS ? STEP_MS : QUICK_STEP_MS, say: sentence(body, lines, current, bugName) })
+    let say = sentence(body, lines, current, bugName)
+    if (body.kind === 'missed') {
+      if (saidReasons.has(body.reason)) say = `${codeOn(lines, body.line) ?? 'This print'} missed too.`
+      saidReasons.add(body.reason)
+    }
+    steps.push({ ...body, ms: steps.length < FULL_STEPS ? STEP_MS : QUICK_STEP_MS, say })
   }
   return steps
+}
+
+// Finds the missed step a new miss repeats: the step before last, when the last step only lit the same line again, so a looped print missing over and over is one step.
+function repeatedMiss(steps: readonly StageStep[], body: Extract<StageStepBody, { kind: 'missed' }>): StageStep | null {
+  const last = steps[steps.length - 1]
+  const before = steps[steps.length - 2]
+  if (last?.kind !== 'highlight' || last.line !== body.line) return null
+  if (before?.kind !== 'missed' || before.line !== body.line || before.reason !== body.reason) return null
+  return before
 }
 
 // Maps one fight event to what the arena shows; a card event finds its line, a NameError uses the line that was running.

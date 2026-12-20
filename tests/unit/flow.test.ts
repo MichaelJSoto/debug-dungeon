@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, banking, settings, the perks a run starts with and buying them, and passing a typed room in a browser that can't run Python.
- * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that.
+ * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -574,14 +574,15 @@ test('buyPerk refusals in the game flow', () => {
   expect(send(bogus, { type: 'buyPerk', perk: 'bogus' as SaveData['perks'][number] })).toBe(bogus)
 })
 
-// Checks The Repo opens from the title and goes back to it, with a tier only when a real one is asked for.
+// Checks The Repo opens from the title and goes back to it, with a tier only when a real one is asked for (1 to 7, so a floor 3 report opens at tier 7).
 test('openRepo from the title and closeRepo back', () => {
   const title = initialGame(freshSave(), false)
   const repo = send(title, { type: 'openRepo' })
   expect(repo.screen).toBe('repo')
   expect(repo.repo).toEqual({ tier: null, from: 'title' })
   expect(send(title, { type: 'openRepo', tier: 4 }).repo).toEqual({ tier: 4, from: 'title' })
-  for (const tier of [0, 7, 2.5, Number.NaN]) expect(send(title, { type: 'openRepo', tier }).repo?.tier).toBeNull()
+  expect(send(title, { type: 'openRepo', tier: 7 }).repo).toEqual({ tier: 7, from: 'title' })
+  for (const tier of [0, 8, 2.5, Number.NaN]) expect(send(title, { type: 'openRepo', tier }).repo?.tier).toBeNull()
   const back = send(repo, { type: 'closeRepo' })
   expect(back.screen).toBe('title')
   expect(back.repo).toBeNull()

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.3
+ * Version: 1.4
  * Intent: Checks the senior dev's notes: every tutorial room has one, the between-floors note is there and stays true after a passed boss, each is short, and none uses words that blame the player.
- * Decision: The room list comes from the real tutorial floor, so a room added later without a note fails here instead of showing an empty screen.
+ * Decision: The room list comes from the real tutorial floor, so a room added later without a note fails here instead of showing an empty screen. Version 1.4 (stage 5, Task 7): the walk down to floor 3 has its own note, between-floor-3, checked like floor 2's: two or three lines on what floor 3 teaches and who waits at the end, and nothing that says floor 2 was cleared, since a passed Hydra shows it too.
  */
 import { describe, expect, test } from 'vitest'
 import { SENIOR_DEV_NOTES, mothNoteKey } from '../../src/content/seniorDevNotes.ts'
@@ -68,6 +68,27 @@ describe('senior dev notes', () => {
   // Checks the between-floors note never says floor 1 was cleared, since it also shows after Pass on this room at the Logic Bomb, where the lede says the floor isn't counted.
   test('the between-floors note is true after a passed boss', () => {
     expect(SENIOR_DEV_NOTES['between-floors'].lines.join(' ')).not.toMatch(/\b(clean|cleared|beat)\b/i)
+  })
+
+  // Checks the floor 3 between-floors note has two or three lines and says what floor 3 teaches (recursion, comprehensions and with) and who waits at the end.
+  test('the floor 3 between-floors note is two or three lines about floor 3', () => {
+    const note = SENIOR_DEV_NOTES['between-floor-3']
+    expect(note).toBeDefined()
+    expect(note.lesson).toMatch(/floor 3/i)
+    expect(note.lines.length).toBeGreaterThanOrEqual(2)
+    expect(note.lines.length).toBeLessThanOrEqual(3)
+    const text = note.lines.join(' ')
+    expect(text).toMatch(/floor 3/i)
+    expect(text).toMatch(/recursion/)
+    expect(text).toMatch(/comprehensions/)
+    expect(text).toMatch(/with/)
+    expect(text).toMatch(/Memory Leak/)
+    for (const line of note.lines) expect(line.length, line).toBeLessThanOrEqual(120)
+  })
+
+  // Checks the floor 3 note never says floor 2 was cleared, since it also shows after Pass on the Hydra's room, where the floor isn't counted.
+  test('the floor 3 between-floors note is true after a passed boss', () => {
+    expect(SENIOR_DEV_NOTES['between-floor-3'].lines.join(' ')).not.toMatch(/\b(clean|cleared|beat)\b/i)
   })
 
   // Checks the moth shows the play-a-card note first and the intent note once a card is played.

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.3
+ * Version: 1.4
  * Intent: Unit tests for the card data, the words on a card, and the Python text the program panel shows for a row of cards, including a program shoved by the Indentation Imp, the strike() line a def adds and the lines a raise leaves unreached.
- * Decision: Tests compare whole rendered strings, because the panel text is what the player reads and what the runner compiles, so every space matters. Version 1.3 (stage 5): the three floor 3 cards write the lines spec section 4 gives them, and their faces print live numbers (fall's sum, the hand count).
+ * Decision: Tests compare whole rendered strings, because the panel text is what the player reads and what the runner compiles, so every space matters. Version 1.3 (stage 5): the three floor 3 cards write the lines spec section 4 gives them, and their faces print live numbers (fall's sum, the hand count). Version 1.4 (stage 5, Task 7): fall's face says what fall(n) returns in words around whole expressions, so no prose sits inside a code fragment.
  */
 import { expect, test } from 'vitest'
 import { CARD_DEFS, STRIKE_UID, isHeader, makeCard } from '../../src/core/cards.ts'
@@ -198,7 +198,7 @@ test('programPanelShowsTheFloor3Cards', () => {
     .toBe('def strike():\n    with open("plates") as f:\n        pass  # break only works inside a loop')
 })
 
-// Checks the floor 3 card faces: with says it clears plates however its card ends, fall shows the function it calls and its sum, and the hand comprehension prints the live count.
+// Checks the floor 3 card faces: with says it clears plates however its card ends, fall says what the function it calls returns in plain words around whole Python expressions (no prose inside a code fragment) and its sum, and the hand comprehension prints the live count.
 test('floor3CardFacesPrintCurrentValues', () => {
   const withFace = cardFace(makeCard('withOpen', 'a'))
   expect(withFace.code).toBe('with open("plates") as f:')
@@ -207,9 +207,8 @@ test('floor3CardFacesPrintCurrentValues', () => {
   expect(upgradedEffect(makeCard('withOpen', 'a'))).toMatch(/blocks 2 hits/)
   const fall = cardFace(makeCard('fall', 'b'))
   expect(fall.code).toBe('bug.hp -= fall(3)')
-  expect(fall.effect).toContain('def fall(n): if n == 0: return 0')
-  expect(fall.effect).toContain('return n + fall(n - 1)')
-  expect(fall.effect).toContain('3 + 2 + 1 = 6 damage')
+  expect(fall.effect).toBe('fall(n) returns 0 when n == 0, otherwise n + fall(n - 1). Each call waits on a smaller one: 3 + 2 + 1 = 6 damage.')
+  expect(fall.effect).not.toMatch(/def |return 0,|: return/)
   expect(upgradedEffect(makeCard('fall', 'b'))).toContain('4 + 3 + 2 + 1 = 10 damage')
   const sum = makeCard('sumHand', 'c')
   expect(cardFace(sum).code).toBe('bug.hp -= sum([2 for c in hand])')

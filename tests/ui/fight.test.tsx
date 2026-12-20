@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.9
+ * Version: 1.10
  * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule, how a raise and for h in hits show, a tougher floor 2 bug's own numbers and words, the Linter perk's next two moves, and floor 3's live Topple words and Vanish warning.
- * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules. Version 1.8 (stage 5): the Ogre's Topple words are checked with the live plate count, and an armed Vanish is warned about in the program panel and read out on the turn it hits, like the null pointer. Version 1.9 (stage 5, Task 6): the hand comprehension in the hand prints how many cards would stay in hand if it were played now, and the number drops as other cards are played.
+ * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules. Version 1.8 (stage 5): the Ogre's Topple words are checked with the live plate count, and an armed Vanish is warned about in the program panel and read out on the turn it hits, like the null pointer. Version 1.9 (stage 5, Task 6): the hand comprehension in the hand prints how many cards would stay in hand if it were played now, and the number drops as other cards are played. Version 1.10 (stage 5, Task 7): the Ogre's plates show on the player's side as a pile that says its count in words, with the drawn stack hidden from screen readers, and the count steps with the playback, up on a Stack and gone on a Topple.
  */
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -399,4 +399,47 @@ test('an armed Vanish is warned about on the turn it hits', async () => {
   await user.click(screen.getByRole('button', { name: 'End turn' }))
   await waitFor(() => expect(screen.getByText('Turn 3')).toBeInTheDocument(), PLAYBACK_WAIT)
   expect(programPanel()).not.toHaveTextContent(VANISH_WARNING)
+}, 15_000)
+
+// Returns the player's panel.
+function youPanel(): HTMLElement {
+  return screen.getByRole('region', { name: 'You' })
+}
+
+// Checks the plate pile says its count in words beside a drawn stack that is only decoration: "2 plates", "1 plate", and nothing at all with no plates.
+test('platePileShowsCountInWords', () => {
+  const state = runFightWith([], BUGS.stackOverflowOgre)
+  const two = structuredClone(state.fight!)
+  two.player.plates = 2
+  renderFight({ ...state, fight: two })
+  const pile = within(youPanel()).getByText('2 plates')
+  const stack = pile.closest('.plate-pile')!.querySelector('svg')!
+  expect(stack.getAttribute('aria-hidden')).toBe('true')
+  expect(stack.querySelectorAll('[data-plate]')).toHaveLength(2)
+  cleanup()
+  const one = structuredClone(state.fight!)
+  one.player.plates = 1
+  renderFight({ ...state, fight: one })
+  expect(within(youPanel()).getByText('1 plate')).toBeInTheDocument()
+  cleanup()
+  renderFight(state)
+  expect(youPanel().querySelector('.plate-pile')).toBeNull()
+  expect(youPanel()).not.toHaveTextContent(/plate/)
+})
+
+// Checks the pile keeps up with the turn as it plays: a Stack adds a plate in words before the playback ends, and a Topple takes the pile away.
+test('the plate pile steps with the playback', async () => {
+  const user = userEvent.setup()
+  const state = runFightWith([], BUGS.stackOverflowOgre)
+  const fight = structuredClone(state.fight!)
+  fight.player.plates = 2
+  fight.bug.intentIndex = 1
+  renderFight({ ...state, fight })
+  expect(within(youPanel()).getByText('2 plates')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'End turn' }))
+  await waitFor(() => expect(within(youPanel()).getByText('3 plates')).toBeInTheDocument(), PLAYBACK_WAIT)
+  await waitFor(() => expect(screen.getByText('Turn 2')).toBeInTheDocument(), PLAYBACK_WAIT)
+  await user.click(screen.getByRole('button', { name: 'End turn' }))
+  await waitFor(() => expect(screen.getByText('Turn 3')).toBeInTheDocument(), PLAYBACK_WAIT)
+  expect(youPanel().querySelector('.plate-pile')).toBeNull()
 }, 15_000)

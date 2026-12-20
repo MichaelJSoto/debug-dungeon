@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: Layout and look of the card fight screen: the Bug's header, the arena, the player's numbers, the program panel and the hand.
- * Decision: One grid that changes shape by width. A laptop shows the arena and the program side by side; a phone stacks everything in one column, folds the program to its newest line and lets the hand scroll sideways so cards keep a readable width. The only accent on screen is End turn when nothing else can be played, so cards use ink borders and the current program line uses a tinted marker, never the accent. The arena is the one part that gives way on a short window: it is capped by what the rest of the screen needs, so the cards and End turn stay in view, and a phone pins End turn to the bottom edge. The caps use svh, so the arena does not change size as a phone's browser bars slide away. The Linter's second move takes its own row in the header, its words wrapping under the After that: label in smaller type with a smaller icon, and the arena gives that height back (down to a smaller floor). On a short phone the arena is already at that floor, so there the fight's rows also sit closer together, which keeps a card and End turn in view under the taller header.
+ * Decision: One grid that changes shape by width. A laptop shows the arena and the program side by side; a phone stacks everything in one column, folds the program to its newest line and lets the hand scroll sideways so cards keep a readable width. The only accent on screen is End turn when nothing else can be played, so cards use ink borders and the current program line uses a tinted marker, never the accent. The arena is the one part that gives way on a short window: it is capped by what the rest of the screen needs, so the cards and End turn stay in view, and a phone pins End turn to the bottom edge. The caps use svh, so the arena does not change size as a phone's browser bars slide away. The Linter's second move takes its own row in the header, its words wrapping under the After that: label in smaller type with a smaller icon, and the arena gives that height back (down to a smaller floor). On a short phone the arena is already at that floor, so there the fight's rows also sit closer together, which keeps a card and End turn in view under the taller header. Version 1.6 (stage 5, Task 7): the Ogre's plate pile sits in the player's row as a small pencil stack beside its count in words, in ink on paper like the sketches, never the accent; its top plate drops in over 200 ms with an ease out, which the global reduced motion rule stops. The stack's negative block margin keeps the row as tall as the text beside it, so the arena keeps its height.
  */
 .fight {
   width: min(100%, 72rem);
@@ -96,6 +96,44 @@
 .you-name {
   margin: 0;
   font-size: 1.44rem;
+}
+
+/* The Ogre's plates: a small pencil stack beside the count in words, which carries the meaning. */
+.plate-pile {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.plate-stack {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  margin-block: -0.5rem;
+  color: var(--ink);
+  overflow: visible;
+}
+
+.plate-paper {
+  fill: var(--paper);
+}
+
+.plate-ink {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.plate-stack g:last-child {
+  animation: plate-drop 200ms var(--ease);
+}
+
+@keyframes plate-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
 }
 
 .fight-hand {

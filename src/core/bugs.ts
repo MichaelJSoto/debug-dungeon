@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.7
- * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent and for an interrupted bug, the floor 1, floor 2 and floor 3 card bug data, the tougher copies of earlier bugs, the live Topple words, and the typed-round bugs of both floors with their names and opening lines.
- * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth. The floor 2 spider is its own typed id (spiderEggs) with the floor 1 spider's name, so it can have its own list-version intro, sketch and report while the player still meets the same spider. upcomingIntents is the Linter perk's look ahead: the moves the bug will make, in order. A turn skipped by a raise is not a move and leaves the bug's place in its list where it was, so the look ahead after a skip starts at the move that was skipped. Version 1.7 (stage 5): floor 3 adds the Stack Overflow Ogre (Stack, Stack, Topple) and the Heisenbug (Vanish, Attack 6). A Topple's damage depends on the plates the player carries when it lands, so its header words come from toppleText, worked out from the fight state; the BugDef's own topple words are the general form, for the Linter's look ahead, where the count is not known yet. toughen changes only attacks and races, so a Topple keeps 4 a plate and Vanish stays Vanish.
+ * Version: 1.8
+ * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent and for an interrupted bug, the floor 1, floor 2 and floor 3 card bug data, the tougher copies of earlier bugs, the live Topple words, and the typed-round bugs of all three floors with their names and opening lines.
+ * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth. The floor 2 spider is its own typed id (spiderEggs) with the floor 1 spider's name, so it can have its own list-version intro, sketch and report while the player still meets the same spider. upcomingIntents is the Linter perk's look ahead: the moves the bug will make, in order. A turn skipped by a raise is not a move and leaves the bug's place in its list where it was, so the look ahead after a skip starts at the move that was skipped. Version 1.7 (stage 5): floor 3 adds the Stack Overflow Ogre (Stack, Stack, Topple) and the Heisenbug (Vanish, Attack 6). A Topple's damage depends on the plates the player carries when it lands, so its header words come from toppleText, worked out from the fight state; the BugDef's own topple words are the general form, for the Linter's look ahead, where the count is not known yet. toughen changes only attacks and races, so a Topple keeps 4 a plate and Vanish stays Vanish. Version 1.8 (stage 5, Task 7): floor 3's typed bugs join TYPED_BUGS with the intros spec section 3 gives them, word for word: the Recursion Wraith, the Boilerplate Golem and the Dangling File Ghost (its elites, one picked by seed) and the Memory Leak (its boss).
  */
 import type { FightState } from './fight.ts'
 
@@ -34,8 +34,18 @@ export type BugId =
   | 'stackOverflowOgre'
   | 'heisenbug'
 
-/** The bugs fought by typing real Python instead of playing cards: floor 1's spider and Logic Bomb, floor 2's three elites and the Hydra. */
-export type TypedBugId = 'offByOneSpider' | 'logicBomb' | 'typeErrorToad' | 'scopeCreep' | 'spiderEggs' | 'spaghettiHydra'
+/** The bugs fought by typing real Python instead of playing cards: floor 1's spider and Logic Bomb, floor 2's three elites and the Hydra, floor 3's three elites and the Memory Leak. */
+export type TypedBugId =
+  | 'offByOneSpider'
+  | 'logicBomb'
+  | 'typeErrorToad'
+  | 'scopeCreep'
+  | 'spiderEggs'
+  | 'spaghettiHydra'
+  | 'recursionWraith'
+  | 'boilerplateGolem'
+  | 'danglingFileGhost'
+  | 'memoryLeak'
 
 /** Any bug in the game, card or typed. */
 export type AnyBugId = BugId | TypedBugId
@@ -47,7 +57,7 @@ export interface TypedBugDef {
   intro: string
 }
 
-/** The elites and bosses of both floors, fought in typed rounds; their challenges live in src/challenges. */
+/** The elites and bosses of all three floors, fought in typed rounds; their challenges live in src/challenges. */
 export const TYPED_BUGS: Record<TypedBugId, TypedBugDef> = {
   offByOneSpider: {
     id: 'offByOneSpider',
@@ -78,6 +88,26 @@ export const TYPED_BUGS: Record<TypedBugId, TypedBugDef> = {
     id: 'spaghettiHydra',
     name: 'Spaghetti Code Hydra',
     intro: 'The Spaghetti Code Hydra has three heads, and every one is tangled with another. Untangle them one at a time.',
+  },
+  recursionWraith: {
+    id: 'recursionWraith',
+    name: 'Recursion Wraith',
+    intro: 'The Recursion Wraith splits into a smaller copy of itself every time you hit it, forever, unless something tells it when to stop.',
+  },
+  boilerplateGolem: {
+    id: 'boilerplateGolem',
+    name: 'Boilerplate Golem',
+    intro: 'The Boilerplate Golem is built from five lines that could have been one. Say it in one line.',
+  },
+  danglingFileGhost: {
+    id: 'danglingFileGhost',
+    name: 'Dangling File Ghost',
+    intro: 'The Dangling File Ghost lives in every file that was opened and never closed. Open it so it closes itself.',
+  },
+  memoryLeak: {
+    id: 'memoryLeak',
+    name: 'Memory Leak',
+    intro: 'The Memory Leak is filling the room. Every time you leave something open, it rises.',
   },
 }
 

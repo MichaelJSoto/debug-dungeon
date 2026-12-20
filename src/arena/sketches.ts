@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: The hand-drawn look of every bug on all three floors and the senior dev, as a few simple shapes in a 256 by 256 box.
- * Decision: Shapes are plain data so a test can check they fit the box, and Rough.js turns them into wobbly pencil lines at draw time. Googly eyes on everything keep the bugs friendly rather than gross. The Off-by-One Spider has seven legs on purpose. The Indentation Imp is small and points, as if telling a line where to go; the Race Condition Rats are two rats side by side, one eye each in profile, so the pair still has the two googly eyes every face has. The Type Error Toad is round and lumpy with a fly it is counting; Scope Creep is a vine that started in its own box and has spilled out over the edge; the floor 2 spider is the floor 1 spider drawn again, shape for shape, with an egg sac beside it; the Spaghetti Code Hydra has three heads, two googly eyes each, on wavy noodle necks that loop into each other. No sketch uses the accent color, which is kept for the one thing to press. Version 1.3 (stage 5): the Stack Overflow Ogre is broad and holds a pile of four plates in its arms, the plates it stacks on the player; the Heisenbug is drawn faintly with a dashed outline, so it looks half there, and only its googly eyes are solid, which keeps it friendly and gives the eye something to find. A shape can ask to be dashed, which the draw code renders as a fainter dashed line.
+ * Decision: Shapes are plain data so a test can check they fit the box, and Rough.js turns them into wobbly pencil lines at draw time. Googly eyes on everything keep the bugs friendly rather than gross. The Off-by-One Spider has seven legs on purpose. The Indentation Imp is small and points, as if telling a line where to go; the Race Condition Rats are two rats side by side, one eye each in profile, so the pair still has the two googly eyes every face has. The Type Error Toad is round and lumpy with a fly it is counting; Scope Creep is a vine that started in its own box and has spilled out over the edge; the floor 2 spider is the floor 1 spider drawn again, shape for shape, with an egg sac beside it; the Spaghetti Code Hydra has three heads, two googly eyes each, on wavy noodle necks that loop into each other. No sketch uses the accent color, which is kept for the one thing to press. Version 1.3 (stage 5): the Stack Overflow Ogre is broad and holds a pile of four plates in its arms, the plates it stacks on the player; the Heisenbug is drawn faintly with a dashed outline, so it looks half there, and only its googly eyes are solid, which keeps it friendly and gives the eye something to find. A shape can ask to be dashed, which the draw code renders as a fainter dashed line. Version 1.4 (stage 5, Task 7): floor 3's typed bugs, from spec section 3. The Recursion Wraith is three wispy sheet ghosts in a row, tails flicking out to the right, each about two thirds the size of the one before and standing on the same floor, with a face each, like one call splitting into smaller and smaller copies. The Boilerplate Golem is five blocks stacked like lines of code, a scribbled line on each, with stubby arms and its eyes on the top block. The Dangling File Ghost is a page with a folded corner, its last lines showing under a sheet thrown over it, with the eyes on the sheet. The Memory Leak is a lumpy blob with three drips under it and a level water line across the bottom of the box with ripples below; the line is still here, and any rise is drawn by whoever shows it. Ghost and block shapes come from two small helpers so their numbers stay readable.
  */
 import type { ArenaSubject } from './types.ts'
 
@@ -49,6 +49,28 @@ const HEISENBUG_BODY: SketchShape[] = [
   { kind: 'arc', points: [128, 150, 212, 176, Math.PI * 0.85, Math.PI * 1.15] },
   { kind: 'arc', points: [128, 150, 212, 176, -Math.PI * 0.15, Math.PI * 0.15] },
 ]
+
+// Makes a wispy ghost: a rounded dome w wide with its top at (cx, top), sides that narrow as they fall, and a ragged hem that flicks out into a tail at the bottom right, h tall in all.
+function ghost(cx: number, top: number, w: number, h: number): SketchShape {
+  const r = w / 2
+  const dome = Array.from({ length: 9 }, (_, k) => {
+    const a = Math.PI + (k * Math.PI) / 8
+    return [cx + r * Math.cos(a), top + r + r * Math.sin(a)]
+  })
+  const tail = [
+    [cx + r * 0.8, top + h * 0.7],
+    [cx + r, top + h],
+    [cx + r * 0.3, top + h * 0.86],
+    [cx - r * 0.15, top + h * 0.95],
+    [cx - r * 0.55, top + h * 0.84],
+    [cx - r * 0.85, top + h * 0.9],
+    [cx - r * 0.9, top + h * 0.6],
+  ]
+  return { kind: 'polygon', points: [...dome, ...tail].flat().map(Math.round), fill: 'body' }
+}
+
+// Makes a level rectangle from its left, top, right and bottom edges.
+const block = (x1: number, y1: number, x2: number, y2: number): SketchShape => ({ kind: 'polygon', points: [x1, y1, x2, y1, x2, y2, x1, y2], fill: 'body' })
 
 /** The sketch for every subject the arena can show. */
 export const SKETCHES: Record<ArenaSubject, SketchShape[]> = {
@@ -175,6 +197,47 @@ export const SKETCHES: Record<ArenaSubject, SketchShape[]> = {
     eye(116, 66, 10), eye(142, 66, 10),
   ],
   heisenbug: [...HEISENBUG_BODY.map(faint), eye(116, 94, 9), eye(140, 94, 9)],
+  recursionWraith: [
+    ghost(76, 52, 112, 160),
+    ghost(170, 109, 72, 103),
+    ghost(226, 155, 40, 57),
+    eye(60, 98, 11), eye(92, 98, 11),
+    eye(160, 140, 8), eye(181, 140, 8),
+    eye(220, 172, 5), eye(233, 172, 5),
+  ],
+  boilerplateGolem: [
+    line(64, 84, 30, 150), line(192, 84, 226, 150),
+    block(100, 24, 156, 68),
+    block(64, 68, 192, 108),
+    block(72, 108, 184, 148),
+    block(64, 148, 192, 188),
+    block(84, 188, 172, 228),
+    line(84, 88, 150, 88), line(92, 128, 136, 128), line(84, 168, 164, 168), line(102, 208, 142, 208),
+    eye(116, 46, 9), eye(140, 46, 9),
+  ],
+  danglingFileGhost: [
+    { kind: 'polygon', points: [80, 96, 176, 96, 200, 120, 200, 232, 80, 232], fill: 'paper' },
+    line(176, 96, 176, 120), line(176, 120, 200, 120),
+    line(96, 196, 184, 196), line(96, 212, 160, 212),
+    { kind: 'polygon', points: [60, 160, 60, 72, 76, 40, 104, 24, 152, 24, 180, 40, 196, 72, 196, 160, 172, 176, 148, 160, 124, 176, 100, 160, 76, 176], fill: 'body' },
+    eye(110, 80, 11), eye(146, 80, 11),
+  ],
+  memoryLeak: [
+    {
+      kind: 'polygon',
+      points: [60, 150, 48, 110, 64, 64, 100, 40, 150, 38, 192, 60, 208, 104, 198, 150, 182, 176, 176, 154, 156, 160, 150, 186, 140, 160, 104, 164, 94, 180, 86, 158],
+      fill: 'body',
+    },
+    { kind: 'ellipse', points: [94, 198, 10, 16], fill: 'ink' },
+    { kind: 'ellipse', points: [150, 206, 12, 18], fill: 'ink' },
+    { kind: 'ellipse', points: [182, 196, 8, 12], fill: 'ink' },
+    { kind: 'arc', points: [128, 120, 56, 24, 0, Math.PI] },
+    line(16, 218, 240, 218),
+    { kind: 'arc', points: [56, 232, 48, 14, 0, Math.PI] },
+    { kind: 'arc', points: [128, 232, 48, 14, 0, Math.PI] },
+    { kind: 'arc', points: [200, 232, 48, 14, 0, Math.PI] },
+    eye(106, 94, 12), eye(150, 94, 12),
+  ],
   seniorDev: [
     { kind: 'polygon', points: [64, 248, 80, 168, 128, 150, 176, 168, 192, 248], fill: 'body' },
     { kind: 'circle', points: [128, 104, 88], fill: 'paper' },

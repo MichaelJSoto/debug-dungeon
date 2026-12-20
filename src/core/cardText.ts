@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: The words on a card: its line of Python, one short line on what it does, and the full label a screen reader reads, including the three floor 2 cards and the three floor 3 cards.
- * Decision: Built from the card's own values, so an upgrade or a different if condition changes the text with no second table to keep in step. The code line is what the card writes when played on its own; print shows print("hit") even though after x = 5 it becomes print(x), and its effect line says so. The spoken part (upgrade and cost) is kept apart so a hand card can read it out between its code and effect, making the card's name the same as its label. for h in hits prints how many items hits has right now when the fight gives the count, and how many it starts with anywhere else, so the face always shows a current value. An upgrade that only lowers the cost says the new cost first, so "After upgrade" never repeats the same words. Version 1.4 (stage 5): the with card says it clears plates even when the card inside fails, since that is the lesson. fall's card shows the recursive function it calls and adds up its calls, worked out by fallDamage so the sum on the card is the damage the fight deals. The hand comprehension says how many cards would stay in hand if it were played now and what that deals, when the fight gives the count.
+ * Decision: Built from the card's own values, so an upgrade or a different if condition changes the text with no second table to keep in step. The code line is what the card writes when played on its own; print shows print("hit") even though after x = 5 it becomes print(x), and its effect line says so. The spoken part (upgrade and cost) is kept apart so a hand card can read it out between its code and effect, making the card's name the same as its label. for h in hits prints how many items hits has right now when the fight gives the count, and how many it starts with anywhere else, so the face always shows a current value. An upgrade that only lowers the cost says the new cost first, so "After upgrade" never repeats the same words. Version 1.4 (stage 5): the with card says it clears plates even when the card inside fails, since that is the lesson. fall's card shows the recursive function it calls and adds up its calls, worked out by fallDamage so the sum on the card is the damage the fight deals. The hand comprehension says how many cards would stay in hand if it were played now and what that deals, when the fight gives the count. Version 1.5 (stage 5, Task 7): fall's effect line says what fall(n) returns in words around whole Python expressions (fall(n), n == 0, n + fall(n - 1)), so no prose sits inside a piece of code; its sum still comes from fallDamage.
  */
 import { DEFAULT_CONDITION, fallDamage, upgradedCopy } from './cards.ts'
 import type { Card, Condition } from './cards.ts'
@@ -95,7 +95,7 @@ function codeAndEffect(card: Card, ctx: FaceContext = {}): { code: string; effec
       const n = card.value ?? 0
       return {
         code: `bug.hp -= fall(${n})`,
-        effect: `Calls def fall(n): if n == 0: return 0, then return n + fall(n - 1). Each call waits on a smaller one: ${fallSum(n)} damage.`,
+        effect: `fall(n) returns 0 when n == 0, otherwise n + fall(n - 1). Each call waits on a smaller one: ${fallSum(n)} damage.`,
       }
     }
     case 'sumHand': {

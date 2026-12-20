@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.6
+ * Version: 1.7
  * Intent: Unit tests for the card fight engine: running the program, the bug's turn, Compute, drawing and fight end, that a fight replays the same against every kind of bug, that code inside def strike() keeps Python's local scope, and floor 3's Stack Overflow Ogre (plates and Topple) and Heisenbug (Vanish).
- * Decision: Most tests use a five-card deck so the opening hand is the whole deck and plays never depend on shuffle order, and every number is the exact value from the card and bug rules. Version 1.5 (stage 5): the replay test runs against the two floor 3 card bugs too, and the Vanish tests check a print saved in strike() misses while damage that doesn't print still lands (Review Focus 5); Task 6 adds the new floor 3 cards to the non-print test. Version 1.6 (stage 5, Task 6): a Topple lands one hit a plate, so one shield point blocks one plate; the with block's cleanup runs however its body ends (a NameError, a fizzle, a shove or a raise) and in strike() too; fall and the hand comprehension land through a Vanish; Vanish misses every repeat of a print, clears after a raise and waits when a raise skips the turn that would arm it.
+ * Decision: Most tests use a five-card deck so the opening hand is the whole deck and plays never depend on shuffle order, and every number is the exact value from the card and bug rules. Version 1.5 (stage 5): the replay test runs against the two floor 3 card bugs too, and the Vanish tests check a print saved in strike() misses while damage that doesn't print still lands (Review Focus 5); Task 6 adds the new floor 3 cards to the non-print test. Version 1.6 (stage 5, Task 6): a Topple lands one hit a plate, so one shield point blocks one plate; the with block's cleanup runs however its body ends (a NameError, a fizzle, a shove or a raise) and in strike() too; fall and the hand comprehension land through a Vanish; Vanish misses every repeat of a print, clears after a raise and waits when a raise skips the turn that would arm it. Version 1.7 (stage 5, Task 7): the hand comprehension run with an empty hand logs a fizzle that says the sum of an empty list is 0, so the player reads why nothing hit.
  */
 import { expect, test } from 'vitest'
 import { BUGS } from '../../src/core/bugs.ts'
@@ -707,7 +707,7 @@ test('fallDealsSixAndTenUpgraded', () => {
   expect(up.bug.hp).toBe(20)
 })
 
-// Checks the hand comprehension deals 2 for each card still in hand when it runs (3 left gives 6), 3 a card upgraded, and nothing from an empty hand.
+// Checks the hand comprehension deals 2 for each card still in hand when it runs (3 left gives 6), 3 a card upgraded, and nothing from an empty hand, which says why: the sum of an empty list is 0.
 test('sumHandCountsCardsLeftInHand', () => {
   const s = end(play(fightWith(dummy(), cards(['sumHand', 'print', 'print', 'print', 'print'])), 'c0', 'c1'))
   expect(s.log).toContainEqual({ kind: 'damage', target: 'bug', amount: 6 })
@@ -719,4 +719,6 @@ test('sumHandCountsCardsLeftInHand', () => {
   const empty = end(play(withCompute(fightWith(dummy(), cards(['print', 'print', 'print', 'print', 'sumHand'])), 9), 'c0', 'c1', 'c2', 'c3', 'c4'))
   expect(empty.bug.hp).toBe(30 - 12)
   expect(empty.log.filter((e) => e.kind === 'damage' && e.target === 'bug')).toHaveLength(4)
+  expect(empty.log).toContainEqual({ kind: 'fizzle', cardUid: 'c4', reason: 'Your hand was empty when this ran. The sum of an empty list is 0, so nothing hit.' })
+  expect(s.log.some((e) => e.kind === 'fizzle')).toBe(false)
 })

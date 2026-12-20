@@ -1,26 +1,46 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks that every bug and the senior dev have a sketch that fits the 256 by 256 drawing box and has googly eyes, two to a face, and that the floor 2 and floor 3 card bug sketches keep to their briefs.
- * Decision: The box check works out each shape's real edges (an ellipse's width, a circle's radius), so a shape that pokes out of the box fails even when its center is inside. The eye rule counts two to a face, so the Hydra's three heads have six eyes and every other bug has two. Version 1.2 (stage 5): the Ogre holds a pile of plates and the Heisenbug is dashed and faint everywhere but its eyes.
+ * Decision: The box check works out each shape's real edges (an ellipse's width, a circle's radius), so a shape that pokes out of the box fails even when its center is inside. The eye rule counts two to a face, so the Hydra's three heads have six eyes and every other bug has two. Version 1.2 (stage 5): the Ogre holds a pile of plates and the Heisenbug is dashed and faint everywhere but its eyes. Version 1.3 (stage 5, Task 7): floor 3's typed bugs keep to spec section 3: the Recursion Wraith is three ghosts, each smaller than the last, with a face each; the Boilerplate Golem is a stack of five rectangles; the Dangling File Ghost is a page with a folded corner under a sheet; the Memory Leak is a blob with drips and a water line across it.
  */
 import { expect, test } from 'vitest'
 import { SKETCHES, SKETCH_SIZE, sketchBounds } from '../../src/arena/sketches.ts'
+import type { SketchShape } from '../../src/arena/sketches.ts'
 import { BUGS, TYPED_BUGS } from '../../src/core/bugs.ts'
 
 const SUBJECTS = [...Object.keys(BUGS), ...Object.keys(TYPED_BUGS), 'seniorDev'] as (keyof typeof SKETCHES)[]
 
 /** How many faces each sketch has; every subject not listed has one. */
-const FACES: Partial<Record<keyof typeof SKETCHES, number>> = { spaghettiHydra: 3 }
+const FACES: Partial<Record<keyof typeof SKETCHES, number>> = { spaghettiHydra: 3, recursionWraith: 3 }
 
 /** The arena subjects floor 2 adds. */
 const FLOOR_2_SUBJECTS = ['indentationImp', 'raceConditionRats', 'typeErrorToad', 'scopeCreep', 'spiderEggs', 'spaghettiHydra'] as const
 
+/** The arena subjects floor 3 adds: its two card bugs, its three elites and its boss. */
+const FLOOR_3_SUBJECTS = ['stackOverflowOgre', 'heisenbug', 'recursionWraith', 'boilerplateGolem', 'danglingFileGhost', 'memoryLeak'] as const
+
+/** A shape that is not an eye, so its points can be read. */
+type Drawn = Extract<SketchShape, { points: number[] }>
+
+// Returns the shapes of a sketch that are not eyes.
+function drawn(id: keyof typeof SKETCHES): Drawn[] {
+  return SKETCHES[id].filter((s): s is Drawn => s.kind !== 'eye')
+}
+
+// Says whether a shape is a four-cornered polygon with level top and bottom edges and upright sides: a rectangle.
+function isRectangle(s: Drawn): boolean {
+  if (s.kind !== 'polygon' || s.points.length !== 8) return false
+  const xs = new Set(s.points.filter((_, i) => i % 2 === 0))
+  const ys = new Set(s.points.filter((_, i) => i % 2 === 1))
+  return xs.size === 2 && ys.size === 2
+}
+
 // Checks the sketch table holds exactly the bugs and the senior dev, so a new bug id without a sketch, or a sketch for no bug, fails here.
 test('SKETCHES has exactly one entry per bug and the senior dev', () => {
   expect(Object.keys(SKETCHES).sort()).toEqual([...SUBJECTS].sort())
-  for (const id of FLOOR_2_SUBJECTS) expect(SUBJECTS, id).toContain(id)
+  for (const id of [...FLOOR_2_SUBJECTS, ...FLOOR_3_SUBJECTS]) expect(SUBJECTS, id).toContain(id)
 })
 
 // Checks every bug id and the senior dev have a sketch with two googly eyes to a face and every edge inside the box.
@@ -91,4 +111,43 @@ test('the Heisenbug is dashed everywhere but its eyes', () => {
   for (const id of SUBJECTS.filter((id) => id !== 'heisenbug')) {
     expect(SKETCHES[id].some((s) => s.kind !== 'eye' && s.dashed), id).toBe(false)
   }
+})
+
+// Checks the Recursion Wraith is three ghosts, each a filled body narrower than the one before, so it reads as a copy splitting into smaller copies.
+test('the Recursion Wraith is three ghosts, each smaller than the last', () => {
+  const bodies = drawn('recursionWraith').filter((s) => s.fill === 'body')
+  expect(bodies).toHaveLength(3)
+  const widths = bodies.map((s) => sketchBounds(s)[2] - sketchBounds(s)[0])
+  expect(widths[0]).toBeGreaterThan(widths[1])
+  expect(widths[1]).toBeGreaterThan(widths[2])
+})
+
+// Checks the Boilerplate Golem is a stack of five filled rectangles, one sitting on the next, top to bottom.
+test('the Boilerplate Golem is a stack of five rectangles', () => {
+  const blocks = drawn('boilerplateGolem').filter((s) => s.fill === 'body' && isRectangle(s))
+  expect(blocks).toHaveLength(5)
+  const boxes = blocks.map(sketchBounds).sort((a, b) => a[1] - b[1])
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i][1], `block ${i}`).toBe(boxes[i - 1][3])
+})
+
+// Checks the Dangling File Ghost is a page with a folded corner (a five-cornered polygon and the fold's line) under a filled sheet with a wavy hem.
+test('the Dangling File Ghost is a folded page under a sheet', () => {
+  const shapes = drawn('danglingFileGhost')
+  const page = shapes.find((s) => s.kind === 'polygon' && s.points.length === 10 && s.fill === 'paper')
+  expect(page).toBeDefined()
+  const sheet = shapes.find((s) => s.kind === 'polygon' && s.fill === 'body')
+  expect(sheet).toBeDefined()
+  expect(sketchBounds(sheet!)[1]).toBeLessThan(sketchBounds(page!)[1])
+})
+
+// Checks the Memory Leak is a filled blob with at least two drips under it and a level water line across most of the box.
+test('the Memory Leak drips and has a water line', () => {
+  const shapes = drawn('memoryLeak')
+  const blob = shapes.find((s) => s.fill === 'body')
+  expect(blob).toBeDefined()
+  const drips = shapes.filter((s) => (s.kind === 'ellipse' || s.kind === 'circle') && s.fill === 'ink')
+  expect(drips.length).toBeGreaterThanOrEqual(2)
+  const water = shapes.filter((s) => s.kind === 'line' && s.points[1] === s.points[3] && Math.abs(s.points[2] - s.points[0]) >= 180)
+  expect(water).toHaveLength(1)
+  expect(water[0].points[1]).toBeGreaterThan(sketchBounds(blob!)[1])
 })
