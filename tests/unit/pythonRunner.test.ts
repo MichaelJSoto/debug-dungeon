@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.1
+ * Version: 1.2
  * Intent: Checks how the Python runner treats messages it did not ask for (a late ready or bootFailed from a worker that already booted, and replies whose shape or id match no pending round, a behavior why line that isn't text included) a worker that reports its reset failed, and an interrupt that has to be written again.
- * Decision: A fake worker that answers only when the test says so stands in for the sandbox, so each stray message lands at a known moment without booting Pyodide.
+ * Decision: A fake worker that answers only when the test says so stands in for the sandbox, so each stray message lands at a known moment without booting Pyodide. Version 1.2 (stage 5): the runner looks each round's challenge up through a lazy load, so rounds asked for in a row must still run in that order, an unknown id is still refused, and a runner disposed during the lookup refuses the round.
  */
 import { afterEach, describe, expect, test } from 'vitest'
 import { createPythonRunner } from '../../src/runner/pythonRunner.ts'
@@ -211,5 +211,33 @@ describe('python runner message guard', () => {
     await settle(200)
     expect(Atomics.load(flag, 0)).toBe(0)
     expect(workers).toHaveLength(2)
+  })
+
+  // Checks that rounds asked for in a row reach the worker in that order, even though each looks its challenge up first.
+  test('rounds asked for in a row run in that order', async () => {
+    const r = await startRunner()
+    const first = r.run('spider-range', 'print(1)')
+    const second = r.run('bomb-1', 'print(2)')
+    await settle()
+    expect(workers[0].runs.map((run) => run.code)).toEqual(['print(1)'])
+    answerLatest()
+    await expect(first).resolves.toEqual(PASSED)
+    await settle()
+    expect(workers[0].runs.map((run) => [run.challenge.id, run.code])).toEqual([
+      ['spider-range', 'print(1)'],
+      ['bomb-1', 'print(2)'],
+    ])
+    answerLatest()
+    await expect(second).resolves.toEqual(PASSED)
+  })
+
+  // Checks that an id no challenge has is refused with a plain message, and that a runner disposed while a round looks up its challenge refuses that round.
+  test('an unknown id and a dispose during the lookup are refused', async () => {
+    const r = await startRunner()
+    await expect(r.run('no-such-round', 'print(1)')).rejects.toThrow('No Python challenge with id no-such-round.')
+    const round = r.run('spider-range', 'print(1)')
+    r.dispose()
+    await expect(round).rejects.toThrow('The Python runner has been disposed.')
+    expect(workers[0].runs).toHaveLength(0)
   })
 })

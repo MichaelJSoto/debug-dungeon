@@ -1,12 +1,12 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.1
+ * Version: 1.2
  * Intent: The game's way to run a player's Python: one sandboxed worker runs rounds one at a time with a time limit, and a warm spare stands by to replace it.
- * Decision: A round that runs past timeoutMs is answered as a timeout at once and the worker is interrupted, with the interrupt written again every INTERRUPT_REPEAT_MS because Pyodide reads and then clears the flag in two steps and can wipe a write that lands between them; only if it stays silent for graceMs more is it terminated and the spare promoted, so a stuck loop costs one round, never the run. The worker factory is an option so Node tests can supply worker threads. Every reply is checked before it is used: a worker that already booted cannot boot or fail its boot again, and a reply whose shape or id matches no pending round is dropped, so a forged message cannot end the session. A worker whose per-round reset fails is replaced and the round runs again on the spare (once), so a reset failure never costs the player a round.
+ * Decision: A round that runs past timeoutMs is answered as a timeout at once and the worker is interrupted, with the interrupt written again every INTERRUPT_REPEAT_MS because Pyodide reads and then clears the flag in two steps and can wipe a write that lands between them; only if it stays silent for graceMs more is it terminated and the spare promoted, so a stuck loop costs one round, never the run. The worker factory is an option so Node tests can supply worker threads. Every reply is checked before it is used: a worker that already booted cannot boot or fail its boot again, and a reply whose shape or id matches no pending round is dropped, so a forged message cannot end the session. A worker whose per-round reset fails is replaced and the round runs again on the spare (once), so a reset failure never costs the player a round. Version 1.2 (stage 5): the runner sits in the first screen's download, so it no longer imports the challenges; it loads them as their own part when it is made, ready waits for them as well as the worker's boot (a failed load reads as a runner that failed to load, so Try again asks again), and each round looks its challenge up through that one shared load, which keeps rounds in the order they were asked for.
  */
-import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
 import type { Challenge } from '../challenges/types.ts'
+import { loadChallenge, loadChallenges } from '../challenges/words.ts'
 import { TIMEOUT_MESSAGE } from './messages.ts'
 import type { WorkerReply, WorkerRequest } from './sandboxCore.ts'
 import type { RoundResult } from './types.ts'
@@ -166,6 +166,10 @@ export function createPythonRunner(opts: PythonRunnerOptions = {}): PythonRunner
   let active = makeSlot()
   let spare = makeSlot()
 
+  /** Ready once the first worker has booted and the challenges have loaded. */
+  const ready = Promise.all([active.ready, loadChallenges()]).then(() => undefined)
+  ready.catch(() => {})
+
   // Rejects every queued round with the given error.
   function failQueue(error: Error): void {
     for (const job of queue.splice(0)) job.reject(error)
@@ -275,16 +279,18 @@ export function createPythonRunner(opts: PythonRunnerOptions = {}): PythonRunner
   }
 
   return {
-    ready: active.ready,
-    // Queues one round; unknown challenges and a disposed runner are refused at once.
+    ready,
+    // Queues one round once its challenge is looked up; an unknown challenge and a disposed runner (before or during the lookup) are refused.
     run(challengeId, code) {
       if (disposed) return Promise.reject(new Error('The Python runner has been disposed.'))
-      const challenge = PYTHON_CHALLENGES[challengeId]
-      if (!challenge) return Promise.reject(new Error(`No Python challenge with id ${challengeId}.`))
-      return new Promise<RoundResult>((resolve, reject) => {
-        queue.push({ challenge, code, resetFailures: 0, resolve, reject })
-        pump()
-      })
+      return loadChallenge(challengeId).then(
+        (challenge) =>
+          new Promise<RoundResult>((resolve, reject) => {
+            if (disposed) return reject(new Error('The Python runner has been disposed.'))
+            queue.push({ challenge, code, resetFailures: 0, resolve, reject })
+            pump()
+          }),
+      )
     },
     // Terminates both workers and rejects the round in flight and every queued round.
     dispose() {

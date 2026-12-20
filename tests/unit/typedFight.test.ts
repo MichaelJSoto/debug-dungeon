@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Checks the typed round rules: moving through a room's challenges, the damage a wrong answer costs, the checks left, hints, clean-code bonuses and the code the editor starts with.
- * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser.
+ * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser. Version 1.2 (stage 5): the typed fight rules read only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that.
  */
+import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import type { Room } from '../../src/core/floor.ts'
 import type { RoundResult } from '../../src/runner/types.ts'
@@ -248,4 +249,11 @@ test('applyRound does not mutate its input', () => {
   applyRound(state, result([true, true, true], [true]), 1000)
   useHint(state, 'full')
   expect(state).toEqual(before)
+})
+
+// Checks the typed fight rules import the words-free rules table and never the full challenges, so the challenge words stay out of the first screen.
+test('typed fight rules read only CHALLENGE_RULES', () => {
+  const source = readFileSync(new URL('../../src/core/typedFight.ts', import.meta.url), 'utf8')
+  expect(source).toMatch(/import \{ CHALLENGE_RULES \} from '\.\.\/challenges\/rules\.ts'/)
+  expect(source).not.toMatch(/^import (?!type\b).*challenges\/python/m)
 })

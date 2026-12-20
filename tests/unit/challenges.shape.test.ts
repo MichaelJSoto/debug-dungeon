@@ -1,12 +1,13 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.2
+ * Version: 1.3
  * Intent: Shape tests for the typed challenges: every challenge (the first playable's seven and floor 2's six) exists and carries the fields, values and wording rules the game relies on.
- * Decision: This file checks shape and data only; whether references pass and wrong answers fail is proved in real Python by the runner tests, so this suite stays fast and needs no Pyodide. A function answer may define helpers before its entry (the Hydra's bite before bites), so programs need to define the entry, not start with it.
+ * Decision: This file checks shape and data only; whether references pass and wrong answers fail is proved in real Python by the runner tests, so this suite stays fast and needs no Pyodide. A function answer may define helpers before its entry (the Hydra's bite before bites), so programs need to define the entry, not start with it. Version 1.3 (stage 5): the rules table the reducer reads (tier, speaker, damage and check counts, with no words) is written by hand beside the full challenges, so a test holds the two to the same ids and numbers.
  */
 import { expect, test } from 'vitest'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
+import { CHALLENGE_RULES } from '../../src/challenges/rules.ts'
 import type { BehaviorCheck, Challenge } from '../../src/challenges/types.ts'
 import { createRng } from '../../src/core/rng.ts'
 import { generateFloor, tutorialFloor } from '../../src/core/floor.ts'
@@ -165,4 +166,19 @@ test('hydra-2 names the spaghetti why line for copying bite', () => {
   const why = 'Copying the same code into two places is how spaghetti starts. Call bite() instead.'
   expect(PYTHON_CHALLENGES['hydra-2'].behaviorChecks[0].why).toBe(why)
   expect(PYTHON_CHALLENGES['hydra-2'].wrongAnswers[0].why).toBe(why)
+})
+
+// Checks the rules table has exactly the full challenges' ids, each with the same tier, speaker, damage, value test count and behavior check count.
+test('rulesMatchFullChallenges', () => {
+  expect(Object.keys(CHALLENGE_RULES).sort()).toEqual(Object.keys(PYTHON_CHALLENGES).sort())
+  for (const challenge of Object.values(PYTHON_CHALLENGES)) {
+    expect(CHALLENGE_RULES[challenge.id], challenge.id).toEqual({
+      id: challenge.id,
+      tier: challenge.tier,
+      bug: challenge.bug,
+      damageOnFail: challenge.damageOnFail,
+      tests: challenge.valueTests.length,
+      behaviors: challenge.behaviorChecks.length,
+    })
+  }
 })

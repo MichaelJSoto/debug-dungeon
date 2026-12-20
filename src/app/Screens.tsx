@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.8
+ * Version: 1.9
  * Intent: Shows the screen the game flow is on, the save-failed note when the browser would not keep progress, the new version note when one is online, and the live region; moves focus to each new screen's heading.
- * Decision: Moving focus to the heading on every screen change tells keyboard and screen reader users where they are, the way a page load would; a screen opened at a part of itself (The Repo at a tier's card) marks that part with data-focus-first and focus goes there instead. Every screen in the game flow has its own component. While the new version note shows, its Reload takes the accent and the screen's own accent steps down to plain. The Repo is loaded with React.lazy so its screen and words stay out of the first screen's download; its stand-in has the same heading, so focus lands there at once, and a failed load keeps a way back and asks whether a newer version is online. Version 1.8 (stage 5): every screen past the title loads the same way, as its own lazy part fetched in the background from the title, so the first screen's download has room for floor 3. A screen that has already arrived is shown at once with no stand-in; one still on its way shows its stand-in (a heading naming the screen, so focus lands at once), and when it arrives focus moves to its own heading if the stand-in had it (the failed note's heading takes focus the same way). A failed load shows the failed note with Try again, which makes the screen again so the network is asked again, and asks whether a newer version is online; the game state is never touched, because loading a screen is not an action.
+ * Decision: Moving focus to the heading on every screen change tells keyboard and screen reader users where they are, the way a page load would; a screen opened at a part of itself (The Repo at a tier's card) marks that part with data-focus-first and focus goes there instead. Every screen in the game flow has its own component. While the new version note shows, its Reload takes the accent and the screen's own accent steps down to plain. The Repo is loaded with React.lazy so its screen and words stay out of the first screen's download; its stand-in has the same heading, so focus lands there at once, and a failed load keeps a way back and asks whether a newer version is online. Version 1.8 (stage 5): every screen past the title loads the same way, as its own lazy part fetched in the background from the title, so the first screen's download has room for floor 3. A screen that has already arrived is shown at once with no stand-in; one still on its way shows its stand-in (a heading naming the screen, so focus lands at once), and when it arrives focus moves to its own heading if the stand-in had it (the failed note's heading takes focus the same way). A failed load shows the failed note with Try again, which makes the screen again so the network is asked again, and asks whether a newer version is online; the game state is never touched, because loading a screen is not an action. Version 1.9: a screen's load is marked as a failed load when it rejects, so the boundary can tell it from a screen whose own code breaks; that one gets the crashed note with Back to the title instead of Try again, asks for no update check, and is written to the console.
  */
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import type { ComponentType, ReactNode, RefObject } from 'react'
@@ -15,8 +15,8 @@ import { UpdateNotice } from './UpdateNotice.tsx'
 import { useUpdateCheck } from './useUpdateCheck.ts'
 import { TitleScreen } from '../screens/TitleScreen.tsx'
 import { RepoStandIn } from '../screens/repo/RepoFrame.tsx'
-import { ScreenStandIn } from '../screens/ScreenStandIn.tsx'
-import { LoadBoundary } from '../ui/LoadBoundary.tsx'
+import { ScreenCrashed, ScreenStandIn } from '../screens/ScreenStandIn.tsx'
+import { LoadBoundary, loadFailed } from '../ui/LoadBoundary.tsx'
 import type { ArenaHandle } from '../arena/types.ts'
 import { useGame } from './GameProvider.tsx'
 import { arrivedScreen, loadScreen } from './prefetchScreens.ts'
@@ -31,9 +31,9 @@ function focusScreen(main: HTMLElement | null): void {
   first?.focus()
 }
 
-// Makes the component for a lazy screen: the screen itself if it has arrived, so it shows at once, otherwise React.lazy over its load.
+// Makes the component for a lazy screen: the screen itself if it has arrived, so it shows at once, otherwise React.lazy over its load, with a failed load marked as one.
 function pickScreen(name: LazyScreen): ComponentType<ScreenProps> {
-  return arrivedScreen(name)?.default ?? lazy(() => loadScreen(name))
+  return arrivedScreen(name)?.default ?? lazy(() => loadScreen(name).catch(loadFailed))
 }
 
 // Notes that the stand-in was shown, so the screen knows to take focus back when it arrives.
@@ -67,7 +67,7 @@ function ScreenSlot({ name, arena, onArrive }: { name: LazyScreen; arena: Screen
     setTries((n) => n + 1)
   }
 
-  // Renders the stand-in for this screen, loading or failed; The Repo keeps its own, which has a way back.
+  // Renders the stand-in for this screen, loading or failed to load; The Repo keeps its own, which has a way back.
   const standIn = (failed: boolean) => (name === 'repo' ? <RepoStandIn failed={failed} /> : <ScreenStandIn name={name} failed={failed} onRetry={retry} />)
 
   return (
@@ -78,6 +78,7 @@ function ScreenSlot({ name, arena, onArrive }: { name: LazyScreen; arena: Screen
           {standIn(true)}
         </FocusAfterWait>
       }
+      crashed={<ScreenCrashed name={name} />}
       onError={check}
     >
       <Suspense fallback={<Waiting shown={shown}>{standIn(false)}</Waiting>}>

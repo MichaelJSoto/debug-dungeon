@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: Smoke test that the screen test setup can render the app, and checks a game screen that loads later: its stand-in while it loads, and a retry when it fails to.
- * Decision: Kept as the first screen test so a broken jsdom or JSX setup fails here with one clear message before any screen test runs. Version 1.1: the lazy screen tests load a fresh copy of the app, since the test setup fetches every screen up front and the app remembers screens that have arrived; the map's loader is then held or made to fail once, the way a slow or broken network would.
+ * Decision: Kept as the first screen test so a broken jsdom or JSX setup fails here with one clear message before any screen test runs. Version 1.1: the lazy screen tests load a fresh copy of the app, since the test setup fetches every screen up front and the app remembers screens that have arrived; the map's loader is then held or made to fail once, the way a slow or broken network would. Version 1.2: a screen whose code breaks while it shows is not a failed load, so it gets the plain note with a way back to the title, where Continue run picks the run up, and no Try again.
  */
 import { render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -79,4 +79,29 @@ test('retriesAFailedScreenLoad', async () => {
   expect(screen.queryByText(standIn.SCREEN_FAILED_NOTE)).toBeNull()
   expect(storage.getItem(RUN_LOG_KEY)).toBe(log)
   expect(map.mock.calls.length).toBeGreaterThanOrEqual(2)
+})
+
+// Checks a map whose code breaks while it shows gets the plain note with focus on its heading, no Try again, and Back to the title, where Continue run picks the run up.
+test('aScreenThatBreaksGetsAWayBackToTheTitle', async () => {
+  const { FreshApp, prefetch, standIn } = await freshApp()
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  // A map screen whose code breaks as soon as it renders.
+  function BrokenMap(): never {
+    throw new TypeError("Cannot read properties of undefined (reading 'rooms')")
+  }
+  vi.spyOn(prefetch.SCREEN_LOADERS, 'map').mockResolvedValue({ default: BrokenMap })
+  const storage = memoryStorage()
+  const user = userEvent.setup()
+  render(<FreshApp storage={storage} arena={arena} editor="plain" fetcher={async () => new Response('', { status: 404 })} />)
+  await user.click(screen.getByRole('button', { name: 'Start your first day' }))
+  expect(await screen.findByText(standIn.SCREEN_CRASHED_NOTE)).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: standIn.STAND_IN_HEADINGS.map })).toHaveFocus()
+  expect(screen.queryByRole('button', { name: standIn.TRY_AGAIN })).toBeNull()
+  expect(screen.queryByText(standIn.SCREEN_FAILED_NOTE)).toBeNull()
+  expect(log.mock.calls.filter((call) => call[0] === 'A part of the game broke while it was showing:')).toHaveLength(1)
+  const back = screen.getByRole('button', { name: standIn.BACK_TO_TITLE })
+  expect(back).toHaveAttribute('data-variant', 'accent')
+  await user.click(back)
+  expect(await screen.findByRole('button', { name: 'Continue run' })).toBeInTheDocument()
+  expect(storage.getItem(RUN_LOG_KEY)).not.toBeNull()
 })

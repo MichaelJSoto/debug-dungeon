@@ -1,13 +1,16 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: Tests the build check that keeps Phaser, CodeMirror, The Repo, every game screen past the title and the sound recipes out of the first screen's download.
- * Decision: Feeds the check small made-up build manifests, so each rule is proven without running a build; CI runs the same check on the real build. The size budgets are checked the same way, with sizes passed in. Version 1.4: every lazy screen must have a lazy chunk of its own, named in the failure when it doesn't, and the check's list of screens must match the app's list of screen loaders.
+ * Decision: Feeds the check small made-up build manifests, so each rule is proven without running a build; CI runs the same check on the real build. The size budgets are checked the same way, with sizes passed in. Version 1.4: every lazy screen must have a lazy chunk of its own, named in the failure when it doesn't, and the check's list of screens must match the app's list of screen loaders. Version 1.5 (stage 5): The Repo's own chunk check folds into the lazy screen tests, failures and the size list name screens in plain words (the between floors screen, The Repo), and the first screen must carry no challenge prompt, bug report or senior dev note, named by file and source when one slips in.
  */
 import { expect, test } from 'vitest'
-import { BUDGETS, LAZY_SCREENS, REPO_ONLY_WORDS, entryFiles, heavyInEntry, lazyScreenProblems, overBudget, repoChunkProblems, soundChunkProblems, wordsInEntry, type Manifest } from '../../scripts/check-entry.ts'
+import { BUDGETS, GAME_WORDS, LAZY_SCREENS, LAZY_SCREEN_NAMES, REPO_ONLY_WORDS, entryFiles, gameWordsInEntry, heavyInEntry, lazyScreenProblems, overBudget, searchablePiece, soundChunkProblems, wordsInEntry, type Manifest } from '../../scripts/check-entry.ts'
 import { SCREEN_LOADERS } from '../../src/app/prefetchScreens.ts'
+import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
+import { BUG_REPORTS } from '../../src/content/bugReports.ts'
+import { SENIOR_DEV_NOTES } from '../../src/content/seniorDevNotes.ts'
 import { PERK_WORDS } from '../../src/content/perkWords.ts'
 import { REFERENCE_CARDS } from '../../src/content/reference.ts'
 
@@ -47,53 +50,25 @@ test('entryFiles throws when the entry is not in the manifest', () => {
   expect(() => entryFiles(lazy, 'missing.html')).toThrow(/missing\.html/)
 })
 
-// Checks the budgets are the ones the design set, in kB gzip.
-test('the budgets are 115, 6, 430 and 130 kB gzip', () => {
-  expect(BUDGETS).toEqual({ entryJs: 115, entryCss: 6, phaser: 430, codemirror: 130 })
+// Checks the budgets are the ones the design set, in kB gzip; the first screen's is its stage 5 size with the words moved out (88.3) plus 2.
+test('the budgets are 90.3, 6, 430 and 130 kB gzip', () => {
+  expect(BUDGETS).toEqual({ entryJs: 90.3, entryCss: 6, phaser: 430, codemirror: 130 })
 })
 
 // Checks sizes at or under every budget pass.
 test('overBudget finds nothing at or under each budget', () => {
-  expect(overBudget({ entryJs: 115, entryCss: 6, phaser: 430, codemirror: 130 })).toEqual([])
-  expect(overBudget({ entryJs: 104.7, entryCss: 4.1, phaser: 411.2, codemirror: 121.3 })).toEqual([])
+  expect(overBudget({ entryJs: 90.3, entryCss: 6, phaser: 430, codemirror: 130 })).toEqual([])
+  expect(overBudget({ entryJs: 88.3, entryCss: 4.1, phaser: 411.2, codemirror: 121.3 })).toEqual([])
 })
 
 // Checks each part over its budget is named with its size and its budget.
 test('overBudget names each part over its budget with both numbers', () => {
-  expect(overBudget({ entryJs: 115.1, entryCss: 6, phaser: 431, codemirror: 140.5 })).toEqual([
-    'First screen JavaScript is 115.1 kB gzip, over its 115 kB budget.',
+  expect(overBudget({ entryJs: 90.4, entryCss: 6, phaser: 431, codemirror: 140.5 })).toEqual([
+    'First screen JavaScript is 90.4 kB gzip, over its 90.3 kB budget.',
     'Phaser is 431 kB gzip, over its 430 kB budget.',
     'CodeMirror is 140.5 kB gzip, over its 130 kB budget.',
   ])
   expect(overBudget({ entryJs: 1, entryCss: 7, phaser: 1, codemirror: 1 })).toEqual(['First screen CSS is 7 kB gzip, over its 6 kB budget.'])
-})
-
-/** The Repo's screen module, as the manifest keys it. */
-const REPO = 'src/screens/RepoScreen.tsx'
-
-// A build where The Repo is reached only through a dynamic import and has its own chunk, as the game ships.
-const withRepo: Manifest = {
-  ...lazy,
-  'index.html': { ...lazy['index.html'], dynamicImports: [...(lazy['index.html'].dynamicImports ?? []), REPO] },
-  [REPO]: { file: 'assets/RepoScreen.js', isDynamicEntry: true, imports: ['index.html'] },
-}
-
-// Checks a build with The Repo in its own lazy chunk passes.
-test('repoChunkProblems finds nothing when The Repo loads later', () => {
-  expect(repoChunkProblems(withRepo, 'index.html')).toEqual([])
-  expect(heavyInEntry(withRepo, 'index.html')).toEqual([])
-})
-
-// Checks a build with no chunk for The Repo fails, since that means the screen was bundled into the first screen.
-test('repoChunkProblems names a Repo with no chunk of its own', () => {
-  expect(repoChunkProblems(lazy, 'index.html')).toEqual(['The Repo has no lazy chunk of its own.'])
-})
-
-// Checks a static import of The Repo from the first screen is caught, by the chunk check and the heavy check.
-test('repoChunkProblems names a Repo the first screen imports up front', () => {
-  const eager: Manifest = { ...withRepo, 'index.html': { ...withRepo['index.html'], imports: ['_shared.js', REPO] } }
-  expect(repoChunkProblems(eager, 'index.html')).toEqual(['The first screen loads The Repo up front.'])
-  expect(heavyInEntry(eager, 'index.html')).toEqual([REPO])
 })
 
 /** The sound recipes and player, as the manifest keys them. */
@@ -129,24 +104,79 @@ const withScreens: Manifest = {
   ...Object.fromEntries(Object.values(LAZY_SCREENS).map((path) => [path, { file: `assets/${path.split('/').pop()}.js`, isDynamicEntry: true, imports: ['index.html'] }])),
 }
 
+/** The Repo's screen module, as the manifest keys it. */
+const REPO = 'src/screens/RepoScreen.tsx'
+
 // Checks the check's list of lazy screens is the app's list of screen loaders, so a new lazy screen can't skip the check.
 test('LAZY_SCREENS names every screen the app loads later', () => {
   expect(Object.keys(LAZY_SCREENS).sort()).toEqual(Object.keys(SCREEN_LOADERS).sort())
   expect(LAZY_SCREENS.repo).toBe(REPO)
 })
 
-// Checks a build passes only when every lazy screen has its own chunk, and a missing one is named.
-test('everyLazyScreenHasItsOwnChunk', () => {
-  expect(lazyScreenProblems(withScreens, 'index.html')).toEqual([])
-  for (const [screen, path] of Object.entries(LAZY_SCREENS)) {
-    const { [path]: _gone, ...missing } = withScreens
-    expect(lazyScreenProblems(missing, 'index.html')).toEqual([`The ${screen} screen (${path}) has no lazy chunk of its own.`])
-  }
+// Checks every lazy screen has a name in plain words, with no code key like betweenFloors left in it.
+test('LAZY_SCREEN_NAMES reads as plain words', () => {
+  expect(LAZY_SCREEN_NAMES).toEqual({
+    map: 'the map screen',
+    fight: 'the fight screen',
+    typed: 'the typed screen',
+    report: 'the report screen',
+    reward: 'the reward screen',
+    shop: 'the shop screen',
+    rest: 'the rest screen',
+    betweenFloors: 'the between floors screen',
+    runEnd: 'the run end screen',
+    repo: 'The Repo',
+  })
 })
 
-// Checks a lazy screen the first screen imports up front is caught and named.
+// Checks a build passes only when every lazy screen has its own chunk, and a missing one is named in plain words with its path.
+test('everyLazyScreenHasItsOwnChunk', () => {
+  expect(lazyScreenProblems(withScreens, 'index.html')).toEqual([])
+  expect(heavyInEntry(withScreens, 'index.html')).toEqual([])
+  for (const [screen, path] of Object.entries(LAZY_SCREENS)) {
+    const { [path]: _gone, ...missing } = withScreens
+    const name = LAZY_SCREEN_NAMES[screen as keyof typeof LAZY_SCREENS]
+    expect(lazyScreenProblems(missing, 'index.html')).toEqual([`${name[0].toUpperCase()}${name.slice(1)} (${path}) has no lazy chunk of its own.`])
+  }
+  const { [LAZY_SCREENS.betweenFloors]: _between, ...noBetween } = withScreens
+  expect(lazyScreenProblems(noBetween, 'index.html')).toEqual(['The between floors screen (src/screens/BetweenFloorsScreen.tsx) has no lazy chunk of its own.'])
+  const { [REPO]: _repo, ...noRepo } = withScreens
+  expect(lazyScreenProblems(noRepo, 'index.html')).toEqual(['The Repo (src/screens/RepoScreen.tsx) has no lazy chunk of its own.'])
+})
+
+// Checks a lazy screen the first screen imports up front is caught and named, The Repo by the heavy check too.
 test('lazyScreenProblems names a screen the first screen imports up front', () => {
   const map = LAZY_SCREENS.map
   const eager: Manifest = { ...withScreens, 'index.html': { ...withScreens['index.html'], imports: ['_shared.js', map] } }
   expect(lazyScreenProblems(eager, 'index.html')).toEqual([`The first screen loads the map screen (${map}) up front.`])
+  const eagerRepo: Manifest = { ...withScreens, 'index.html': { ...withScreens['index.html'], imports: ['_shared.js', REPO] } }
+  expect(lazyScreenProblems(eagerRepo, 'index.html')).toEqual([`The first screen loads The Repo (${REPO}) up front.`])
+  expect(heavyInEntry(eagerRepo, 'index.html')).toEqual([REPO])
+})
+
+// Checks the searched piece of a text is its longest run free of the characters a bundler may escape, and that short code like break is not searched.
+test('searchablePiece skips escapable characters and short code', () => {
+  expect(searchablePiece('Return a new list of my heads with every "knot" taken out, in the same order.')).toBe('Return a new list of my heads with every ')
+  expect(searchablePiece('break')).toBeNull()
+  expect(searchablePiece('x = 5')).toBeNull()
+})
+
+// Checks the game's words are listed for the check: every challenge prompt, every bug report and every senior dev note line.
+test('GAME_WORDS lists every prompt, bug report and senior dev note', () => {
+  const labels = GAME_WORDS.map((word) => word.label)
+  for (const id of Object.keys(PYTHON_CHALLENGES)) expect(labels).toContain(`the ${id} challenge prompt`)
+  for (const bug of Object.keys(BUG_REPORTS)) expect(labels).toContain(`the ${bug} bug report`)
+  for (const key of Object.keys(SENIOR_DEV_NOTES)) expect(labels).toContain(`the senior dev's ${key} note`)
+  for (const word of GAME_WORDS) expect(word.text.length, word.label).toBeGreaterThanOrEqual(12)
+})
+
+// Checks the first screen's code passes with none of the game's words, and that a challenge prompt, a bug report fix line or a senior dev note is named with its file when it slips in, however the bundler quotes it.
+test('firstScreenHasNoChallengeWords', () => {
+  expect(gameWordsInEntry([{ file: 'assets/main.js', text: 'const a = "Debug Dungeon"; for (;;) { break }; let x = 5' }])).toEqual([])
+  const prompt = PYTHON_CHALLENGES['hydra-1'].prompt
+  expect(gameWordsInEntry([{ file: 'assets/main.js', text: `x(${JSON.stringify(prompt)})` }])).toEqual(['assets/main.js carries the hydra-1 challenge prompt.'])
+  const fix = BUG_REPORTS.offByOneSpider.fix
+  expect(gameWordsInEntry([{ file: 'assets/main.js', text: 'ok' }, { file: 'assets/shared.js', text: `y('${fix}')` }])).toEqual(['assets/shared.js carries the offByOneSpider bug report.'])
+  const note = SENIOR_DEV_NOTES['map-first'].lines[1]
+  expect(gameWordsInEntry([{ file: 'assets/main.js', text: `z(${JSON.stringify(note)})` }])).toEqual(["assets/main.js carries the senior dev's map-first note."])
 })

@@ -1,12 +1,13 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
+ * Version: 1.2
  * Intent: The rules of a typed round: which challenge the player is on, what a wrong answer costs, how many checks are left, hints, and the clean-code bonuses the fight earns.
- * Decision: Every function is pure and returns a new state, so the screens and the game flow can replay a fight in tests. A wrong answer costs one hit per attempt by default (TYPED_DAMAGE_RULE); the per-failed-test rule stays available as one setting if playtests call for it.
+ * Decision: Every function is pure and returns a new state, so the screens and the game flow can replay a fight in tests. A wrong answer costs one hit per attempt by default (TYPED_DAMAGE_RULE); the per-failed-test rule stays available as one setting if playtests call for it. Version 1.2 (stage 5): the rules read the words-free CHALLENGE_RULES table (tier, damage and check counts), never the full challenges, so the reducer that imports this file keeps the challenge words out of the first screen; behaviorText still takes a full challenge, which only the typed screen has.
  */
+import { CHALLENGE_RULES } from '../challenges/rules.ts'
+import type { ChallengeRules } from '../challenges/rules.ts'
 import type { Challenge } from '../challenges/types.ts'
-import { PYTHON_CHALLENGES } from '../challenges/python/index.ts'
 import type { RoundResult } from '../runner/types.ts'
 import type { AnyBugId } from './bugs.ts'
 import type { Room } from './floor.ts'
@@ -43,16 +44,16 @@ export interface TypedFightState {
   status: 'playing' | 'won' | 'lost'
 }
 
-// Looks up a challenge by id and fails loudly if a room names one that does not exist.
-function challengeFor(id: string): Challenge {
-  const challenge = PYTHON_CHALLENGES[id]
+// Looks up a challenge's rules by id and fails loudly if a room names one that does not exist.
+function challengeFor(id: string): ChallengeRules {
+  const challenge = CHALLENGE_RULES[id]
   if (challenge === undefined) throw new Error(`Unknown challenge id: ${id}`)
   return challenge
 }
 
 // Counts every value test and behavior check a challenge has.
-function totalChecks(challenge: Challenge): number {
-  return challenge.valueTests.length + challenge.behaviorChecks.length
+function totalChecks(challenge: ChallengeRules): number {
+  return challenge.tests + challenge.behaviors
 }
 
 // Starts a typed fight on a room's first challenge; a room with no bug is posed by the senior dev.
@@ -77,7 +78,7 @@ export function startTypedFight(room: Room, player: { hp: number; maxHp: number 
 }
 
 // Returns the damage a result costs: none for a pass, one hit for a round that never reached the tests, otherwise by the rule.
-function damageFor(result: RoundResult, challenge: Challenge, rule: TypedDamageRule): number {
+function damageFor(result: RoundResult, challenge: ChallengeRules, rule: TypedDamageRule): number {
   if (result.status === 'passed') return 0
   if (result.status !== 'failed' || rule === 'perAttempt') return challenge.damageOnFail
   const failed = result.tests.filter((t) => !t.passed).length + result.behavior.filter((b) => !b.passed).length
@@ -131,9 +132,9 @@ export function checksLeft(state: TypedFightState): number {
   const current = challengeFor(state.challengeIds[state.index])
   const last = state.attempts > 0 ? state.last : null
   if (last === null || last.status !== 'failed') return totalChecks(current) + later
-  const failedTests = last.tests.length === 0 ? current.valueTests.length : last.tests.filter((t) => !t.passed).length
+  const failedTests = last.tests.length === 0 ? current.tests : last.tests.filter((t) => !t.passed).length
   const failedBehavior =
-    last.behavior.length === 0 ? current.behaviorChecks.length : last.behavior.filter((b) => !b.passed).length
+    last.behavior.length === 0 ? current.behaviors : last.behavior.filter((b) => !b.passed).length
   return failedTests + failedBehavior + later
 }
 

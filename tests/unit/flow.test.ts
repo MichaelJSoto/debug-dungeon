@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, banking, settings, the perks a run starts with and buying them, and passing a typed room in a browser that can't run Python.
- * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results.
+ * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that.
  */
+import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
 import type { SaveData } from '../../src/core/save.ts'
@@ -748,4 +749,11 @@ test('the e2e moves finish a first day with its typed rooms passed', () => {
   }
   expect(s).toMatchObject({ screen: 'runEnd', outcome: 'won', banked: 10 })
   expect(s.save.provedTiers).toEqual([])
+})
+
+// Checks the reducer imports the words-free rules table and never the full challenges, so the challenge words stay out of the first screen.
+test('the reducer reads only CHALLENGE_RULES', () => {
+  const source = readFileSync(new URL('../../src/game/flow.ts', import.meta.url), 'utf8')
+  expect(source).toMatch(/import \{ CHALLENGE_RULES \} from '\.\.\/challenges\/rules\.ts'/)
+  expect(source).not.toMatch(/^import (?!type\b).*challenges\/python/m)
 })
