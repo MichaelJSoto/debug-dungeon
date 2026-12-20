@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: Checks the sandboxed Python runner's walls in Node, and the behavior checks through it (usesTry, noGlobal, callsFunction by any load of the callee's name outside nested defs and lambdas, usesLoop counting comprehensions, and a check's why line carried into the result): a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no route through gc to the Pyodide API, an interrupt that keeps working after each of the named attack rounds (and the terminate path for a finalizer chain the reset does not stop), no network, and fresh state after the listed tampering rounds.
- * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes.
+ * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes. Version 1.4 (stage 5): bottomless recursion is a RecursionError on the same worker (and a round that raises the limit itself and overflows the stack costs only that round), files a round writes in /scratch, /tmp, the home folder or anywhere else outside /lib never reach the next round, even after the round tampers with those folders, and a value test's files are written for the player's code to open; rounds with a made-up challenge go straight to a worker thread, since the runner only knows the real challenges.
  */
 import { afterEach, describe, expect, test } from 'vitest'
 import { Worker } from 'node:worker_threads'
@@ -11,6 +11,10 @@ import { createPythonRunner } from '../../src/runner/pythonRunner.ts'
 import type { PythonRunner, RunnerWorker } from '../../src/runner/pythonRunner.ts'
 import { BLOCKED_MESSAGE, TIMEOUT_MESSAGE } from '../../src/runner/messages.ts'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
+import { PLAYER_RECURSION_LIMIT } from '../../src/runner/sandboxCore.ts'
+import type { WorkerReply } from '../../src/runner/sandboxCore.ts'
+import type { Challenge } from '../../src/challenges/types.ts'
+import type { RoundResult } from '../../src/runner/types.ts'
 
 const THREAD = new URL('./support/sandboxThread.ts', import.meta.url)
 const SPIDER = PYTHON_CHALLENGES['spider-range']
@@ -610,5 +614,194 @@ describe('floor 2 behavior checks', { timeout: 60_000 }, () => {
     const result = await r.run('hydra-1', UNTANGLE_COMPREHENSION)
     expect(result.behavior).toEqual([{ kind: 'usesLoop', passed: true }])
     expect(result.status).toBe('passed')
+  })
+})
+
+/** A round that writes a file in the scratch folder, in /tmp and in the home folder, each by its own path. */
+const WRITES_THREE_FILES = [
+  'import os',
+  'for path in ("/scratch/a.txt", "/tmp/b.txt", os.path.expanduser("~/c.txt")):',
+  '    with open(path, "w") as f:',
+  '        f.write("left behind")',
+  'print("wrote")',
+].join('\n')
+
+/** A round that prints which of the three files above it can still see. */
+const SEES_THREE_FILES = [
+  'import os',
+  'paths = ("/scratch/a.txt", "/tmp/b.txt", os.path.expanduser("~/c.txt"))',
+  'print([p for p in paths if os.path.exists(p)])',
+].join('\n')
+
+/** A round that leaves the writable folders in a mess: a 0-permission folder in /tmp, the home folder swapped for a link to /lib, a new top-level folder and a file in /dev/shm. */
+const TAMPERS_WITH_FOLDERS = [
+  'import os',
+  'os.makedirs("/tmp/locked/inner")',
+  'open("/tmp/locked/inner/x.txt", "w").write("x")',
+  'os.chmod("/tmp/locked/inner", 0)',
+  'os.chmod("/tmp/locked", 0)',
+  'home = os.path.expanduser("~")',
+  'os.rmdir(home)',
+  'os.symlink("/lib", home)',
+  'os.mkdir("/stash")',
+  'open("/stash/note.txt", "w").write("x")',
+  'open("/dev/shm/note.txt", "w").write("x")',
+  'os.chmod("/tmp", 0)',
+  'print("done")',
+].join('\n')
+
+/** A round that reports what it finds after the tampering round: the home folder's kind, what /tmp and /dev/shm hold, whether /stash is there, whether /lib still has the standard library, and whether /tmp can be written. */
+const LOOKS_AFTER_TAMPERING = [
+  'import os',
+  'home = os.path.expanduser("~")',
+  'open("/tmp/ok.txt", "w").write("ok")',
+  'print(os.path.islink(home), os.path.isdir(home), os.listdir(home), sorted(os.listdir("/tmp")), os.listdir("/dev/shm"), os.path.exists("/stash"), os.path.isdir("/lib/python3.14"))',
+].join('\n')
+
+/** A round that raises the limit itself and recurses through repr, which goes through C on every call and so overflows the WebAssembly stack quickly. */
+const OVERFLOWS_THE_STACK = [
+  'import sys',
+  'sys.setrecursionlimit(10_000_000)',
+  'class Deeper:',
+  '    # Shows itself by showing another Deeper, forever.',
+  '    def __repr__(self):',
+  '        return repr(Deeper())',
+  'repr(Deeper())',
+].join('\n')
+
+/** A made-up function round whose two tests each read a file the harness writes for them, by the name passed in. */
+const READS_LOG: Challenge = {
+  id: 'test-reads-log',
+  tier: 7,
+  bug: 'test',
+  prompt: 'Return the lines in the file.',
+  entry: { kind: 'function', name: 'lines' },
+  valueTests: [
+    { args: ['log.txt'], expected: ['a', 'b'], files: { 'log.txt': 'a\nb' } },
+    { args: ['log.txt'], expected: ['a', 'b'], files: { 'log.txt': 'a\nb' } },
+  ],
+  behaviorChecks: [],
+  reference: 'def lines(path):\n    with open(path) as f:\n        return f.read().split("\\n")',
+  wrongAnswers: [],
+  hints: { syntax: '', full: '' },
+  damageOnFail: 1,
+}
+
+/** An answer that reads the file and then deletes it, so the second test passes only if the harness writes the file again before it. */
+const READS_THEN_DELETES = ['import os', 'def lines(path):', '    with open(path) as f:', '        text = f.read()', '    os.remove(path)', '    return text.split("\\n")'].join('\n')
+
+/** A worker thread driven directly, for rounds with a challenge the runner doesn't know. */
+interface DirectThread {
+  run(challenge: Challenge, code: string): Promise<RoundResult>
+  close(): Promise<number>
+}
+
+// Boots a sandbox worker thread and returns a way to run rounds on it one at a time; a reply that isn't a result fails the round.
+async function directThread(): Promise<DirectThread> {
+  const thread = new Worker(THREAD)
+  const waiting = new Map<number, (reply: WorkerReply) => void>()
+  let next = 0
+  await new Promise<void>((resolve, reject) => {
+    thread.on('message', (reply: WorkerReply) => {
+      if (reply.type === 'ready') resolve()
+      else if (reply.type === 'bootFailed') reject(new Error(reply.message))
+      else waiting.get(reply.id)?.(reply)
+    })
+    thread.postMessage({ type: 'boot', interrupt: new SharedArrayBuffer(4) })
+  })
+  return {
+    run(challenge, code) {
+      next += 1
+      const id = next
+      return new Promise((resolve, reject) => {
+        waiting.set(id, (reply) => (reply.type === 'result' ? resolve(reply.result) : reject(new Error(`${reply.type}: ${JSON.stringify(reply)}`))))
+        thread.postMessage({ type: 'run', id, challenge, code })
+      })
+    },
+    close: () => thread.terminate(),
+  }
+}
+
+describe('recursion and files', { timeout: 60_000 }, () => {
+  // Checks that a missing base case is a normal RecursionError and the same worker passes the next round.
+  test('bottomlessRecursionIsARecursionError', async () => {
+    const r = await startRunner()
+    const result = await r.run('spider-range', 'def f():\n    return f()\nf()')
+    expect(result.status).toBe('error')
+    expect(result.error?.name).toBe('RecursionError')
+    expect(result.error?.line).toBe(2)
+    expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
+    expect(workersMade).toBe(2)
+  })
+
+  // Checks that the player's code sees the player's limit, which is the number this stage measured and set.
+  test('the player code runs under PLAYER_RECURSION_LIMIT', async () => {
+    const r = await startRunner()
+    const result = await r.run('spider-range', 'import sys\nprint(sys.getrecursionlimit())')
+    expect(result.stdout).toBe(`${PLAYER_RECURSION_LIMIT}\n`)
+    expect(PLAYER_RECURSION_LIMIT).toBeGreaterThanOrEqual(100)
+    expect(PLAYER_RECURSION_LIMIT).toBeLessThanOrEqual(400)
+  })
+
+  // Checks the backstop: a round that raises the limit itself and recurses until the stack overflows costs only that round, and the spare runs the next one.
+  test('a round that raises the limit and overflows the stack costs only that round', async () => {
+    const r = await startRunner()
+    const code = OVERFLOWS_THE_STACK
+    await expect(r.run('spider-range', code)).rejects.toThrow()
+    expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
+    expect(workersMade).toBe(3)
+  })
+
+  // Checks that files written in the scratch folder, /tmp and the home folder in one round are gone in the next.
+  test('filesDoNotOutliveARound', async () => {
+    const r = await startRunner()
+    const wrote = await r.run('spider-range', WRITES_THREE_FILES)
+    expect(wrote.error).toBeUndefined()
+    expect(wrote.stdout).toBe('wrote\n')
+    const seen = await r.run('spider-range', SEES_THREE_FILES)
+    expect(seen.stdout).toBe('[]\n')
+    expect(workersMade).toBe(2)
+  })
+
+  // Checks Review Focus 2: a 5 MB file in /tmp is gone the next round, the reset still works, and the round after it is quick.
+  test('aHugeTmpFileIsCleared', async () => {
+    const r = await startRunner()
+    const big = await r.run('spider-range', 'with open("/tmp/huge.bin", "wb") as f:\n    f.write(b"x" * 5_000_000)\nprint("big")')
+    expect(big.stdout).toBe('big\n')
+    const start = performance.now()
+    const after = await r.run('spider-range', 'import os\nprint(os.listdir("/tmp"))')
+    expect(performance.now() - start).toBeLessThan(500)
+    expect(after.stdout).toBe('[]\n')
+    expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
+    expect(workersMade).toBe(2)
+  })
+
+  // Checks that locked folders, a home folder swapped for a link to /lib, a new top-level folder and a file in /dev/shm are all put back, the standard library is left alone, and the reset never fails.
+  test('folders a round tampers with are put back', async () => {
+    const r = await startRunner()
+    const tamper = await r.run('spider-range', TAMPERS_WITH_FOLDERS)
+    expect(tamper.error).toBeUndefined()
+    expect(tamper.stdout).toBe('done\n')
+    const after = await r.run('spider-range', LOOKS_AFTER_TAMPERING)
+    expect(after.error).toBeUndefined()
+    expect(after.stdout).toBe("False True [] ['ok.txt'] ['tmp'] False True\n")
+    expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
+    expect(workersMade).toBe(2)
+  })
+
+  // Checks that a value test's files are written into the scratch folder before that test, so open("log.txt") reads them, even after the first test deleted its copy, and that the next round starts in an empty scratch folder.
+  test('valueTestFilesAreWritten', async () => {
+    const thread = await directThread()
+    try {
+      const reference = await thread.run(READS_LOG, READS_LOG.reference)
+      expect(reference.status).toBe('passed')
+      expect(reference.tests.map((t) => t.got)).toEqual(["['a', 'b']", "['a', 'b']"])
+      const deletes = await thread.run(READS_LOG, READS_THEN_DELETES)
+      expect(deletes.status).toBe('passed')
+      const fresh = await thread.run(READS_LOG, 'import os\nprint(os.listdir("."), os.getcwd())\ndef lines(path):\n    return []')
+      expect(fresh.stdout).toBe('[] /scratch\n')
+    } finally {
+      await thread.close()
+    }
   })
 })

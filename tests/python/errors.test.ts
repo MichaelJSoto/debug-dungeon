@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Checks how the harness reports trouble in the player's code: syntax errors, exceptions, blocked imports, missing functions, runaway output and behavior checks.
- * Decision: A tiny made-up challenge drives most cases so each test isolates one rule, and plainError is checked directly because its lines are also the Rubber Duck's words.
+ * Version: 1.2
+ * Intent: Checks how the harness reports trouble in the player's code: syntax errors, exceptions, blocked imports, missing functions, runaway output, behavior checks, and recursion that never stops.
+ * Decision: A tiny made-up challenge drives most cases so each test isolates one rule, and plainError is checked directly because its lines are also the Rubber Duck's words. Version 1.2 (stage 5): the player's recursion limit is checked from inside the player's own code, at the top level and inside a function the harness calls, and the harness's own limit is read back after the round.
  */
 import { beforeAll, describe, expect, test } from 'vitest'
 import { loadPyodide } from 'pyodide'
@@ -11,6 +11,7 @@ import type { PyodideInterface } from 'pyodide'
 import type { Challenge } from '../../src/challenges/types.ts'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 import { plainError, runChallenge } from '../../src/runner/harness.ts'
+import { PLAYER_RECURSION_LIMIT } from '../../src/runner/sandboxCore.ts'
 
 let py: PyodideInterface
 
@@ -114,6 +115,57 @@ describe('errors in the player code', () => {
     const result = await runChallenge(py, printHi, 'print(leftover)')
     expect(result.status).toBe('error')
     expect(result.error?.name).toBe('NameError')
+  })
+})
+
+/** Python that prints how deep a plain recursion got before Python stopped it with a RecursionError. */
+const DEPTH_REACHED = ['def deeper(n):', '    try:', '        return deeper(n + 1)', '    except RecursionError:', '        return n', 'print(deeper(0))'].join('\n')
+
+/** A function round whose one test calls depth() with no values, for how deep a call made by the harness can go. */
+const callDepth: Challenge = {
+  ...printHi,
+  id: 'test-call-depth',
+  entry: { kind: 'function', name: 'depth' },
+  valueTests: [{ args: [], expected: 0 }],
+  reference: 'def depth():\n    return 0',
+}
+
+describe('recursion in the player code', () => {
+  // Checks that recursion at the top level of the player's code stops just short of the player's limit, not Python's default of 1000.
+  test('top-level recursion stops at the player limit', async () => {
+    const result = await runChallenge(py, printHi, DEPTH_REACHED)
+    const depth = Number(result.stdout.trim())
+    expect(depth).toBeLessThan(PLAYER_RECURSION_LIMIT)
+    expect(depth).toBeGreaterThan(PLAYER_RECURSION_LIMIT - 20)
+  })
+
+  // Checks that a function the harness calls for a value test runs under the player's limit too.
+  test('a function the harness calls runs under the player limit', async () => {
+    const code = DEPTH_REACHED.replace('print(deeper(0))', 'def depth():\n    return deeper(0)')
+    const result = await runChallenge(py, callDepth, code)
+    const depth = Number(result.tests[0].got)
+    expect(depth).toBeLessThan(PLAYER_RECURSION_LIMIT)
+    expect(depth).toBeGreaterThan(PLAYER_RECURSION_LIMIT - 20)
+  })
+
+  // Checks that a missing base case is a RecursionError on the player's own line, and that the harness's own limit is back afterwards.
+  test('bottomless recursion is a RecursionError and the harness limit is put back', async () => {
+    const before = py.runPython('import sys\nsys.getrecursionlimit()') as number
+    const result = await runChallenge(py, printHi, 'def f():\n    return f()\nf()')
+    expect(result.status).toBe('error')
+    expect(result.error?.name).toBe('RecursionError')
+    expect(result.error?.line).toBe(2)
+    expect(py.runPython('sys.getrecursionlimit()')).toBe(before)
+  })
+
+  // Checks that an exception whose own message recurses forever is still reported as the player's error, instead of breaking the harness.
+  test('an exception whose message recurses forever is still reported', async () => {
+    const code = 'class Loud(Exception):\n    def __str__(self):\n        return str(self)\nraise Loud()'
+    const result = await runChallenge(py, printHi, code)
+    expect(result.status).toBe('error')
+    expect(result.error?.name).toBe('Loud')
+    expect(result.error?.line).toBe(4)
+    expect(result.error?.message).toBe("<a message that can't be shown>")
   })
 })
 

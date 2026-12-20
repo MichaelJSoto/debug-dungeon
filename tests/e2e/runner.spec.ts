@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.0
- * Intent: Browser checks for the sandboxed Python runner: isolation, a passing round, the loop timeout, capped output, blocked modules, no network, the CSP stopping JavaScript built from a string, and no state carried between rounds.
- * Decision: Every check drives the real worker through the bare runner test page under vite preview, with the site's real headers, and any console error (a CSP block or a 404) fails the test.
+ * Version: 1.1
+ * Intent: Browser checks for the sandboxed Python runner: isolation, a passing round, the loop timeout, capped output, blocked modules, no network, the CSP stopping JavaScript built from a string, no state carried between rounds, and bottomless recursion ending as a RecursionError.
+ * Decision: Every check drives the real worker through the bare runner test page under vite preview, with the site's real headers, and any console error (a CSP block or a 404) fails the test. Version 1.1 (stage 5): the recursion check runs in every browser project that runs this spec (Chrome, Safari's WebKit on a phone, Firefox), since stack sizes differ by browser; its waits are spelled out because it was written where no browser could run it.
  */
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -111,4 +111,15 @@ test('state does not leak between runs', async ({ page }) => {
   const result = await page.evaluate(() => window.dungeon.run('spider-range', 'print(secret)'))
   expect(result.status).toBe('error')
   expect(result.error?.name).toBe('NameError')
+})
+
+// Checks that a missing base case ends as a normal RecursionError in this browser, so the worker survived its own stack, and that the next round passes on it.
+test('recursionErrorKeepsWorkerAlive', async ({ page }) => {
+  test.setTimeout(60_000)
+  const recursion = await page.evaluate(() => window.dungeon.run('spider-range', 'def f():\n    return f()\nf()'))
+  expect(recursion.status).toBe('error')
+  expect(recursion.error?.name).toBe('RecursionError')
+  expect(recursion.error?.line).toBe(2)
+  const next = await page.evaluate((code) => window.dungeon.run('spider-range', code), REFERENCE)
+  expect(next.status).toBe('passed')
 })

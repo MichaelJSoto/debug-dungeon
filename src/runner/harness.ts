@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.0
+ * Version: 1.1
  * Intent: Runs a player's answer against a typed challenge through harness.py in Pyodide, and holds the Rubber Duck's plain-words error lines.
- * Decision: harness.py is compiled once per Pyodide instance and run with the builtin exec into a fresh namespace, then reused until resetHarness asks for a new one, so loading it never goes through Python code a round could have changed; it talks only in JSON text. The ?raw import type-checks in both tsconfigs through the vite/client reference below.
+ * Decision: harness.py is compiled once per Pyodide instance and run with the builtin exec into a fresh namespace, then reused until resetHarness asks for a new one, so loading it never goes through Python code a round could have changed; it talks only in JSON text. The ?raw import type-checks in both tsconfigs through the vite/client reference below. Version 1.1 (stage 5): every round runs in a fresh scratch folder made and removed here from JavaScript, and harness.py gets the player's recursion limit and the scratch path in its payload; the limit lives here because the sandbox core imports this file, and the core re-exports it.
  */
 /// <reference types="vite/client" />
 import type { PyodideInterface } from 'pyodide'
@@ -11,7 +11,17 @@ import type { PyCallable, PyProxy } from 'pyodide/ffi'
 import type { Challenge } from '../challenges/types.ts'
 import type { RoundResult } from './types.ts'
 import { BLOCKED_MESSAGE } from './messages.ts'
+import { SCRATCH, enterScratch, fsOf, leaveScratch } from './files.ts'
 import harnessSource from './harness.py?raw'
+
+/**
+ * The recursion limit while the player's code runs (the harness's own code keeps the interpreter's). Measured Dec 20 in real
+ * Pyodide 314.0.8 under Node 22: a plain bottomless recursion stays a RecursionError up to a limit of 6,258 on Node's main
+ * thread (and past 19,962 in a worker thread), and one that goes through C on every call (repr) up to 1,718. Browsers and
+ * phones have smaller stacks than Node, so the limit is half the lowest Node figure, capped at 400; every tier 7 answer
+ * needs a depth under 20.
+ */
+export const PLAYER_RECURSION_LIMIT = 400
 
 /** The full text of harness.py, for the worker to load. */
 export const HARNESS_SOURCE: string = harnessSource
@@ -112,7 +122,7 @@ export function resetHarness(py: PyodideInterface): void {
   }
 }
 
-// Runs the player's code against the challenge in a fresh Python namespace and returns the round result; the harness itself is reused until resetHarness.
+// Runs the player's code against the challenge in a fresh Python namespace, inside a fresh scratch folder that is removed afterwards, and returns the round result; the harness itself is reused until resetHarness.
 export async function runChallenge(py: PyodideInterface, challenge: Challenge, code: string): Promise<RoundResult> {
   const payload = JSON.stringify({
     code,
@@ -120,8 +130,18 @@ export async function runChallenge(py: PyodideInterface, challenge: Challenge, c
     valueTests: challenge.valueTests,
     behaviorChecks: challenge.behaviorChecks,
     blockedMessage: BLOCKED_MESSAGE,
+    recursionLimit: PLAYER_RECURSION_LIMIT,
+    scratch: SCRATCH,
   })
-  const result = JSON.parse(harnessFor(py)(payload) as string) as RoundResult
+  const fs = fsOf(py)
+  const back = enterScratch(fs)
+  let text: string
+  try {
+    text = harnessFor(py)(payload) as string
+  } finally {
+    leaveScratch(fs, back)
+  }
+  const result = JSON.parse(text) as RoundResult
   if (result.error) {
     result.error.plain = result.status === 'blocked' ? BLOCKED_MESSAGE : plainError(result.error.name, result.error.line)
   }
