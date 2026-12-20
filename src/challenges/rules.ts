@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.1
+ * Version: 1.2
  * Intent: The rules of every typed challenge with none of its words: who poses it, the concept tier it proves, what a miss costs and how many checks it has. The game flow and the typed fight rules read this table.
- * Decision: The reducer sits in the first screen's download, so it must not carry the challenges' prompts, hints and answers; the full challenges load with the typed screen instead. This table is written by hand next to them, and a shape test holds it to the same ids and numbers, so a new challenge that is missing here, or a changed tier or damage, fails CI. tests counts value tests and behaviors counts behavior checks, which is all checksLeft needs. Version 1.1 (stage 5): floor 3's six tier 7 challenges join the table.
+ * Decision: The reducer sits in the first screen's download, so it must not carry the challenges' prompts, hints and answers; the full challenges load with the typed screen instead. This table is written by hand next to them, and a shape test holds it to the same ids and numbers, so a new challenge that is missing here, or a changed tier or damage, fails CI. tests counts value tests and behaviors counts behavior checks, which is all checksLeft needs. Version 1.1 (stage 5): floor 3's six tier 7 challenges join the table. Version 1.2 (stage 5 fix round 1): leak-2 has five value tests, the new one keeping names with tmp_ in the middle.
  */
 import type { Challenge } from './types.ts'
 
@@ -29,6 +29,6 @@ export const CHALLENGE_RULES: Record<string, ChallengeRules> = {
   'golem-parts': { id: 'golem-parts', tier: 7, bug: 'boilerplateGolem', damageOnFail: 7, tests: 4, behaviors: 1 },
   'ghost-lines': { id: 'ghost-lines', tier: 7, bug: 'danglingFileGhost', damageOnFail: 7, tests: 4, behaviors: 1 },
   'leak-1': { id: 'leak-1', tier: 7, bug: 'memoryLeak', damageOnFail: 5, tests: 3, behaviors: 1 },
-  'leak-2': { id: 'leak-2', tier: 7, bug: 'memoryLeak', damageOnFail: 5, tests: 4, behaviors: 1 },
+  'leak-2': { id: 'leak-2', tier: 7, bug: 'memoryLeak', damageOnFail: 5, tests: 5, behaviors: 1 },
   'leak-3': { id: 'leak-3', tier: 7, bug: 'memoryLeak', damageOnFail: 5, tests: 4, behaviors: 1 },
 }

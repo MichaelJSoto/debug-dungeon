@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.5
+ * Version: 1.6
  * Intent: The language-neutral shape of a typed challenge: what the player is asked, how an answer is tested, and the hints and wrong answers that go with it.
- * Decision: Types say nothing about Python; each language's runner decides how to call an entry and how to check a behavior, so later languages reuse this format unchanged. A behavior check may carry its own why line, which the runner echoes into its result row so the screen can say why a failed rule matters. Version 1.3 (stage 5): a value test may carry files, name to text, that the runner writes into the round's scratch folder (the working folder) just before that test, so args can name a file by its name. Version 1.4 (stage 5 fix round 1): the files comment says that a printed-output challenge writes every test's files before its one program run, so its tests' file names must not clash. Version 1.5 (stage 5): three tier 7 rules join the checks: usesRecursion (the named function calls itself), usesComprehension (any comprehension or generator expression) and usesWith (a with statement that opens something).
+ * Decision: Types say nothing about Python; each language's runner decides how to call an entry and how to check a behavior, so later languages reuse this format unchanged. A behavior check may carry its own why line, which the runner echoes into its result row so the screen can say why a failed rule matters. Version 1.3 (stage 5): a value test may carry files, name to text, that the runner writes into the round's scratch folder (the working folder) just before that test, so args can name a file by its name. Version 1.4 (stage 5 fix round 1): the files comment says that a printed-output challenge writes every test's files before its one program run, so its tests' file names must not clash. Version 1.5 (stage 5): three tier 7 rules join the checks: usesRecursion (the named function calls itself), usesComprehension (any comprehension or generator expression) and usesWith (any with statement). Version 1.6 (stage 5 fix round 1): usesWith passes any with statement, including one around a file opened earlier, since that with still closes it.
  */
 
 /**

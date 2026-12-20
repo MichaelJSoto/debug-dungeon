@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.0
+ * Version: 1.1
  * Intent: The Memory Leak boss's three typed rounds, one per tier 7 concept: read a file's first line with with, keep what's still used with a comprehension, and count leaks in boxes inside boxes with recursion.
- * Decision: All three rounds are tier 7, so beating the Leak proves tier 7 if the floor's elite didn't. A miss costs 5 here; the rising flood (5, 7, 9) is the typed bug's own rule, not the challenges'. Each round's check carries a why line in the Leak's voice, since a right answer written the long way is the leak this boss is about. Objects are plain names, so the comprehension round needs no dicts. The recursion round tests a box three lists deep, so a fixed number of nested loops can't pass it, and its wrong answers are the top level only count and a self call whose count is thrown away.
+ * Decision: All three rounds are tier 7, so beating the Leak proves tier 7 if the floor's elite didn't. A miss costs 5 here; the rising flood (5, 7, 9) is the typed bug's own rule, not the challenges'. Each round's check carries a why line in the Leak's voice, since a right answer written the long way is the leak this boss is about. Objects are plain names, so the comprehension round needs no dicts. The recursion round tests a box three lists deep, so a fixed number of nested loops can't pass it, and its wrong answers are the top level only count and a self call whose count is thrown away. Version 1.1 (stage 5 fix round 1): the comprehension round tests names with tmp_ in the middle, which must be kept, so a filter that drops any name holding tmp_ anywhere can't pass.
  */
 import type { Challenge } from '../types.ts'
 
@@ -65,6 +65,7 @@ export const MEMORY_LEAK_CHALLENGES: Record<string, Challenge> = {
       { args: [['tmp_cache', 'player', 'tmp_save', 'map']], expected: ['player', 'map'] },
       { args: [['tmp_a', 'tmp_b']], expected: [] },
       { args: [['tmp', 'temp_notes', 'tmp_']], expected: ['tmp', 'temp_notes'] },
+      { args: [['old_tmp_x', 'tmp_log', 'my_tmp_']], expected: ['old_tmp_x', 'my_tmp_'] },
     ],
     behaviorChecks: [{ kind: 'usesComprehension', why: LOOP_WHY }],
     reference: ['def still_used(objects):', '    return [name for name in objects if not name.startswith("tmp_")]'].join('\n'),
