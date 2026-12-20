@@ -1,14 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.0
+ * Version: 1.1
  * Intent: The Recursion Wraith's floor 3 elite typed round: count how many copies one hit makes, by having copies() call itself on half the size until a base case stops it.
- * Decision: One challenge, tier 7 (recursion), with a usesRecursion check that carries the spec's why line, so a loop that gets every value right is caught by the rule and told why. Tests take 0 and 1 (both base cases) and 8 and 10, which halve to the same count, so size - 1 with a right base case still fails on counts. The missing base case recurses forever on 0 // 2, so it ends in a RecursionError under the player's limit, the Duck's showcase mistake.
+ * Decision: One challenge, tier 7 (recursion), with a usesRecursion check that carries the spec's why line, so a loop that gets every value right is caught by the rule and told why. Tests take 0 and 1 (both base cases) and 8 and 10, which halve to the same count, so size - 1 with a right base case still fails on counts. The missing base case recurses forever on 0 // 2, so it ends in a RecursionError under the player's limit, the Duck's showcase mistake. Version 1.1 (stage 5, Task 12 fix round 1): a miss costs 5, down from 7, so floor 3 is hard but not a wall in the balance runs.
  */
 import type { Challenge } from '../types.ts'
 
 /** What a failed test costs on a floor 3 elite. */
-const WRAITH_DAMAGE = 7
+const WRAITH_DAMAGE = 5
 
 /** Why the Wraith asks copies() to call itself, shown under its failed usesRecursion rule and given for the loop wrong answer. */
 const LOOP_WHY = 'The Wraith only stops for a base case. Make copies() call itself.'

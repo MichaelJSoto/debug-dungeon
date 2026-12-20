@@ -10,7 +10,7 @@ You play an intern on their first day, sent into the company's buggy codebase. T
 
 ## Status
 
-Stage 5, version 0.5.0: a run is now three floors long. Beat the Spaghetti Code Hydra and go down to floor 3, where the Stack Overflow Ogre piles plates on you until they topple, the Heisenbug makes your print cards miss whenever it vanishes, and tougher copies of the floor 2 bugs wait. Its typed elites (the Recursion Wraith, the Boilerplate Golem and the Dangling File Ghost) and its boss, the Memory Leak, whose misses cost more each time, test recursion, list comprehensions and `with` blocks, and three new cards teach the same ideas in the card fights. Every shop now sells the Rubber Duck: after a failed typed round, ask the duck and it explains what went wrong in plain words, quoting the line of your code that Python stopped on, from hand-written lines with no network call. Every screen past the title now loads in the background, so the first screen downloads about a fifth less than in stage 4.
+Stage 5, version 0.5.0: a run is now three floors long. Beat the Spaghetti Code Hydra and go down to floor 3, where the Stack Overflow Ogre piles plates on you until they topple, the Heisenbug makes your print cards miss whenever it vanishes, and the Indentation Imp and the Race Condition Rats follow you down from floor 2. Its typed elites (the Recursion Wraith, the Boilerplate Golem and the Dangling File Ghost) and its boss, the Memory Leak, whose misses cost more each time, test recursion, list comprehensions and `with` blocks, and three new cards teach the same ideas in the card fights. Every shop now sells the Rubber Duck: after a failed typed round, ask the duck and it explains what went wrong in plain words, quoting the line of your code that Python stopped on, from hand-written lines with no network call. Every screen past the title now loads in the background, so the first screen downloads about a fifth less than in stage 4.
 
 - **Stage 1** built the rules: the seeded random number generator, the card fight rules, run state and Bug Bounty, floor generation with the fixed tutorial floor, the typed challenges, the sandboxed Python runner and the browser save.
 - **Stage 2** added every screen: the title and settings, the floor map, card fights in a sketched arena, typed rounds with a code editor and test list, the bug report, rewards, the shop, rest, the end of a run and the tutorial notes, in paper and after hours themes, with high contrast, text up to 1.5 times and reduced motion. Nothing has a countdown: typed challenges solved within a minute earn a small speed bonus, and taking longer costs nothing.
@@ -61,7 +61,7 @@ npm run preview
 npm test
 ```
 
-Runs the unit tests and the Python tests in Node, and the screen tests in jsdom, with Vitest. The count isn't written down here because it changes with every stage, and `vitest list` shows fewer tests than a run does, since some Python tests are made at run time from the challenge data. The Python tests run real Pyodide, and the sandbox suite takes about a minute and a half. The balance tests play 200 seeded fights against every card bug and 200 whole three-floor runs per difficulty with a simple scripted player, so a change that makes a bug unbeatable, moves floor 1 or floor 2 off its measured numbers, or makes a floor easier than the one above it fails the build.
+Runs the unit tests and the Python tests in Node, and the screen tests in jsdom, with Vitest. The count isn't written down here because it changes with every stage, and `vitest list` shows fewer tests than a run does, since some Python tests are made at run time from the challenge data. The Python tests run real Pyodide, and the sandbox suite takes about a minute and a half. The balance tests play 200 seeded fights against every card bug and 200 whole three-floor runs per difficulty with a simple scripted player, so a change that makes a bug unbeatable, moves floor 1 or floor 2 off its measured numbers, turns floor 3 into a wall (a Beginner who reaches it must get to the Memory Leak at least 60% of the time, a Student must beat it at least half the time), or makes a floor easier than the one above it fails the build.
 
 ```sh
 npx playwright install chromium webkit firefox   # once
@@ -91,7 +91,7 @@ A test-mode build also takes a few address options, so a test can open any scree
 
 | Folder | What is in it |
 | --- | --- |
-| `src/core` | Game rules in plain TypeScript: seeded RNG, cards, bugs and their tougher copies on later floors, fights, runs, floors, perks and the save with its version 1 to 2 move. |
+| `src/core` | Game rules in plain TypeScript: seeded RNG, cards, bugs and their tougher copies on floor 2, fights, runs, floors, perks and the save with its version 1 to 2 move. |
 | `src/challenges` | Typed challenges as data: the prompt, tests, a reference answer, hints and known wrong answers. |
 | `src/runner` | The Python runner: the worker, the sandbox, the test harness, the time limit, the file reset between rounds and the Rubber Duck's explanations. |
 | `src/game` | The game flow: one pure reducer, the list of actions a screen can send, and the run log that replays a run after a reload. |

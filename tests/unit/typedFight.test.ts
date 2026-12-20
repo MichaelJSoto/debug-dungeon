@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.6
+ * Version: 1.7
  * Intent: Checks the typed round rules: moving through a room's challenges, the damage a wrong answer costs, the checks left, hints, clean-code bonuses and the code the editor starts with.
- * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser. Version 1.2 (stage 5): the typed fight rules read only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.3 (stage 5): floor 3's three behavior rules read in plain words too, the recursion rule naming the function from the challenge's own check. Version 1.4 (stage 5, Task 8): the Memory Leak's miss cost rises by 2 for every miss in the fight (5, 7, 9 across its three rounds), under the per-attempt rule and the per-failed-test rule alike, while every other typed fight keeps its flat cost and counts its misses only for the record. Version 1.5 (stage 5, Task 9): the Rubber Duck can be asked once about each failed run or error, never about a timeout, a blocked import or a pass, every new result clears the asked flag, and asking leaves the clean-code bonuses alone. Version 1.6 (stage 5, Task 10 fix): asking keeps the code the run was sent with beside the flag, an ask with no code keeps none, and every new result clears both.
+ * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser. Version 1.2 (stage 5): the typed fight rules read only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.3 (stage 5): floor 3's three behavior rules read in plain words too, the recursion rule naming the function from the challenge's own check. Version 1.4 (stage 5, Task 8): the Memory Leak's miss cost rises by 2 for every miss in the fight (5, 7, 9 across its three rounds), under the per-attempt rule and the per-failed-test rule alike, while every other typed fight keeps its flat cost and counts its misses only for the record. Version 1.5 (stage 5, Task 9): the Rubber Duck can be asked once about each failed run or error, never about a timeout, a blocked import or a pass, every new result clears the asked flag, and asking leaves the clean-code bonuses alone. Version 1.6 (stage 5, Task 10 fix): asking keeps the code the run was sent with beside the flag, an ask with no code keeps none, and every new result clears both. Version 1.7 (stage 5, Task 12 fix round 1): the Leak's tuned numbers, misses cost 4, 5, 6 (a rise of 1).
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -272,34 +272,34 @@ test('typed fight rules read only CHALLENGE_RULES', () => {
   expect(source).not.toMatch(/^import (?!type\b).*challenges\/python/m)
 })
 
-// Checks the Memory Leak's misses cost 5, then 7, then 9: the cost rises by 2 for every miss in the fight, the count goes on across its rounds, and a pass costs nothing and leaves the count alone.
+// Checks the Memory Leak's misses cost 4, then 5, then 6: the cost rises by 1 for every miss in the fight, the count goes on across its rounds, and a pass costs nothing and leaves the count alone.
 test('leakMissCostRises', () => {
   let state = startTypedFight(LEAK, PLAYER, 0)
-  expect(missCost(state)).toBe(5)
+  expect(missCost(state)).toBe(4)
   let round = applyRound(state, result([false, true, true], [true]), 1000)
-  expect(round.damage).toBe(5)
+  expect(round.damage).toBe(4)
   state = round.state
   expect(state.misses).toBe(1)
-  expect(missCost(state)).toBe(7)
+  expect(missCost(state)).toBe(5)
   round = applyRound(state, stopped('error'), 2000)
-  expect(round.damage).toBe(7)
+  expect(round.damage).toBe(5)
   state = round.state
-  expect(missCost(state)).toBe(9)
+  expect(missCost(state)).toBe(6)
   state = applyRound(state, result([true, true, true], [true]), 3000).state
   expect(state.index).toBe(1)
   expect(state.misses).toBe(2)
-  expect(missCost(state)).toBe(9)
+  expect(missCost(state)).toBe(6)
   round = applyRound(state, result([false, true, true, true, true], [true]), 4000)
-  expect(round.damage).toBe(9)
-  expect(round.state.playerHp).toBe(40 - 5 - 7 - 9)
-  expect(missCost(round.state)).toBe(11)
+  expect(round.damage).toBe(6)
+  expect(round.state.playerHp).toBe(40 - 4 - 5 - 6)
+  expect(missCost(round.state)).toBe(7)
 })
 
 // Checks the per-failed-test rule charges the rising cost once for each failed check, so the leak still rises under it.
 test('the leak rises under the per-failed-test rule too', () => {
   const first = applyRound(startTypedFight(LEAK, PLAYER, 0), result([false, false, true], [true]), 1000, 'perFailedTest')
-  expect(first.damage).toBe(10)
-  expect(applyRound(first.state, result([false, true, true], [true]), 2000, 'perFailedTest').damage).toBe(7)
+  expect(first.damage).toBe(8)
+  expect(applyRound(first.state, result([false, true, true], [true]), 2000, 'perFailedTest').damage).toBe(5)
 })
 
 // Checks every other typed fight keeps its flat miss cost: the Logic Bomb's misses are counted, but the third still costs 6.

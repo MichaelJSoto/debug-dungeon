@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.5
+ * Version: 1.6
  * Intent: Shape tests for the typed challenges: every challenge (the first playable's seven and floor 2's six) exists and carries the fields, values and wording rules the game relies on.
- * Decision: This file checks shape and data only; whether references pass and wrong answers fail is proved in real Python by the runner tests, so this suite stays fast and needs no Pyodide. A function answer may define helpers before its entry (the Hydra's bite before bites), so programs need to define the entry, not start with it. Version 1.3 (stage 5): the rules table the reducer reads (tier, speaker, damage and check counts, with no words) is written by hand beside the full challenges, so a test holds the two to the same ids and numbers. Version 1.4 (stage 5 fix round 1): a printed-output challenge writes every test's files before its one program run, so no two of its tests may name the same file with different text. Version 1.5 (stage 5): floor 3's six tier 7 challenges join the table, the three elites' behavior checks carrying the spec's why lines; the bugs' intros are checked with the bugs in Task 7, where they land.
+ * Decision: This file checks shape and data only; whether references pass and wrong answers fail is proved in real Python by the runner tests, so this suite stays fast and needs no Pyodide. A function answer may define helpers before its entry (the Hydra's bite before bites), so programs need to define the entry, not start with it. Version 1.3 (stage 5): the rules table the reducer reads (tier, speaker, damage and check counts, with no words) is written by hand beside the full challenges, so a test holds the two to the same ids and numbers. Version 1.4 (stage 5 fix round 1): a printed-output challenge writes every test's files before its one program run, so no two of its tests may name the same file with different text. Version 1.5 (stage 5): floor 3's six tier 7 challenges join the table, the three elites' behavior checks carrying the spec's why lines; the bugs' intros are checked with the bugs in Task 7, where they land. Version 1.6 (stage 5, Task 12 fix round 1): floor 3's elites cost 5 a miss and the Memory Leak's rounds 4, the tuned numbers.
  */
 import { expect, test } from 'vitest'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
@@ -58,14 +58,14 @@ const EXPECTED: Record<string, Expected> = {
     tier: 7,
     bug: 'recursionWraith',
     entry: 'function',
-    damageOnFail: 7,
+    damageOnFail: 5,
     behaviorChecks: [{ kind: 'usesRecursion', name: 'copies', why: 'The Wraith only stops for a base case. Make copies() call itself.' }],
   },
   'golem-parts': {
     tier: 7,
     bug: 'boilerplateGolem',
     entry: 'function',
-    damageOnFail: 7,
+    damageOnFail: 5,
     behaviorChecks: [
       {
         kind: 'usesComprehension',
@@ -77,28 +77,28 @@ const EXPECTED: Record<string, Expected> = {
     tier: 7,
     bug: 'danglingFileGhost',
     entry: 'function',
-    damageOnFail: 7,
+    damageOnFail: 5,
     behaviorChecks: [{ kind: 'usesWith', why: 'The file is still open when the function returns. A with block closes it for you.' }],
   },
   'leak-1': {
     tier: 7,
     bug: 'memoryLeak',
     entry: 'function',
-    damageOnFail: 5,
+    damageOnFail: 4,
     behaviorChecks: [{ kind: 'usesWith', why: 'Leave a file open and the leak rises. A with block closes it however the function ends.' }],
   },
   'leak-2': {
     tier: 7,
     bug: 'memoryLeak',
     entry: 'function',
-    damageOnFail: 5,
+    damageOnFail: 4,
     behaviorChecks: [{ kind: 'usesComprehension', why: 'Every extra line is more for the leak to fill. Build the list in one line with [... for name in objects if ...].' }],
   },
   'leak-3': {
     tier: 7,
     bug: 'memoryLeak',
     entry: 'function',
-    damageOnFail: 5,
+    damageOnFail: 4,
     behaviorChecks: [
       {
         kind: 'usesRecursion',

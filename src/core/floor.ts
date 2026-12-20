@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: Builds floor maps: the seeded 8-room floors (floors 1, 2 and 3) and the fixed tutorial floor.
- * Decision: Rows are joined by link patterns picked from a list where every room ahead has a way in, so every map is valid by construction and still varies with the seed. A room's bug is any bug, card or typed (AnyBugId from bugs.ts). Both floors are built by the same code from a small plan (which bugs fight, which elites, which boss, an id prefix), so floor 2 has floor 1's shape; floor 2's room ids start with f2-, because each room's fight and offers fork the run's seed by room id and the prefix keeps the two floors' streams apart. Floor 1's plan has one elite, so it draws nothing for it and its maps stay byte for byte what they were before floor 2, which keeps old run logs walking the same rooms. A floor 2 room holding a floor 1 bug is marked tough, and the game flow fights toughen(bug) there; floor 1 rooms never carry the mark at all. Version 1.3 (stage 5, Task 8): floor 3 is a third plan in the same table, with ids prefixed f3- and its own fork of the run's seed (floor:3), so floors 1 and 2 draw exactly what they did. It fights the Stack Overflow Ogre and the Heisenbug as they are and floor 2's Indentation Imp and Race Condition Rats as tougher copies (toughen once; no floor 1 bug comes down this far), picks one of three elites by its seed, and ends at the Memory Leak with leak-1 to leak-3. The tough mark now means the room's bug is from an earlier floor, on floor 2 or floor 3.
+ * Decision: Rows are joined by link patterns picked from a list where every room ahead has a way in, so every map is valid by construction and still varies with the seed. A room's bug is any bug, card or typed (AnyBugId from bugs.ts). Both floors are built by the same code from a small plan (which bugs fight, which elites, which boss, an id prefix), so floor 2 has floor 1's shape; floor 2's room ids start with f2-, because each room's fight and offers fork the run's seed by room id and the prefix keeps the two floors' streams apart. Floor 1's plan has one elite, so it draws nothing for it and its maps stay byte for byte what they were before floor 2, which keeps old run logs walking the same rooms. A floor 2 room holding a floor 1 bug is marked tough, and the game flow fights toughen(bug) there; floor 1 rooms never carry the mark at all. Version 1.3 (stage 5, Task 8): floor 3 is a third plan in the same table, with ids prefixed f3- and its own fork of the run's seed (floor:3), so floors 1 and 2 draw exactly what they did. It fights the Stack Overflow Ogre and the Heisenbug as they are and floor 2's Indentation Imp and Race Condition Rats as tougher copies (toughen once; no floor 1 bug comes down this far), picks one of three elites by its seed, and ends at the Memory Leak with leak-1 to leak-3. The tough mark now means the room's bug is from an earlier floor, on floor 2 or floor 3. Version 1.4 (stage 5, Task 12 fix round 1): floor 3 fights floor 2's Imp and Rats at floor 2 strength (no tough mark), because their tougher copies made floor 3 a wall in the balance runs; floor 3's own bugs and the Leak carry its difficulty. Only the mark changes, so floor 3 maps draw exactly the same rooms. The tough mark is now a floor 2 thing again: a floor 1 bug fought on floor 2.
  */
 import type { Rng } from './rng.ts'
 import type { AnyBugId, BugId, TypedBugId } from './bugs.ts'
@@ -51,7 +51,7 @@ interface FloorPlan {
 
 const LOGIC_BOMB: TypedFoe = { bugId: 'logicBomb', challengeIds: ['bomb-1', 'bomb-2', 'bomb-3'] }
 
-/** The three seeded floors. Floor 2 fights its two new card bugs and tougher copies of the four floor 1 bugs; floor 3 fights its two new card bugs and tougher copies of floor 2's two. */
+/** The three seeded floors. Floor 2 fights its two new card bugs and tougher copies of the four floor 1 bugs; floor 3 fights its two new card bugs and floor 2's two as they are. */
 const PLANS: Record<1 | 2 | 3, FloorPlan> = {
   1: {
     prefix: '',
@@ -81,8 +81,8 @@ const PLANS: Record<1 | 2 | 3, FloorPlan> = {
     fights: [
       { bugId: 'stackOverflowOgre' },
       { bugId: 'heisenbug' },
-      { bugId: 'indentationImp', tough: true },
-      { bugId: 'raceConditionRats', tough: true },
+      { bugId: 'indentationImp' },
+      { bugId: 'raceConditionRats' },
     ],
     elites: [
       { bugId: 'recursionWraith', challengeIds: ['wraith-copies'] },

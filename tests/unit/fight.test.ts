@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.8
+ * Version: 1.9
  * Intent: Unit tests for the card fight engine: running the program, the bug's turn, Compute, drawing and fight end, that a fight replays the same against every kind of bug, that code inside def strike() keeps Python's local scope, and floor 3's Stack Overflow Ogre (plates and Topple) and Heisenbug (Vanish).
- * Decision: Most tests use a five-card deck so the opening hand is the whole deck and plays never depend on shuffle order, and every number is the exact value from the card and bug rules. Version 1.5 (stage 5): the replay test runs against the two floor 3 card bugs too, and the Vanish tests check a print saved in strike() misses while damage that doesn't print still lands (Review Focus 5); Task 6 adds the new floor 3 cards to the non-print test. Version 1.6 (stage 5, Task 6): a Topple lands one hit a plate, so one shield point blocks one plate; the with block's cleanup runs however its body ends (a NameError, a fizzle, a shove or a raise) and in strike() too; fall and the hand comprehension land through a Vanish; Vanish misses every repeat of a print, clears after a raise and waits when a raise skips the turn that would arm it. Version 1.7 (stage 5, Task 7): the hand comprehension run with an empty hand logs a fizzle that says the sum of an empty list is 0, so the player reads why nothing hit. Version 1.8 (stage 5, Task 11): strike() reading its own x before setting it logs the nameError marked local, and its playback line calls it UnboundLocalError; the check that no NameError is logged matches any kind of one.
+ * Decision: Most tests use a five-card deck so the opening hand is the whole deck and plays never depend on shuffle order, and every number is the exact value from the card and bug rules. Version 1.5 (stage 5): the replay test runs against the two floor 3 card bugs too, and the Vanish tests check a print saved in strike() misses while damage that doesn't print still lands (Review Focus 5); Task 6 adds the new floor 3 cards to the non-print test. Version 1.6 (stage 5, Task 6): a Topple lands one hit a plate, so one shield point blocks one plate; the with block's cleanup runs however its body ends (a NameError, a fizzle, a shove or a raise) and in strike() too; fall and the hand comprehension land through a Vanish; Vanish misses every repeat of a print, clears after a raise and waits when a raise skips the turn that would arm it. Version 1.7 (stage 5, Task 7): the hand comprehension run with an empty hand logs a fizzle that says the sum of an empty list is 0, so the player reads why nothing hit. Version 1.8 (stage 5, Task 11): strike() reading its own x before setting it logs the nameError marked local, and its playback line calls it UnboundLocalError; the check that no NameError is logged matches any kind of one. Version 1.9 (stage 5, Task 12 fix round 1): the Heisenbug's tuned numbers, 16 HP and Attack 5.
  */
 import { expect, test } from 'vitest'
 import { BUGS } from '../../src/core/bugs.ts'
@@ -539,14 +539,14 @@ test('vanishMakesPrintsMiss', () => {
   expect(turn).toContainEqual({ kind: 'missed', cardUid: 'c1', reason: VANISH_REASON })
   expect(turn).toContainEqual({ kind: 'missed', cardUid: 'c2', reason: VANISH_REASON })
   expect(turn.some((e) => e.kind === 'damage' && e.target === 'bug')).toBe(false)
-  expect(s.bug.hp).toBe(18)
+  expect(s.bug.hp).toBe(16)
   expect(s.effects.vanish).toBe(false)
-  expect(s.player.hp).toBe(34)
+  expect(s.player.hp).toBe(35)
   const next = s.log.length
   const printUid = s.hand.find((c) => c.id === 'print')!.uid
   s = end(play(s, printUid))
   expect(s.log.slice(next).some((e) => e.kind === 'missed')).toBe(false)
-  expect(s.bug.hp).toBe(15)
+  expect(s.bug.hp).toBe(13)
 })
 
 // Checks a saved print(x) with x gone is still the NameError it always was under Vanish, not a miss, since Python stops at the missing name before anything prints.
@@ -577,7 +577,7 @@ test('vanishMissesASavedPrintInStrike', () => {
   expect(turn[0]).toEqual({ kind: 'ran', cardUid: STRIKE_UID })
   expect(turn).toContainEqual({ kind: 'missed', cardUid: 'strike:c1', reason: VANISH_REASON })
   expect(turn).toContainEqual({ kind: 'missed', cardUid: printUid, reason: VANISH_REASON })
-  expect(s.bug.hp).toBe(18)
+  expect(s.bug.hp).toBe(16)
 })
 
 // Checks Vanish only stops prints: a squash, fall inside a with block and the hand comprehension all land, and the panel writes that program as Python would (Review Focus 5).
@@ -589,7 +589,7 @@ test('vanishDoesNotStopNonPrintDamage', () => {
   const turn = s.log.slice(from)
   expect(turn).toContainEqual({ kind: 'damage', target: 'bug', amount: 1 })
   expect(turn).toContainEqual({ kind: 'missed', cardUid: 'c1', reason: VANISH_REASON })
-  expect(s.bug.hp).toBe(17)
+  expect(s.bug.hp).toBe(15)
 
   let floor3 = end(fightWith(BUGS.heisenbug, cards(['withOpen', 'fall', 'sumHand', 'print', 'print'])))
   expect(floor3.effects.vanish).toBe(true)
@@ -601,7 +601,7 @@ test('vanishDoesNotStopNonPrintDamage', () => {
   expect(lands).toContainEqual({ kind: 'damage', target: 'bug', amount: 6 })
   expect(lands).toContainEqual({ kind: 'damage', target: 'bug', amount: 2 })
   expect(lands).toContainEqual({ kind: 'missed', cardUid: 'c3', reason: VANISH_REASON })
-  expect(floor3.bug.hp).toBe(10)
+  expect(floor3.bug.hp).toBe(8)
 })
 
 // Checks Vanish makes a print miss on every pass of a loop, for both for and for h in hits, and deals nothing.
@@ -610,7 +610,7 @@ test('vanishMissesEveryRepeatOfAPrint', () => {
   let from = s.log.length
   s = end(play(s, 'c0', 'c1'))
   expect(s.log.slice(from).filter((e) => e.kind === 'missed' && e.cardUid === 'c1')).toHaveLength(3)
-  expect(s.bug.hp).toBe(18)
+  expect(s.bug.hp).toBe(16)
   s = end(s)
   expect(s.effects.vanish).toBe(true)
   expect(s.hits).toBe(4)
@@ -618,7 +618,7 @@ test('vanishMissesEveryRepeatOfAPrint', () => {
   s = end(play(s, 'c2', 'c3'))
   expect(s.log.slice(from).filter((e) => e.kind === 'missed' && e.cardUid === 'c3')).toHaveLength(4)
   expect(s.log.slice(from).some((e) => e.kind === 'damage' && e.target === 'bug')).toBe(false)
-  expect(s.bug.hp).toBe(18)
+  expect(s.bug.hp).toBe(16)
 })
 
 // Checks a raise that stops the vanished program still uses the Vanish up, so the program after it hits again.
@@ -629,7 +629,7 @@ test('raiseStillClearsVanish', () => {
   expect(s.log).toContainEqual({ kind: 'unreached', cardUid: 'c1' })
   expect(s.effects.vanish).toBe(false)
   s = end(play(s, 'c2'))
-  expect(s.bug.hp).toBe(15)
+  expect(s.bug.hp).toBe(13)
 })
 
 // Checks a raise on the turn the Heisenbug would Vanish skips that move, so the next program still hits and the Vanish arms a turn later.
@@ -640,7 +640,7 @@ test('raiseDelaysTheVanishArm', () => {
   const from = s.log.length
   s = end(play(s, 'c1'))
   expect(s.log.slice(from).some((e) => e.kind === 'missed')).toBe(false)
-  expect(s.bug.hp).toBe(15)
+  expect(s.bug.hp).toBe(13)
   expect(s.effects.vanish).toBe(true)
 })
 

@@ -1,14 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.0
+ * Version: 1.1
  * Intent: The Boilerplate Golem's floor 3 elite typed round: keep the parts that aren't empty, in capitals, in one line with a list comprehension.
- * Decision: One challenge, tier 7 (list comprehensions), with a usesComprehension check that carries the spec's why line, so the five-line loop that gets every value right is caught by the rule and told why. Tests cover an empty list, an empty part in the middle and a list of only empty parts, so a comprehension that forgets its filter fails on values.
+ * Decision: One challenge, tier 7 (list comprehensions), with a usesComprehension check that carries the spec's why line, so the five-line loop that gets every value right is caught by the rule and told why. Tests cover an empty list, an empty part in the middle and a list of only empty parts, so a comprehension that forgets its filter fails on values. Version 1.1 (stage 5, Task 12 fix round 1): a miss costs 5, down from 7, so floor 3 is hard but not a wall in the balance runs.
  */
 import type { Challenge } from '../types.ts'
 
 /** What a failed test costs on a floor 3 elite. */
-const GOLEM_DAMAGE = 7
+const GOLEM_DAMAGE = 5
 
 /** Why the Golem asks for a comprehension, shown under its failed usesComprehension rule and given for the five-line loop. */
 const LOOP_WHY = "That works, but it's the boilerplate the Golem is made of. Build the list in one line with [... for part in parts if ...]."

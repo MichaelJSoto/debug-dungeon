@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.2
+ * Version: 1.3
  * Intent: Unit tests for floor generation (floor 1, floor 2, floor 3) and the fixed tutorial floor.
- * Decision: Shape rules are checked across 500 seeds, so a layout bug that only shows on some seeds still fails the suite. Version 1.2 (stage 5, Task 8): floor 3 is checked against its own plan the way floor 2 is, and a floor 2 map written down from v0.4.0 (commit 0c9b1a8) holds floor 2 byte for byte beside floor 1's, so adding floor 3 can't move a room of either.
+ * Decision: Shape rules are checked across 500 seeds, so a layout bug that only shows on some seeds still fails the suite. Version 1.2 (stage 5, Task 8): floor 3 is checked against its own plan the way floor 2 is, and a floor 2 map written down from v0.4.0 (commit 0c9b1a8) holds floor 2 byte for byte beside floor 1's, so adding floor 3 can't move a room of either. Version 1.3 (stage 5, Task 12 fix round 1): floor 3 fights the Imp and the Rats at floor 2 strength, so none of its rooms is tough.
  */
 import { expect, test } from 'vitest'
 import { createRng } from '../../src/core/rng.ts'
@@ -231,8 +231,8 @@ test('floor1And2MapsUnchanged', () => {
   expect(JSON.stringify(generateFloor(createRng('golden-2').fork('floor:2'), { rooms: 8, floor: 2 }))).toBe(GOLDEN_FLOOR_2)
 })
 
-/** The floor 3 normal fights: the two new card bugs as they are, and floor 2's Imp and Rats as tougher copies; no floor 1 bug. */
-const FLOOR_3_FIGHTS = ['stackOverflowOgre:plain', 'heisenbug:plain', 'indentationImp:tough', 'raceConditionRats:tough']
+/** The floor 3 normal fights: the two new card bugs and floor 2's Imp and Rats, all as they are (no tough room on floor 3); no floor 1 bug. */
+const FLOOR_3_FIGHTS = ['stackOverflowOgre:plain', 'heisenbug:plain', 'indentationImp:plain', 'raceConditionRats:plain']
 
 /** The floor 3 elites and the one challenge each brings. */
 const FLOOR_3_ELITES: Record<string, string[]> = {

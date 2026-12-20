@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 2.0
+ * Version: 2.1
  * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, floor 3 and the Memory Leak, banking, settings, the perks a run starts with and buying them, and passing a typed room in a browser that can't run Python.
- * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts. Version 1.9 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one and a shuffled run with none, the shop sells them up to three, askDuck spends one only after a failed run that isn't a timeout or a blocked import and only once per run, never touching the no-hints bonus, and ducks never reach the bank or the save. Version 2.0 (stage 5, Task 10 fix): an ask carries the code its run was sent with and the typed fight keeps it, an ask with no code (an older log's) still spends its duck and keeps no code, and the next result clears it.
+ * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts. Version 1.9 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one and a shuffled run with none, the shop sells them up to three, askDuck spends one only after a failed run that isn't a timeout or a blocked import and only once per run, never touching the no-hints bonus, and ducks never reach the bank or the save. Version 2.0 (stage 5, Task 10 fix): an ask carries the code its run was sent with and the typed fight keeps it, an ask with no code (an older log's) still spends its duck and keeps no code, and the next result clears it. Version 2.1 (stage 5, Task 12 fix round 1): floor 3's tuned numbers: the Leak's misses cost 4, 5, 6, and floor 3's Imp and Rats are fought at floor 2 strength.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -505,18 +505,18 @@ test('passedFloor3BossDoesNotCountTheFloor', () => {
   expect(s.banked).toBe(Math.floor((100 * 70) / 100))
 })
 
-// Checks the Memory Leak's misses cost 5, then 7, then 9 in the game flow, and the run's HP follows.
+// Checks the Memory Leak's misses cost 4, then 5, then 6 in the game flow, and the run's HP follows.
 test('the leak fight charges its rising miss cost', () => {
   let s = send(beforeLeak('flow-leak-miss', { hp: 40 }), { type: 'enterRoom', roomId: 'f3-boss' }, { type: 'typedStart', nowMs: 0 })
   const fail = failFor(PYTHON_CHALLENGES['leak-1'])
   s = send(s, { type: 'typedResult', result: fail, nowMs: 1000 }, { type: 'typedResult', result: fail, nowMs: 2000 }, { type: 'typedResult', result: fail, nowMs: 3000 })
-  expect(s.run!.hp).toBe(40 - 5 - 7 - 9)
+  expect(s.run!.hp).toBe(40 - 4 - 5 - 6)
   expect(s.typed!.misses).toBe(3)
 })
 
-// Checks floor 3 fights the plan's bugs: a floor 2 bug in a tough room is its tougher copy, and the Ogre is fought as it is.
-test('floor 3 rooms fight their plan, tough rooms toughened once', () => {
-  for (const [bugId, tough] of [['indentationImp', true], ['raceConditionRats', true], ['stackOverflowOgre', false]] as [BugId, boolean][]) {
+// Checks floor 3 fights the plan's bugs as they are: floor 2's Imp and Rats at floor 2 strength, and the Ogre and the Heisenbug unchanged.
+test('floor 3 rooms fight their plan, every bug as it is', () => {
+  for (const [bugId, tough] of [['indentationImp', false], ['raceConditionRats', false], ['stackOverflowOgre', false], ['heisenbug', false]] as [BugId, boolean][]) {
     let s = onFloor3('flow-tough-3')
     const rooms = s.floor!.rooms.map(({ tough: _was, ...r }) => (r.id === 'f3-start' ? { ...r, bugId, ...(tough ? { tough } : {}) } : { ...r, ...(_was ? { tough: _was } : {}) }))
     s = send({ ...s, floor: { ...s.floor!, rooms } }, { type: 'enterRoom', roomId: 'f3-start' })
