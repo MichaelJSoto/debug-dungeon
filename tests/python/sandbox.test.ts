@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.6
+ * Version: 1.7
  * Intent: Checks the sandboxed Python runner's walls in Node, and the behavior checks through it (usesTry, noGlobal, callsFunction by any load of the callee's name outside nested defs and lambdas, usesLoop counting comprehensions, and a check's why line carried into the result): a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no route through gc to the Pyodide API, an interrupt that keeps working after each of the named attack rounds (and the terminate path for a finalizer chain the reset does not stop), no network, and fresh state after the listed tampering rounds.
- * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes. Version 1.4 (stage 5): bottomless recursion is a RecursionError on the same worker (and a round that raises the limit itself and overflows the stack costs only that round), files a round writes in /scratch, /tmp, the home folder or anywhere else outside /lib never reach the next round, even after the round tampers with those folders, and a value test's files are written for the player's code to open; rounds with a made-up challenge go straight to a worker thread, since the runner only knows the real challenges. Version 1.5 (stage 5 fix round 1): bottomless recursion through C (a generator inside sum) is a RecursionError on the same worker too, and a file and a folder a round adds under /lib are gone the next round. Version 1.6 (stage 5, Task 12): the stack overflow backstop test keeps its threads' printed output, since a real stack overflow makes Pyodide print its fatal error line; the test checks that line came and passes any other output on, so the suite's output stays clean without hiding anything unexpected.
+ * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes. Version 1.4 (stage 5): bottomless recursion is a RecursionError on the same worker (and a round that raises the limit itself and overflows the stack costs only that round), files a round writes in /scratch, /tmp, the home folder or anywhere else outside /lib never reach the next round, even after the round tampers with those folders, and a value test's files are written for the player's code to open; rounds with a made-up challenge go straight to a worker thread, since the runner only knows the real challenges. Version 1.5 (stage 5 fix round 1): bottomless recursion through C (a generator inside sum) is a RecursionError on the same worker too, and a file and a folder a round adds under /lib are gone the next round. Version 1.6 (stage 5, Task 12): the stack overflow backstop test keeps its threads' printed output, since a real stack overflow makes Pyodide print its fatal error line; the test checks that line came and passes any other output on, so the suite's output stays clean without hiding anything unexpected. Version 1.7 (stage 5, final fix): the stack overflow round's comment sits above its own constant again, and the two /lib rounds each have a comment of their own.
  */
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Worker } from 'node:worker_threads'
@@ -662,7 +662,7 @@ const LOOKS_AFTER_TAMPERING = [
   'print(os.path.islink(home), os.path.isdir(home), os.listdir(home), sorted(os.listdir("/tmp")), os.listdir("/dev/shm"), os.path.exists("/stash"), os.path.isdir("/lib/python3.14"))',
 ].join('\n')
 
-/** A round that raises the limit itself and recurses through repr, which goes through C on every call and so overflows the WebAssembly stack quickly. */
+/** A round that adds a file, a folder with a file in it, and a module under /lib, for the reset to delete. */
 const ADDS_UNDER_LIB = [
   'import os',
   'open("/lib/stash.txt", "w").write("x")',
@@ -672,6 +672,7 @@ const ADDS_UNDER_LIB = [
   'print("stashed")',
 ].join('\n')
 
+/** A round that reports whether anything ADDS_UNDER_LIB added under /lib is still there, and whether the standard library folder is. */
 const LOOKS_UNDER_LIB = [
   'import os',
   'print(os.path.exists("/lib/stash.txt"), os.path.exists("/lib/stash"), os.path.exists("/lib/python3.14/stashmod.py"), os.path.isdir("/lib/python3.14"))',
@@ -680,6 +681,7 @@ const LOOKS_UNDER_LIB = [
 /** The line Pyodide prints when its stack overflows for real, which only the stack overflow backstop test expects. */
 const PYODIDE_FATAL_LINE = 'Pyodide has suffered a fatal error'
 
+/** A round that raises the limit itself and recurses through repr, which goes through C on every call and so overflows the WebAssembly stack quickly. */
 const OVERFLOWS_THE_STACK = [
   'import sys',
   'sys.setrecursionlimit(10_000_000)',

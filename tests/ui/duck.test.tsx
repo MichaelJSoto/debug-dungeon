@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.3
+ * Version: 1.4
  * Intent: Checks the Rubber Duck on screen: Ask the duck shows only after a failed run, as a plain button with the count beside it, is off with a reason in words when no ducks are left, and opens the Duck's note, which quotes the code that failed and stays until the next run; the shop sells ducks up to three; the tutorial's first typed room gives the gift note once.
- * Decision: A fake runner answers with results written for each test and the plain textarea stands in for CodeMirror, as in the typed screen's own tests, so every state is reached in jsdom without Pyodide; the browser test runs a real failed run and asks the real Duck. The note loads lazily, so tests wait for it with findBy. Version 1.1 (stage 5, Task 10 fix): a paid duck's note survives a reload, since the ask is logged with the code it was about, and an older ask with no code shows no note and breaks nothing; a press spends a duck only once the note's part has arrived, so a failed download then a retry costs one duck; Ask is off while a run is on its way; asking lowers the count the next failed run shows; and a failed load leaves focus on Try again. The download tests load a fresh copy of the app and the note's loader, as the lazy screen tests do, so the note's part hasn't arrived yet and its loader can be made to fail. Version 1.2 (stage 5, Task 10 fix round 2): typing after a reloaded, retried note keeps focus in the editor and leaves the note the same element, and a press whose load fails after a new run says nothing about it. Version 1.3 (stage 5, Task 10 fix round 3): the gift note is named "Senior dev's note about your rubber duck", and the first typed room's two notes are checked to have names that never contain each other, matched the way a browser test matches a name (any part, any case), so a search for one finds only that one.
+ * Decision: A fake runner answers with results written for each test and the plain textarea stands in for CodeMirror, as in the typed screen's own tests, so every state is reached in jsdom without Pyodide; the browser test runs a real failed run and asks the real Duck. The note loads lazily, so tests wait for it with findBy. Version 1.1 (stage 5, Task 10 fix): a paid duck's note survives a reload, since the ask is logged with the code it was about, and an older ask with no code shows no note and breaks nothing; a press spends a duck only once the note's part has arrived, so a failed download then a retry costs one duck; Ask is off while a run is on its way; asking lowers the count the next failed run shows; and a failed load leaves focus on Try again. The download tests load a fresh copy of the app and the note's loader, as the lazy screen tests do, so the note's part hasn't arrived yet and its loader can be made to fail. Version 1.2 (stage 5, Task 10 fix round 2): typing after a reloaded, retried note keeps focus in the editor and leaves the note the same element, and a press whose load fails after a new run says nothing about it. Version 1.3 (stage 5, Task 10 fix round 3): the gift note is named "Senior dev's note about your rubber duck", and the first typed room's two notes are checked to have names that never contain each other, matched the way a browser test matches a name (any part, any case), so a search for one finds only that one. Version 1.4 (stage 5, final fix): buying the third duck moves focus to the desk-full line that takes Buy's place, and a purchase with room left keeps it on Buy.
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -229,6 +229,26 @@ test('shopShowsDeskFullNote: sells a duck for 15, counts it, and says the desk i
   expect(within(row).getByText('Your desk only fits three ducks.')).toBeInTheDocument()
   expect(within(row).queryByRole('button')).toBeNull()
   expect(screen.getByRole('button', { name: 'Leave' })).toHaveAttribute('data-variant', 'accent')
+})
+
+// Checks buying the third duck moves focus from Buy, which goes, to the desk-full line in its place, so focus never drops to the page.
+test('buying the third duck moves focus to the desk-full line', async () => {
+  const user = userEvent.setup()
+  renderAt(onShop(45, 2))
+  const row = screen.getByRole('region', { name: 'Rubber Duck' })
+  await user.click(within(row).getByRole('button', { name: 'Buy for 15 Bug Bounty' }))
+  const full = within(row).getByText('Your desk only fits three ducks.')
+  expect(full).toHaveFocus()
+  expect(full).toHaveAttribute('tabindex', '-1')
+})
+
+// Checks buying a duck that leaves room for more keeps focus on Buy.
+test('buying a duck with room left keeps focus on Buy', async () => {
+  const user = userEvent.setup()
+  renderAt(onShop(45, 0))
+  const row = screen.getByRole('region', { name: 'Rubber Duck' })
+  await user.click(within(row).getByRole('button', { name: 'Buy for 15 Bug Bounty' }))
+  expect(within(row).getByRole('button', { name: 'Buy for 15 Bug Bounty' })).toHaveFocus()
 })
 
 // Checks a duck the player can't afford stays in view, off, with what it needs in words.

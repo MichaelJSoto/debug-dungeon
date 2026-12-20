@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: The shop: three cards for sale, upgrading a deck card, removing a deck card, and Leave.
- * Decision: Everything for sale stays in view even when the player can't afford it; those cards stay focusable with aria-disabled and say "Needs 20 Bug Bounty", so the price and the gap are read, not guessed from a grey look. Upgrade and remove open one list at a time, and each card in it says its price. The last card can't be removed, and the shop says why in words. Leave is the one accent, since buying is optional. A purchase plays the coin tick once, where the Bug Bounty is spent; a refused one plays nothing. Version 1.3 (stage 5, Task 10): the shop sells the Rubber Duck in a row of its own between the cards and the deck changes: the Duck's sketch, what it does, how many the run carries and Buy, a plain button so Leave keeps the accent. Short of Bug Bounty, Buy stays in view and focusable, off, with what it needs on its own row, as the full hint does; at three ducks the row says "Your desk only fits three ducks." in place of Buy. The row is a section on the page, never a card in a card. The sketch is decoration and loads lazily with Rough.js, so the shop's own part stays small; a box of its size holds its place, and a sketch that fails to load just leaves the box, since the words carry the row.
+ * Decision: Everything for sale stays in view even when the player can't afford it; those cards stay focusable with aria-disabled and say "Needs 20 Bug Bounty", so the price and the gap are read, not guessed from a grey look. Upgrade and remove open one list at a time, and each card in it says its price. The last card can't be removed, and the shop says why in words. Leave is the one accent, since buying is optional. A purchase plays the coin tick once, where the Bug Bounty is spent; a refused one plays nothing. Version 1.3 (stage 5, Task 10): the shop sells the Rubber Duck in a row of its own between the cards and the deck changes: the Duck's sketch, what it does, how many the run carries and Buy, a plain button so Leave keeps the accent. Short of Bug Bounty, Buy stays in view and focusable, off, with what it needs on its own row, as the full hint does; at three ducks the row says "Your desk only fits three ducks." in place of Buy. The row is a section on the page, never a card in a card. The sketch is decoration and loads lazily with Rough.js, so the shop's own part stays small; a box of its size holds its place, and a sketch that fails to load just leaves the box, since the words carry the row. Version 1.4 (stage 5, final fix): buying the third duck takes Buy away, so focus moves to the desk-full line in its place (focusable from code only), and never drops to the page. The pitch says the Duck explains the line that broke or the first test you missed, since a run that only failed a test has no broken line.
  */
-import { Suspense, lazy, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { useGame } from '../app/GameProvider.tsx'
 import { useSound } from '../app/SoundProvider.tsx'
 import type { Card } from '../core/cards.ts'
@@ -23,7 +23,7 @@ type Panel = 'upgrade' | 'remove' | null
 export const DESK_FULL = 'Your desk only fits three ducks.'
 
 /** What the Rubber Duck does, in the shop's words. */
-export const DUCK_PITCH = 'Explains a failed run in a typed room: the line that broke and what its error means.'
+export const DUCK_PITCH = 'Explains a failed run in a typed room: the line that broke, or the first test you missed, and what it means.'
 
 /** The Duck's sketch, loaded with Rough.js only when the shop opens. */
 const DuckSketch = lazy(() => import('./typed/DuckSketch.tsx').then((m) => ({ default: m.DuckSketch })))
@@ -42,7 +42,17 @@ export function ShopScreen() {
   const sound = useSound()
   const run = state.run!
   const [panel, setPanel] = useState<Panel>(null)
+  const deskFull = useRef<HTMLParagraphElement>(null)
+  const focusDeskFull = useRef(false)
   const canUpgrade = upgradeable(run.deck)
+
+  // Moves focus to the desk-full line once a purchase has filled the desk, since the Buy button that had focus is gone.
+  useEffect(() => {
+    if (focusDeskFull.current && run.ducks >= MAX_DUCKS) {
+      focusDeskFull.current = false
+      deskFull.current?.focus()
+    }
+  }, [run.ducks])
 
   // Opens a deck list, or closes it when it is already open.
   function toggle(next: Panel) {
@@ -66,6 +76,7 @@ export function ShopScreen() {
       announce(`Needs ${DUCK_PRICE} Bug Bounty. You have ${run.bounty}.`)
       return
     }
+    focusDeskFull.current = run.ducks + 1 >= MAX_DUCKS
     dispatch({ type: 'shop', buy: { duck: true } })
     sound('spend')
     announce(`Bought a rubber duck. You carry ${run.ducks + 1}. Bug Bounty ${run.bounty - DUCK_PRICE}.`)
@@ -117,7 +128,9 @@ export function ShopScreen() {
           </div>
         </div>
         {run.ducks >= MAX_DUCKS ? (
-          <p>{DESK_FULL}</p>
+          <p ref={deskFull} tabIndex={-1}>
+            {DESK_FULL}
+          </p>
         ) : (
           <div className="actions">
             <Button variant="plain" aria-disabled={duckShort || undefined} onClick={buyDuck}>
