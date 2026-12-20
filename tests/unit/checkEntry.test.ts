@@ -1,12 +1,13 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: Tests the build check that keeps Phaser, CodeMirror, The Repo and the sound recipes out of the first screen's download.
- * Decision: Feeds the check small made-up build manifests, so each rule is proven without running a build; CI runs the same check on the real build. The size budgets are checked the same way, with sizes passed in.
+ * Version: 1.4
+ * Intent: Tests the build check that keeps Phaser, CodeMirror, The Repo, every game screen past the title and the sound recipes out of the first screen's download.
+ * Decision: Feeds the check small made-up build manifests, so each rule is proven without running a build; CI runs the same check on the real build. The size budgets are checked the same way, with sizes passed in. Version 1.4: every lazy screen must have a lazy chunk of its own, named in the failure when it doesn't, and the check's list of screens must match the app's list of screen loaders.
  */
 import { expect, test } from 'vitest'
-import { BUDGETS, REPO_ONLY_WORDS, entryFiles, heavyInEntry, overBudget, repoChunkProblems, soundChunkProblems, wordsInEntry, type Manifest } from '../../scripts/check-entry.ts'
+import { BUDGETS, LAZY_SCREENS, REPO_ONLY_WORDS, entryFiles, heavyInEntry, lazyScreenProblems, overBudget, repoChunkProblems, soundChunkProblems, wordsInEntry, type Manifest } from '../../scripts/check-entry.ts'
+import { SCREEN_LOADERS } from '../../src/app/prefetchScreens.ts'
 import { PERK_WORDS } from '../../src/content/perkWords.ts'
 import { REFERENCE_CARDS } from '../../src/content/reference.ts'
 
@@ -119,4 +120,33 @@ test('wordsInEntry names Repo-only words found in the first screen', () => {
   const words = ['Start every run with 5 more max HP.', 'Prove this by beating']
   expect(wordsInEntry(['const a = "Debug Dungeon"', 'let b = 1'], words)).toEqual([])
   expect(wordsInEntry(['const a = "Debug Dungeon"', 'x("Start every run with 5 more max HP.")'], words)).toEqual(['Start every run with 5 more max HP.'])
+})
+
+// A build where every lazy screen is reached only through a dynamic import and has its own chunk, as the game ships.
+const withScreens: Manifest = {
+  ...lazy,
+  'index.html': { ...lazy['index.html'], dynamicImports: [...(lazy['index.html'].dynamicImports ?? []), ...Object.values(LAZY_SCREENS)] },
+  ...Object.fromEntries(Object.values(LAZY_SCREENS).map((path) => [path, { file: `assets/${path.split('/').pop()}.js`, isDynamicEntry: true, imports: ['index.html'] }])),
+}
+
+// Checks the check's list of lazy screens is the app's list of screen loaders, so a new lazy screen can't skip the check.
+test('LAZY_SCREENS names every screen the app loads later', () => {
+  expect(Object.keys(LAZY_SCREENS).sort()).toEqual(Object.keys(SCREEN_LOADERS).sort())
+  expect(LAZY_SCREENS.repo).toBe(REPO)
+})
+
+// Checks a build passes only when every lazy screen has its own chunk, and a missing one is named.
+test('everyLazyScreenHasItsOwnChunk', () => {
+  expect(lazyScreenProblems(withScreens, 'index.html')).toEqual([])
+  for (const [screen, path] of Object.entries(LAZY_SCREENS)) {
+    const { [path]: _gone, ...missing } = withScreens
+    expect(lazyScreenProblems(missing, 'index.html')).toEqual([`The ${screen} screen (${path}) has no lazy chunk of its own.`])
+  }
+})
+
+// Checks a lazy screen the first screen imports up front is caught and named.
+test('lazyScreenProblems names a screen the first screen imports up front', () => {
+  const map = LAZY_SCREENS.map
+  const eager: Manifest = { ...withScreens, 'index.html': { ...withScreens['index.html'], imports: ['_shared.js', map] } }
+  expect(lazyScreenProblems(eager, 'index.html')).toEqual([`The first screen loads the map screen (${map}) up front.`])
 })

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: The title screen: start the first-day tutorial (or skip it), start a new run with a difficulty pick, go to The Repo, and open the settings.
- * Decision: A new player gets one clear accent action, Start your first day, with skipping as a quiet side path; once the tutorial has proved tiers 1 to 3, New run takes that place. When a run is saved, Continue run takes the accent and the start button steps down to quiet, because picking up where they left off is what a returning player most likely wants. The difficulty pick and the settings each replace the title's content when opened, so there is only ever one accent button and focus always lands on the new content. A run that couldn't carry over gets a calm info note, not a warning, because nothing banked was lost. A browser that can't run Python is told so on the title, before a run starts, as an info note, because card fights still work, and the note adds that typed rooms can be passed, for no reward. A new run starts with the perks the save owns, passed in the startRun action so the run log records them. Go to The Repo is always there as a plain button, so the one accent stays on the main action.
+ * Decision: A new player gets one clear accent action, Start your first day, with skipping as a quiet side path; once the tutorial has proved tiers 1 to 3, New run takes that place. When a run is saved, Continue run takes the accent and the start button steps down to quiet, because picking up where they left off is what a returning player most likely wants. The difficulty pick and the settings each replace the title's content when opened, so there is only ever one accent button and focus always lands on the new content. A run that couldn't carry over gets a calm info note, not a warning, because nothing banked was lost. A browser that can't run Python is told so on the title, before a run starts, as an info note, because card fights still work, and the note adds that typed rooms can be passed, for no reward. A new run starts with the perks the save owns, passed in the startRun action so the run log records them. Go to The Repo is always there as a plain button, so the one accent stays on the main action. Version 1.6: pressing Continue run, New run (or Skip the tutorial), Start your first day or Play the first day again starts fetching the game screens at once, without waiting for idle time, since a run is about to need them.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Difficulty } from '../core/run.ts'
@@ -16,6 +16,7 @@ import { StickyNote } from '../ui/StickyNote.tsx'
 import { useRunner } from '../app/RunnerProvider.tsx'
 import { TITLE_UNSUPPORTED_NOTE } from '../app/support.ts'
 import { SettingsPanel } from './SettingsPanel.tsx'
+import { prefetchScreens, rightAway } from '../app/prefetchScreens.ts'
 
 /** Which part of the title is showing. */
 type View = 'home' | 'difficulty' | 'settings'
@@ -28,6 +29,11 @@ const DIFFICULTIES: { value: Difficulty; label: string; hint: string }[] = [
 // Tells whether the save has proved tiers 1, 2 and 3, which the first-day tutorial does.
 function finishedFirstDay(proved: number[]): boolean {
   return [1, 2, 3].every((tier) => proved.includes(tier))
+}
+
+// Starts fetching the game screens now, for a press that means a run is about to start.
+function fetchScreensNow(): void {
+  void prefetchScreens(undefined, rightAway)
 }
 
 // Renders the difficulty pick for a new run, starting on the player's last choice.
@@ -102,6 +108,24 @@ export function TitleScreen() {
     returnTo.current = null
   }, [view])
 
+  // Opens the difficulty pick for a new run and starts fetching the screens the run will need.
+  function pickDifficulty() {
+    fetchScreensNow()
+    setView('difficulty')
+  }
+
+  // Starts the first-day tutorial, fetching its screens at once.
+  function startFirstDay() {
+    fetchScreensNow()
+    dispatch({ type: 'startTutorial' })
+  }
+
+  // Continues the saved run, fetching its screens at once.
+  function continueRun() {
+    fetchScreensNow()
+    dispatch({ type: 'continueRun' })
+  }
+
   // Goes back to the title's main view and puts focus back on the button that opened the side view.
   function back(from: 'settings' | 'difficulty') {
     returnTo.current = from
@@ -127,25 +151,25 @@ export function TitleScreen() {
           {state.save.bankedBounty > 0 && <p className="meta">Bug Bounty banked: {state.save.bankedBounty}</p>}
           <div className="actions">
             {canContinue && (
-              <Button variant="accent" onClick={() => dispatch({ type: 'continueRun' })}>
+              <Button variant="accent" onClick={continueRun}>
                 Continue run
               </Button>
             )}
             {veteran ? (
               <>
-                <Button ref={runButton} variant={start} onClick={() => setView('difficulty')}>
+                <Button ref={runButton} variant={start} onClick={pickDifficulty}>
                   New run
                 </Button>
-                <Button variant={side} onClick={() => dispatch({ type: 'startTutorial' })}>
+                <Button variant={side} onClick={startFirstDay}>
                   Play the first day again
                 </Button>
               </>
             ) : (
               <>
-                <Button variant={start} onClick={() => dispatch({ type: 'startTutorial' })}>
+                <Button variant={start} onClick={startFirstDay}>
                   Start your first day
                 </Button>
-                <Button ref={runButton} variant={side} onClick={() => setView('difficulty')}>
+                <Button ref={runButton} variant={side} onClick={pickDifficulty}>
                   Skip the tutorial
                 </Button>
               </>
