@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: The words on a card: its line of Python, one short line on what it does, and the full label a screen reader reads, including the three floor 2 cards.
- * Decision: Built from the card's own values, so an upgrade or a different if condition changes the text with no second table to keep in step. The code line is what the card writes when played on its own; print shows print("hit") even though after x = 5 it becomes print(x), and its effect line says so. The spoken part (upgrade and cost) is kept apart so a hand card can read it out between its code and effect, making the card's name the same as its label. for h in hits prints how many items hits has right now when the fight gives the count, and how many it starts with anywhere else, so the face always shows a current value. An upgrade that only lowers the cost says the new cost first, so "After upgrade" never repeats the same words.
+ * Version: 1.4
+ * Intent: The words on a card: its line of Python, one short line on what it does, and the full label a screen reader reads, including the three floor 2 cards and the three floor 3 cards.
+ * Decision: Built from the card's own values, so an upgrade or a different if condition changes the text with no second table to keep in step. The code line is what the card writes when played on its own; print shows print("hit") even though after x = 5 it becomes print(x), and its effect line says so. The spoken part (upgrade and cost) is kept apart so a hand card can read it out between its code and effect, making the card's name the same as its label. for h in hits prints how many items hits has right now when the fight gives the count, and how many it starts with anywhere else, so the face always shows a current value. An upgrade that only lowers the cost says the new cost first, so "After upgrade" never repeats the same words. Version 1.4 (stage 5): the with card says it clears plates even when the card inside fails, since that is the lesson. fall's card shows the recursive function it calls and adds up its calls, worked out by fallDamage so the sum on the card is the damage the fight deals. The hand comprehension says how many cards would stay in hand if it were played now and what that deals, when the fight gives the count.
  */
-import { DEFAULT_CONDITION, upgradedCopy } from './cards.ts'
+import { DEFAULT_CONDITION, fallDamage, upgradedCopy } from './cards.ts'
 import type { Card, Condition } from './cards.ts'
 
 /** What a card face shows and what assistive tech reads for it. */
@@ -33,14 +33,26 @@ function conditionEffect(c: Condition): string {
   return `Runs the next card only if ${subject} ${op} ${c.value ?? 0}.`
 }
 
-/** What a card face may need from the fight it is in: how many items hits has this turn. */
+/** What a card face may need from the fight it is in: how many items hits has this turn, and how many other cards are in the hand with it. */
 export interface FaceContext {
   hits?: number
+  handLeft?: number
 }
 
 // Writes a count of items with the right word for one or many.
 function items(n: number): string {
   return `${n} ${n === 1 ? 'item' : 'items'}`
+}
+
+// Writes a count of cards with the right word for one or many.
+function cardCount(n: number): string {
+  return `${n} ${n === 1 ? 'card' : 'cards'}`
+}
+
+// Writes fall(n) as the sum its calls add up to, such as 3 + 2 + 1 = 6.
+function fallSum(n: number): string {
+  const terms = Array.from({ length: Math.max(n, 0) }, (_, k) => String(n - k))
+  return `${terms.length > 0 ? terms.join(' + ') : '0'} = ${fallDamage(n)}`
 }
 
 // Returns the code line and the effect line for a card.
@@ -74,6 +86,23 @@ function codeAndEffect(card: Card, ctx: FaceContext = {}): { code: string; effec
       return { code: 'def strike():', effect: 'Saves the next card as strike(). Every program after this turn calls strike() first.' }
     case 'raiseInterrupt':
       return { code: 'raise KeyboardInterrupt', effect: 'Stops your program here. The bug skips its next move, but never two in a row.' }
+    case 'withOpen': {
+      const blocks = card.blocks ?? 0
+      const shield = blocks > 0 ? ` and blocks ${blocks} ${blocks === 1 ? 'hit' : 'hits'}` : ''
+      return { code: 'with open("plates") as f:', effect: `Runs the next card, then clears every plate on you${shield} when the block ends, even if that card failed.` }
+    }
+    case 'fall': {
+      const n = card.value ?? 0
+      return {
+        code: `bug.hp -= fall(${n})`,
+        effect: `Calls def fall(n): if n == 0: return 0, then return n + fall(n - 1). Each call waits on a smaller one: ${fallSum(n)} damage.`,
+      }
+    }
+    case 'sumHand': {
+      const per = card.damage ?? 0
+      const now = ctx.handLeft === undefined ? '' : ` Played now, hand has ${cardCount(ctx.handLeft)}: ${per * ctx.handLeft} damage.`
+      return { code: `bug.hp -= sum([${per} for c in hand])`, effect: `Deals ${per} damage for each card left in your hand when it runs.${now}` }
+    }
   }
 }
 

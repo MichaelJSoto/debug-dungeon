@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: Checks that a turn's fight log becomes the right playback steps for the arena and the screen reader, including the rats' gnaw, a raise that stops the program, and floor 3's plates, Topple and Vanish misses.
- * Decision: Each test runs a real program through the fight engine where it can, so the steps follow the events the game actually logs. Version 1.4 (stage 5): the Vanish test plays a real Heisenbug fight, so the missed line it names is the one the program panel shows.
+ * Decision: Each test runs a real program through the fight engine where it can, so the steps follow the events the game actually logs. Version 1.4 (stage 5): the Vanish test plays a real Heisenbug fight, so the missed line it names is the one the program panel shows. Version 1.5 (stage 5, Task 6): a Topple says how many plates fall and how much each one hits for, since each plate is its own hit that a shield can catch; a block says shield, since a with block's upgrade shields too; and a with block's end says what it cleared, played through a real fight.
  */
 import { expect, test } from 'vitest'
 import { stageScript } from '../../src/arena/stageScript.ts'
@@ -132,19 +132,50 @@ test('a raise gives one unreached step for the rest of the program and an interr
   expect(steps.some((s) => s.kind === 'bugTurn')).toBe(false)
 })
 
-// Checks the Ogre's plate and Topple steps say the pile and the total in words, and a Topple with no plates says it came to nothing.
+// Checks the Ogre's plate and Topple steps say the pile and each plate's hit in words, a block says shield, and a Topple with no plates says it came to nothing.
 test('plate and topple steps say the pile in words', () => {
   const ogre = BUGS.stackOverflowOgre.name
-  const [one, two, fell, none] = stageScript(
-    [{ kind: 'plate', plates: 1 }, { kind: 'plate', plates: 2 }, { kind: 'topple', amount: 8 }, { kind: 'topple', amount: 0 }],
+  const [one, two, fell, blocked, hit, single, none] = stageScript(
+    [
+      { kind: 'plate', plates: 1 },
+      { kind: 'plate', plates: 2 },
+      { kind: 'topple', plates: 2, perPlate: 4 },
+      { kind: 'blocked' },
+      { kind: 'damage', target: 'player', amount: 4 },
+      { kind: 'topple', plates: 1, perPlate: 4 },
+      { kind: 'topple', plates: 0, perPlate: 4 },
+    ],
     [],
     ogre,
     { reducedMotion: false },
   )
   expect(one).toMatchObject({ kind: 'plate', plates: 1, say: 'The Stack Overflow Ogre stacks a plate on you. You carry 1 plate.' })
   expect(two.say).toBe('The Stack Overflow Ogre stacks a plate on you. You carry 2 plates.')
-  expect(fell).toMatchObject({ kind: 'topple', amount: 8, say: 'Your plates topple for 8 damage.' })
+  expect(fell).toMatchObject({ kind: 'topple', plates: 2, perPlate: 4, say: 'Your 2 plates topple, and each one hits for 4.' })
+  expect(blocked.say).toBe('Your shield catches the hit.')
+  expect(hit.say).toBe(`The ${ogre} hits you for 4.`)
+  expect(single.say).toBe('Your 1 plate topples and hits for 4.')
   expect(none.say).toBe('Topple: you carry no plates, so nothing falls.')
+})
+
+// Checks a with block's end lights the with line and says what it cleared and any shield, or that there was nothing to clear, in a real fight.
+test('a with block ending says what it cleared', () => {
+  const deck = [makeCard('withOpen', 'c0', { upgraded: true }), makeCard('print', 'c1'), makeCard('withOpen', 'c2'), makeCard('print', 'c3'), makeCard('print', 'c4')]
+  let state: FightState = startFight(BUGS.stackOverflowOgre, deck, { hp: 40, maxHp: 40 }, createRng('stage'))
+  state = { ...state, player: { ...state.player, plates: 2, compute: 9 } }
+  for (const uid of ['c0', 'c1', 'c2']) {
+    const result = playCard(state, uid)
+    if (!result.ok) throw new Error(result.reason)
+    state = result.state
+  }
+  const lines = programLines(state.program)
+  const steps = stageScript(endTurn(state, createRng('stage-end')).log, lines, BUGS.stackOverflowOgre.name, { reducedMotion: false })
+  const closed = steps.filter((s) => s.kind === 'closed')
+  expect(closed).toHaveLength(2)
+  expect(closed[0]).toMatchObject({ line: 0, plates: 2, shield: 2, say: 'The with block ends and clears your 2 plates. It blocks the next 2 hits.' })
+  expect(closed[1]).toMatchObject({ line: 2, plates: 0, shield: 0, say: 'The with block ends. You carried no plates, so there was nothing to clear.' })
+  const one = stageScript([{ kind: 'closed', cardUid: 'x', plates: 1, shield: 0 }], [], 'bug', { reducedMotion: false })[0]
+  expect(one).toMatchObject({ line: null, say: 'The with block ends and clears your 1 plate.' })
 })
 
 // Checks a print that misses under Vanish lights its own line and says the fixed reason, so the panel and the live region tell the same story (Review Focus 5).

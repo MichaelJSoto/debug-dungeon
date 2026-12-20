@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: Card rewards after a fight and the shop's deck changes: buy a card, upgrade a card, remove a card. Floor 2 rewards and its shop also offer the three floor 2 cards.
- * Decision: Prices and the reward pool are data at the top of the file so balance changes are edits, not code. Floor 2 draws from the floor 1 pool with the three new cards added at the end, and floor 1 shuffles exactly the pool it always did, so floor 1 offers stay the same for the same seed and old run logs still replay. Shop actions return a new run or the reason they refused, and never change the run they are given. The tutorial's rewards are fixed so every new player gets the guard card before the Null Pointer Beetle.
+ * Version: 1.3
+ * Intent: Card rewards after a fight and the shop's deck changes: buy a card, upgrade a card, remove a card. Floor 2 rewards and its shop also offer the three floor 2 cards, and floor 3 adds its three cards on top.
+ * Decision: Prices and the reward pool are data at the top of the file so balance changes are edits, not code. Floor 2 draws from the floor 1 pool with the three new cards added at the end, and floor 1 shuffles exactly the pool it always did, so floor 1 offers stay the same for the same seed and old run logs still replay. Shop actions return a new run or the reason they refused, and never change the run they are given. The tutorial's rewards are fixed so every new player gets the guard card before the Null Pointer Beetle. Version 1.3 (stage 5): floor 3 draws from the floor 2 pool with its three cards appended at the end, and floors 1 and 2 shuffle exactly the pools they always did, so their offers stay byte for byte the same for the same seed. All three floor 3 cards have an upgrade.
  */
 import { makeCard, upgradedCopy } from './cards.ts'
 import type { Card, CardId, Condition } from './cards.ts'
@@ -32,6 +32,9 @@ export const CARD_POOL: readonly PoolEntry[] = [
 /** The cards only floor 2 rewards and the floor 2 shop add to the pool, one per new concept tier. */
 export const FLOOR_2_CARDS: readonly PoolEntry[] = [{ id: 'forHits' }, { id: 'defStrike' }, { id: 'raiseInterrupt' }]
 
+/** The cards only floor 3 rewards and the floor 3 shop add, after the floor 2 cards: the tier 7 with, recursion and comprehension cards. */
+export const FLOOR_3_CARDS: readonly PoolEntry[] = [{ id: 'withOpen' }, { id: 'fall' }, { id: 'sumHand' }]
+
 /** Cards offered in a reward. */
 export const OFFER_COUNT = 3
 
@@ -51,16 +54,16 @@ export type ShopRefusal = 'not_enough_bounty' | 'not_in_deck' | 'not_upgradeable
 export type ShopResult = { ok: true; run: RunState } | { ok: false; reason: ShopRefusal }
 
 /** Cards that have an upgrade. */
-const UPGRADEABLE: readonly CardId[] = ['print', 'for', 'tryExcept', 'forHits', 'defStrike']
+const UPGRADEABLE: readonly CardId[] = ['print', 'for', 'tryExcept', 'forHits', 'defStrike', 'withOpen', 'fall', 'sumHand']
 
 // Builds the cards for a list of pool entries, numbering their uids for the room.
 function cardsFor(entries: readonly PoolEntry[], roomId: string): Card[] {
   return entries.map((e, n) => makeCard(e.id, `reward-${roomId}-${n}`, e.condition ? { condition: e.condition } : {}))
 }
 
-/** Three different cards from the floor's pool, picked with the room's own random stream; floor 2 adds the floor 2 cards. */
-export function rewardOffers(rng: Rng, roomId: string, floor: 1 | 2 = 1): Card[] {
-  const pool = floor === 2 ? [...CARD_POOL, ...FLOOR_2_CARDS] : CARD_POOL
+/** Three different cards from the floor's pool, picked with the room's own random stream; floor 2 adds the floor 2 cards, and floor 3 adds its own after those. */
+export function rewardOffers(rng: Rng, roomId: string, floor: 1 | 2 | 3 = 1): Card[] {
+  const pool = floor === 3 ? [...CARD_POOL, ...FLOOR_2_CARDS, ...FLOOR_3_CARDS] : floor === 2 ? [...CARD_POOL, ...FLOOR_2_CARDS] : CARD_POOL
   return cardsFor(rng.shuffle(pool).slice(0, OFFER_COUNT), roomId)
 }
 

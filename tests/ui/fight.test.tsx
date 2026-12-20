@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.8
+ * Version: 1.9
  * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule, how a raise and for h in hits show, a tougher floor 2 bug's own numbers and words, the Linter perk's next two moves, and floor 3's live Topple words and Vanish warning.
- * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules. Version 1.8 (stage 5): the Ogre's Topple words are checked with the live plate count, and an armed Vanish is warned about in the program panel and read out on the turn it hits, like the null pointer.
+ * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules. Version 1.8 (stage 5): the Ogre's Topple words are checked with the live plate count, and an armed Vanish is warned about in the program panel and read out on the turn it hits, like the null pointer. Version 1.9 (stage 5, Task 6): the hand comprehension in the hand prints how many cards would stay in hand if it were played now, and the number drops as other cards are played.
  */
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -287,6 +287,17 @@ test('a played raise greys the lines after it and the header says the bug is int
 test('for h in hits in the hand shows the current hits count', () => {
   renderFight(fightWith(['forHits', 'print', 'print', 'print', 'print']))
   expect(within(screen.getByRole('group', { name: 'Your hand' })).getByText(/hits has 1 item,/)).toBeInTheDocument()
+})
+
+// Checks the hand comprehension in the hand shows the cards that would stay in hand if it were played now, and the count drops as other cards leave the hand.
+test('the hand comprehension shows the live hand count', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['sumHand', 'print', 'print', 'print', 'print']))
+  const hand = () => within(screen.getByRole('group', { name: 'Your hand' }))
+  expect(hand().getByText(/hand has 4 cards: 8 damage/)).toBeInTheDocument()
+  await user.keyboard('2')
+  expect(screen.getByText('Compute 2 of 3')).toBeInTheDocument()
+  expect(hand().getByText(/hand has 3 cards: 6 damage/)).toBeInTheDocument()
 })
 
 // Checks a tough room on floor 2 shows the tougher bug everywhere the fight shows it: name, HP and the damage in its intent words.

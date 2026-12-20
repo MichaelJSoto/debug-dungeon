@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: Shows this turn's program as the real Python the cards write, lights up the running line during playback, greys the lines a raise keeps from running, and offers Take back for the last card.
- * Decision: Only the last card can be taken back, which matches how the engine builds a program, so the button names that card's code. On a phone the panel is a strip that shows the newest line and opens on a tap; it opens by itself while a turn plays so the lit line can be seen. An armed null pointer is warned about here, above the lines, because the bug's header has already moved on to its next move by the turn the null pointer hits, and this is where the player's first card lands. A greyed line also says "never runs" to screen readers, so the meaning is never in the color alone. Version 1.3 (stage 5): an armed Vanish is warned about in the same place and for the same reason: its prints are in this program, and the header has moved on to the Heisenbug's attack.
+ * Decision: Only the last card can be taken back, which matches how the engine builds a program, so the button names that card's code. On a phone the panel is a strip that shows the newest line and opens on a tap; it opens by itself while a turn plays so the lit line can be seen. An armed null pointer is warned about here, above the lines, because the bug's header has already moved on to its next move by the turn the null pointer hits, and this is where the player's first card lands. A greyed line also says "never runs" to screen readers, so the meaning is never in the color alone. Version 1.3 (stage 5): an armed Vanish is warned about in the same place and for the same reason: its prints are in this program, and the header has moved on to the Heisenbug's attack. Version 1.4 (stage 5, Task 6): vanished is required like nullPointed, so no screen can leave the warning out by forgetting to pass it.
  */
 import { useId, useState } from 'react'
 import type { ProgramLine } from '../../core/program.ts'
@@ -25,7 +25,7 @@ export function ProgramPanel(props: {
   /** True on the turn whose first card a null pointer stops. */
   nullPointed: boolean
   /** True on the turn whose prints a Vanish makes miss. */
-  vanished?: boolean
+  vanished: boolean
   onTakeBack: () => void
 }) {
   const headingId = useId()

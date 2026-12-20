@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.2
+ * Version: 1.3
  * Intent: Unit tests for the card data, the words on a card, and the Python text the program panel shows for a row of cards, including a program shoved by the Indentation Imp, the strike() line a def adds and the lines a raise leaves unreached.
- * Decision: Tests compare whole rendered strings, because the panel text is what the player reads and what the runner compiles, so every space matters.
+ * Decision: Tests compare whole rendered strings, because the panel text is what the player reads and what the runner compiles, so every space matters. Version 1.3 (stage 5): the three floor 3 cards write the lines spec section 4 gives them, and their faces print live numbers (fall's sum, the hand count).
  */
 import { expect, test } from 'vitest'
 import { CARD_DEFS, STRIKE_UID, isHeader, makeCard } from '../../src/core/cards.ts'
@@ -173,4 +173,50 @@ test('newCardFacesPrintCurrentValues', () => {
   expect(raise.code).toBe('raise KeyboardInterrupt')
   expect(raise.effect).toContain('skips its next move')
   expect([forHits, upHits].map((c) => cardFace(c, { hits: 3 }).label).join(' ')).not.toMatch(/\u2014/)
+})
+
+// Checks the three floor 3 cards: costs, upgrades, the with header, and the Python each one writes on the panel, as spec section 4 gives it.
+test('programPanelShowsTheFloor3Cards', () => {
+  expect([CARD_DEFS.withOpen.cost, CARD_DEFS.fall.cost, CARD_DEFS.sumHand.cost]).toEqual([1, 2, 1])
+  expect([CARD_DEFS.fall.value, CARD_DEFS.sumHand.damage]).toEqual([3, 2])
+  expect(makeCard('withOpen', 'a', { upgraded: true }).blocks).toBe(2)
+  expect(makeCard('withOpen', 'a').blocks).toBeUndefined()
+  expect(makeCard('fall', 'a', { upgraded: true }).value).toBe(4)
+  expect(makeCard('sumHand', 'a', { upgraded: true }).damage).toBe(3)
+  expect(isHeader(makeCard('withOpen', 'a'))).toBe(true)
+  expect(isHeader(makeCard('fall', 'a')) || isHeader(makeCard('sumHand', 'a'))).toBe(false)
+  expect(programLines([makeCard('withOpen', 'a'), makeCard('fall', 'b')])).toEqual([
+    { text: 'with open("plates") as f:', cardUid: 'a' },
+    { text: '    bug.hp -= fall(3)', cardUid: 'b' },
+  ])
+  expect(programToPython([makeCard('withOpen', 'a')])).toBe('with open("plates") as f:\n    pass')
+  expect(programToPython([makeCard('withOpen', 'a'), makeCard('print', 'b')], { shove: true })).toBe('with open("plates") as f:\n    pass\nprint("hit")')
+  expect(programToPython([makeCard('fall', 'a', { upgraded: true })])).toBe('bug.hp -= fall(4)')
+  expect(programToPython([makeCard('sumHand', 'a')])).toBe('bug.hp -= sum([2 for c in hand])')
+  expect(programToPython([makeCard('sumHand', 'a', { upgraded: true })])).toBe('bug.hp -= sum([3 for c in hand])')
+  expect(programToPython([makeCard('defStrike', 'a'), makeCard('withOpen', 'b'), makeCard('break', 'c')]))
+    .toBe('def strike():\n    with open("plates") as f:\n        pass  # break only works inside a loop')
+})
+
+// Checks the floor 3 card faces: with says it clears plates however its card ends, fall shows the function it calls and its sum, and the hand comprehension prints the live count.
+test('floor3CardFacesPrintCurrentValues', () => {
+  const withFace = cardFace(makeCard('withOpen', 'a'))
+  expect(withFace.code).toBe('with open("plates") as f:')
+  expect(withFace.effect).toMatch(/clears every plate/)
+  expect(withFace.effect).toMatch(/even if/)
+  expect(upgradedEffect(makeCard('withOpen', 'a'))).toMatch(/blocks 2 hits/)
+  const fall = cardFace(makeCard('fall', 'b'))
+  expect(fall.code).toBe('bug.hp -= fall(3)')
+  expect(fall.effect).toContain('def fall(n): if n == 0: return 0')
+  expect(fall.effect).toContain('return n + fall(n - 1)')
+  expect(fall.effect).toContain('3 + 2 + 1 = 6 damage')
+  expect(upgradedEffect(makeCard('fall', 'b'))).toContain('4 + 3 + 2 + 1 = 10 damage')
+  const sum = makeCard('sumHand', 'c')
+  expect(cardFace(sum).code).toBe('bug.hp -= sum([2 for c in hand])')
+  expect(cardFace(sum).effect).toBe('Deals 2 damage for each card left in your hand when it runs.')
+  expect(cardFace(sum, { handLeft: 3 }).effect).toContain('hand has 3 cards: 6 damage')
+  expect(cardFace(sum, { handLeft: 1 }).effect).toContain('hand has 1 card: 2 damage')
+  expect(cardFace(makeCard('sumHand', 'c', { upgraded: true }), { handLeft: 3 }).effect).toContain('hand has 3 cards: 9 damage')
+  const all = [withFace, fall, cardFace(sum, { handLeft: 2 })].map((f) => f.label).join(' ')
+  expect(all).not.toMatch(/\u2014/)
 })

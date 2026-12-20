@@ -1,13 +1,26 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.4
- * Intent: Card data for the fight deck: the seven base cards and the three floor 2 cards (for h in hits, def strike, raise KeyboardInterrupt), their Compute costs and values, and how a card instance is built.
- * Decision: Costs and values live in one CARD_DEFS table so balance changes are data edits, and makeCard copies them so no card ever shares an object with the table. The floor 2 cards teach the concept tiers 4 (lists), 5 (functions) and 6 (errors), one each. for h in hits keeps how many items hits starts with on the card (items), because its upgrade changes that start and nothing else. The strike() line a def adds belongs to no card, so it gets its own fixed uid that no card can have. A print saved by def strike() keeps whether its program wrote it as print(x) (readsX), because the saved copy no longer has the assign that came before it.
+ * Version: 1.5
+ * Intent: Card data for the fight deck: the seven base cards, the three floor 2 cards (for h in hits, def strike, raise KeyboardInterrupt) and the three floor 3 cards (with open, fall and the hand comprehension), their Compute costs and values, and how a card instance is built.
+ * Decision: Costs and values live in one CARD_DEFS table so balance changes are data edits, and makeCard copies them so no card ever shares an object with the table. The floor 2 cards teach the concept tiers 4 (lists), 5 (functions) and 6 (errors), one each. for h in hits keeps how many items hits starts with on the card (items), because its upgrade changes that start and nothing else. The strike() line a def adds belongs to no card, so it gets its own fixed uid that no card can have. A print saved by def strike() keeps whether its program wrote it as print(x) (readsX), because the saved copy no longer has the assign that came before it. Version 1.5 (stage 5): floor 3 adds three tier 7 cards. with open is a header whose upgrade gives shield when its block ends, kept in blocks like try's, so the shield number lives in one field. fall keeps the n it is called with in value and its damage comes from fallDamage, the same sum the recursive function on the card works out. The hand comprehension keeps its damage per card in damage, like print.
  */
 
 /** Every card the deck can hold. */
-export type CardId = 'print' | 'assign' | 'if' | 'for' | 'tryExcept' | 'break' | 'squash' | 'forHits' | 'defStrike' | 'raiseInterrupt'
+export type CardId =
+  | 'print'
+  | 'assign'
+  | 'if'
+  | 'for'
+  | 'tryExcept'
+  | 'break'
+  | 'squash'
+  | 'forHits'
+  | 'defStrike'
+  | 'raiseInterrupt'
+  | 'withOpen'
+  | 'fall'
+  | 'sumHand'
 
 /** The test an if card makes; "is not None" takes no value. */
 export type Condition = {
@@ -45,6 +58,9 @@ export const CARD_DEFS: Record<CardId, Omit<Card, 'uid' | 'upgraded'>> = {
   forHits: { id: 'forHits', cost: 2, items: 1 },
   defStrike: { id: 'defStrike', cost: 2 },
   raiseInterrupt: { id: 'raiseInterrupt', cost: 1 },
+  withOpen: { id: 'withOpen', cost: 1 },
+  fall: { id: 'fall', cost: 2, value: 3 },
+  sumHand: { id: 'sumHand', cost: 1, damage: 2 },
 }
 
 /** The uid the strike() line at the top of a program and its run go by; no card has it. */
@@ -57,6 +73,9 @@ const UPGRADES: Partial<Record<CardId, Partial<Card>>> = {
   tryExcept: { blocks: 2 },
   forHits: { items: 2 },
   defStrike: { cost: 1 },
+  withOpen: { blocks: 2 },
+  fall: { value: 4 },
+  sumHand: { damage: 3 },
 }
 
 /** The condition an if card gets when none is given. */
@@ -76,7 +95,15 @@ export function upgradedCopy(card: Card): Card {
   return makeCard(card.id, card.uid, { upgraded: true, condition: card.condition })
 }
 
-// Says whether a card opens a block (if, for, try, for h in hits, def) whose body is the next card.
+/** The cards that open a block. */
+const HEADERS: ReadonlySet<CardId> = new Set<CardId>(['if', 'for', 'tryExcept', 'forHits', 'defStrike', 'withOpen'])
+
+// Says whether a card opens a block (if, for, try, for h in hits, def, with) whose body is the next card.
 export function isHeader(card: Card): boolean {
-  return card.id === 'if' || card.id === 'for' || card.id === 'tryExcept' || card.id === 'forHits' || card.id === 'defStrike'
+  return HEADERS.has(card.id)
+}
+
+// Works out fall(n) the way the recursive function on the card does: n + fall(n - 1), down to fall(0) = 0.
+export function fallDamage(n: number): number {
+  return n <= 0 ? 0 : n + fallDamage(n - 1)
 }

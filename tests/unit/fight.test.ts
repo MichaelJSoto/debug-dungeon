@@ -1,14 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.5
+ * Version: 1.6
  * Intent: Unit tests for the card fight engine: running the program, the bug's turn, Compute, drawing and fight end, that a fight replays the same against every kind of bug, that code inside def strike() keeps Python's local scope, and floor 3's Stack Overflow Ogre (plates and Topple) and Heisenbug (Vanish).
- * Decision: Most tests use a five-card deck so the opening hand is the whole deck and plays never depend on shuffle order, and every number is the exact value from the card and bug rules. Version 1.5 (stage 5): the replay test runs against the two floor 3 card bugs too, and the Vanish tests check a print saved in strike() misses while damage that doesn't print still lands (Review Focus 5); Task 6 adds the new floor 3 cards to the non-print test.
+ * Decision: Most tests use a five-card deck so the opening hand is the whole deck and plays never depend on shuffle order, and every number is the exact value from the card and bug rules. Version 1.5 (stage 5): the replay test runs against the two floor 3 card bugs too, and the Vanish tests check a print saved in strike() misses while damage that doesn't print still lands (Review Focus 5); Task 6 adds the new floor 3 cards to the non-print test. Version 1.6 (stage 5, Task 6): a Topple lands one hit a plate, so one shield point blocks one plate; the with block's cleanup runs however its body ends (a NameError, a fizzle, a shove or a raise) and in strike() too; fall and the hand comprehension land through a Vanish; Vanish misses every repeat of a print, clears after a raise and waits when a raise skips the turn that would arm it.
  */
 import { expect, test } from 'vitest'
 import { BUGS } from '../../src/core/bugs.ts'
 import type { BugDef } from '../../src/core/bugs.ts'
-import { STRIKE_UID, makeCard } from '../../src/core/cards.ts'
+import { STRIKE_UID, fallDamage, makeCard } from '../../src/core/cards.ts'
 import type { Card, CardId } from '../../src/core/cards.ts'
 import { endTurn, playCard, startFight, takeBack } from '../../src/core/fight.ts'
 import { programToPython } from '../../src/core/program.ts'
@@ -455,7 +455,7 @@ test('strikeHoldingRaiseStopsEveryProgram', () => {
 /** The fixed words a print says when the Heisenbug's Vanish makes it miss. */
 const VANISH_REASON = 'The Heisenbug vanished when you looked at it with print.'
 
-// Checks the Ogre stacks a plate on each of its first two turns and then topples them for 4 a plate, 8 in all, leaving the pile empty.
+// Checks the Ogre stacks a plate on each of its first two turns and then topples them as one hit of 4 a plate, 8 in all, leaving the pile empty.
 test('ogreStacksTwiceThenTopples', () => {
   let s = fightWith(BUGS.stackOverflowOgre, cards(['print', 'print', 'print', 'print', 'print']))
   expect(s.player.plates).toBe(0)
@@ -469,8 +469,11 @@ test('ogreStacksTwiceThenTopples', () => {
   const from = s.log.length
   s = end(s)
   const turn = s.log.slice(from)
-  expect(turn).toContainEqual({ kind: 'topple', amount: 8 })
-  expect(turn).toContainEqual({ kind: 'damage', target: 'player', amount: 8 })
+  expect(turn).toContainEqual({ kind: 'topple', plates: 2, perPlate: 4 })
+  expect(turn.filter((e) => e.kind === 'damage' && e.target === 'player')).toEqual([
+    { kind: 'damage', target: 'player', amount: 4 },
+    { kind: 'damage', target: 'player', amount: 4 },
+  ])
   expect(s.player.hp).toBe(32)
   expect(s.player.plates).toBe(0)
 })
@@ -486,16 +489,29 @@ test('toppleWithNoPlatesDoesNothing', () => {
   expect(s.log.some((e) => e.kind === 'blocked')).toBe(false)
 })
 
-// Checks a Topple that a try block catches still knocks the whole pile down, so the plates never carry on to the next Topple.
+// Checks one shield point blocks one plate, not the whole Topple: a try block catches the first plate's hit, the second lands, and the whole pile still falls.
 test('toppleBlockedByShieldStillClearsPlates', () => {
   let s = end(end(fightWith(BUGS.stackOverflowOgre, cards(['tryExcept', 'print', 'print', 'print', 'print']))))
   expect(s.player.plates).toBe(2)
   const tryUid = s.hand.find((c) => c.id === 'tryExcept')!.uid
   const printUid = s.hand.find((c) => c.id === 'print')!.uid
+  const from = s.log.length
   s = end(play(s, tryUid, printUid))
-  expect(s.log).toContainEqual({ kind: 'blocked' })
-  expect(s.player.hp).toBe(40)
+  const fell = s.log.slice(s.log.findIndex((e, i) => i >= from && e.kind === 'topple'))
+  expect(fell.slice(0, 3)).toEqual([{ kind: 'topple', plates: 2, perPlate: 4 }, { kind: 'blocked' }, { kind: 'damage', target: 'player', amount: 4 }])
+  expect(s.player.hp).toBe(36)
+  expect(s.player.shield).toBe(0)
   expect(s.player.plates).toBe(0)
+})
+
+// Checks a Topple stops hitting once the player falls, with the pile already cleared before the first hit.
+test('toppleStopsWhenThePlayerFalls', () => {
+  const toppler = { ...BUGS.stackOverflowOgre, intents: [{ kind: 'topple', perPlate: 4 }] } as BugDef
+  const s = withPlates(startFight(toppler, cards(['print', 'print', 'print', 'print', 'print']), { hp: 5, maxHp: 40 }, createRng('fight')), 3)
+  const after = end(s)
+  expect(after.status).toBe('lost')
+  expect(after.player.plates).toBe(0)
+  expect(after.log.filter((e) => e.kind === 'damage' && e.target === 'player')).toHaveLength(2)
 })
 
 // Checks Vanish makes every print in the next program miss with the fixed reason and deal nothing, print(x) included, and that the program after hits again.
@@ -549,7 +565,7 @@ test('vanishMissesASavedPrintInStrike', () => {
   expect(s.bug.hp).toBe(18)
 })
 
-// Checks Vanish only stops prints: a squash in the same program still lands its damage. Task 6 adds fall and the hand comprehension here, and fall inside a with block.
+// Checks Vanish only stops prints: a squash, fall inside a with block and the hand comprehension all land, and the panel writes that program as Python would (Review Focus 5).
 test('vanishDoesNotStopNonPrintDamage', () => {
   let s = end(fightWith(BUGS.heisenbug, cards(['squash', 'print', 'print', 'print', 'print'])))
   expect(s.effects.vanish).toBe(true)
@@ -559,4 +575,148 @@ test('vanishDoesNotStopNonPrintDamage', () => {
   expect(turn).toContainEqual({ kind: 'damage', target: 'bug', amount: 1 })
   expect(turn).toContainEqual({ kind: 'missed', cardUid: 'c1', reason: VANISH_REASON })
   expect(s.bug.hp).toBe(17)
+
+  let floor3 = end(fightWith(BUGS.heisenbug, cards(['withOpen', 'fall', 'sumHand', 'print', 'print'])))
+  expect(floor3.effects.vanish).toBe(true)
+  const played = play(withCompute(floor3, 9), 'c0', 'c1', 'c2', 'c3')
+  expect(programToPython(played.program)).toBe('with open("plates") as f:\n    bug.hp -= fall(3)\nbug.hp -= sum([2 for c in hand])\nprint("hit")')
+  const at = floor3.log.length
+  floor3 = end(played)
+  const lands = floor3.log.slice(at)
+  expect(lands).toContainEqual({ kind: 'damage', target: 'bug', amount: 6 })
+  expect(lands).toContainEqual({ kind: 'damage', target: 'bug', amount: 2 })
+  expect(lands).toContainEqual({ kind: 'missed', cardUid: 'c3', reason: VANISH_REASON })
+  expect(floor3.bug.hp).toBe(10)
+})
+
+// Checks Vanish makes a print miss on every pass of a loop, for both for and for h in hits, and deals nothing.
+test('vanishMissesEveryRepeatOfAPrint', () => {
+  let s = end(fightWith(BUGS.heisenbug, cards(['for', 'print', 'forHits', 'print', 'print'])))
+  let from = s.log.length
+  s = end(play(s, 'c0', 'c1'))
+  expect(s.log.slice(from).filter((e) => e.kind === 'missed' && e.cardUid === 'c1')).toHaveLength(3)
+  expect(s.bug.hp).toBe(18)
+  s = end(s)
+  expect(s.effects.vanish).toBe(true)
+  expect(s.hits).toBe(4)
+  from = s.log.length
+  s = end(play(s, 'c2', 'c3'))
+  expect(s.log.slice(from).filter((e) => e.kind === 'missed' && e.cardUid === 'c3')).toHaveLength(4)
+  expect(s.log.slice(from).some((e) => e.kind === 'damage' && e.target === 'bug')).toBe(false)
+  expect(s.bug.hp).toBe(18)
+})
+
+// Checks a raise that stops the vanished program still uses the Vanish up, so the program after it hits again.
+test('raiseStillClearsVanish', () => {
+  let s = end(fightWith(BUGS.heisenbug, cards(['raiseInterrupt', 'print', 'print', 'print', 'print'])))
+  expect(s.effects.vanish).toBe(true)
+  s = end(play(s, 'c0', 'c1'))
+  expect(s.log).toContainEqual({ kind: 'unreached', cardUid: 'c1' })
+  expect(s.effects.vanish).toBe(false)
+  s = end(play(s, 'c2'))
+  expect(s.bug.hp).toBe(15)
+})
+
+// Checks a raise on the turn the Heisenbug would Vanish skips that move, so the next program still hits and the Vanish arms a turn later.
+test('raiseDelaysTheVanishArm', () => {
+  let s = end(play(fightWith(BUGS.heisenbug, cards(['raiseInterrupt', 'print', 'print', 'print', 'print'])), 'c0'))
+  expect(s.log).toContainEqual({ kind: 'interrupted' })
+  expect(s.effects.vanish).toBe(false)
+  const from = s.log.length
+  s = end(play(s, 'c1'))
+  expect(s.log.slice(from).some((e) => e.kind === 'missed')).toBe(false)
+  expect(s.bug.hp).toBe(15)
+  expect(s.effects.vanish).toBe(true)
+})
+
+// Puts plates on the player, as Stack turns would have.
+function withPlates(state: FightState, plates: number): FightState {
+  const s = structuredClone(state)
+  s.player.plates = plates
+  return s
+}
+
+// Checks a with block clears every plate when its body ends, and says how many it cleared.
+test('withClearsPlatesWhenItsBlockEnds', () => {
+  const s = end(play(withPlates(fightWith(dummy(), cards(['withOpen', 'print', 'print', 'print', 'print'])), 2), 'c0', 'c1'))
+  expect(s.player.plates).toBe(0)
+  expect(s.bug.hp).toBe(27)
+  const ran = s.log.findIndex((e) => e.kind === 'damage' && e.target === 'bug')
+  const closed = s.log.findIndex((e) => e.kind === 'closed')
+  expect(s.log[closed]).toEqual({ kind: 'closed', cardUid: 'c0', plates: 2, shield: 0 })
+  expect(closed).toBeGreaterThan(ran)
+})
+
+// Checks the with block's cleanup runs whatever its body did: a NameError in a saved strike(), a body that fizzles, a raise that stops the program, and a shove that empties it.
+test('withClearsPlatesEvenWhenTheBodyFails', () => {
+  const renameStackTopple = { ...BUGS.stackOverflowOgre, intents: [{ kind: 'rename' }, { kind: 'stack' }, { kind: 'topple', perPlate: 4 }] } as BugDef
+  let named = end(play(withCompute(fightWith(renameStackTopple, cards(['assign', 'defStrike', 'withOpen', 'print', 'print'])), 9), 'c0', 'c1', 'c2', 'c3'))
+  expect(programToPython([makeCard('assign', 'a'), makeCard('defStrike', 'b'), makeCard('withOpen', 'c'), makeCard('print', 'd')]))
+    .toBe('x = 5\ndef strike():\n    with open("plates") as f:\n        print(x)')
+  expect(named.player.vars.x).toBeNull()
+  named = end(named)
+  expect(named.player.plates).toBe(1)
+  const from = named.log.length
+  named = end(named)
+  const turn = named.log.slice(from)
+  expect(turn).toContainEqual({ kind: 'nameError' })
+  expect(turn).toContainEqual({ kind: 'closed', cardUid: 'strike:c2', plates: 1, shield: 0 })
+  expect(named.player.plates).toBe(0)
+  expect(named.player.hp).toBe(40)
+
+  const fizzled = end(play(withPlates(fightWith(dummy(), cards(['withOpen', 'for', 'print', 'print', 'print'])), 2), 'c0', 'c1'))
+  expect(fizzled.log).toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'c1' }))
+  expect(fizzled.player.plates).toBe(0)
+
+  const raised = end(play(withPlates(fightWith(dummy(), cards(['withOpen', 'raiseInterrupt', 'print', 'print', 'print'])), 2), 'c0', 'c1', 'c2'))
+  expect(raised.log).toContainEqual({ kind: 'unreached', cardUid: 'c2' })
+  expect(raised.log).toContainEqual({ kind: 'closed', cardUid: 'c0', plates: 2, shield: 0 })
+  expect(raised.player.plates).toBe(0)
+  expect(raised.bug.hp).toBe(30)
+
+  let shoved = end(fightWith(BUGS.indentationImp, cards(['withOpen', 'print', 'print', 'print', 'print'])))
+  expect(shoved.effects.shove).toBe(true)
+  shoved = end(play(withPlates(shoved, 2), 'c0', 'c1'))
+  expect(shoved.player.plates).toBe(0)
+  expect(shoved.bug.hp).toBe(17)
+
+  const alone = end(play(withPlates(fightWith(dummy(), cards(['withOpen', 'print', 'print', 'print', 'print'])), 1), 'c1', 'c0'))
+  expect(programToPython([makeCard('print', 'a'), makeCard('withOpen', 'b')])).toBe('print("hit")\nwith open("plates") as f:\n    pass')
+  expect(alone.player.plates).toBe(0)
+  expect(alone.log).not.toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'c0' }))
+})
+
+// Checks an upgraded with block also gives 2 shield when it ends, after its body ran.
+test('upgradedWithShields2', () => {
+  const up = makeCard('withOpen', 'c0', { upgraded: true })
+  const s = end(play(withPlates(fightWith(dummy(), cards([up, 'print', 'print', 'print', 'print'])), 1), 'c0', 'c1'))
+  expect(s.log).toContainEqual({ kind: 'closed', cardUid: 'c0', plates: 1, shield: 2 })
+  expect(s.log).toContainEqual({ kind: 'blocked' })
+  expect(s.player.hp).toBe(40)
+  expect(s.player.shield).toBe(1)
+  expect(s.player.plates).toBe(0)
+})
+
+// Checks fall(3) deals 3 + 2 + 1 = 6 and the upgraded fall(4) deals 10.
+test('fallDealsSixAndTenUpgraded', () => {
+  expect([0, 1, 3, 4].map(fallDamage)).toEqual([0, 1, 6, 10])
+  const s = end(play(fightWith(dummy(), cards(['fall', 'print', 'print', 'print', 'print'])), 'c0'))
+  expect(s.log).toContainEqual({ kind: 'damage', target: 'bug', amount: 6 })
+  expect(s.bug.hp).toBe(24)
+  const up = end(play(fightWith(dummy(), cards([makeCard('fall', 'c0', { upgraded: true }), 'print', 'print', 'print', 'print'])), 'c0'))
+  expect(up.bug.hp).toBe(20)
+})
+
+// Checks the hand comprehension deals 2 for each card still in hand when it runs (3 left gives 6), 3 a card upgraded, and nothing from an empty hand.
+test('sumHandCountsCardsLeftInHand', () => {
+  const s = end(play(fightWith(dummy(), cards(['sumHand', 'print', 'print', 'print', 'print'])), 'c0', 'c1'))
+  expect(s.log).toContainEqual({ kind: 'damage', target: 'bug', amount: 6 })
+  expect(s.bug.hp).toBe(30 - 6 - 3)
+  const up = end(play(fightWith(dummy(), cards([makeCard('sumHand', 'c0', { upgraded: true }), 'print', 'print', 'print', 'print'])), 'c0', 'c1'))
+  expect(up.bug.hp).toBe(30 - 9 - 3)
+  const looped = end(play(withCompute(fightWith(dummy(), cards(['for', 'sumHand', 'print', 'print', 'print'])), 9), 'c0', 'c1'))
+  expect(looped.bug.hp).toBe(30 - 3 * 6)
+  const empty = end(play(withCompute(fightWith(dummy(), cards(['print', 'print', 'print', 'print', 'sumHand'])), 9), 'c0', 'c1', 'c2', 'c3', 'c4'))
+  expect(empty.bug.hp).toBe(30 - 12)
+  expect(empty.log.filter((e) => e.kind === 'damage' && e.target === 'bug')).toHaveLength(4)
 })
