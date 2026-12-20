@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Draws a sketch onto a canvas as wobbly pencil lines with Rough.js, in the current palette.
- * Decision: The seed fixes the wobble, so the same seed draws the same picture and a new seed redraws it slightly differently; the arena uses that as the hit wobble. The sketch box is scaled to the canvas, so the arena can draw at twice the size for sharp lines on high density screens.
+ * Decision: The seed fixes the wobble, so the same seed draws the same picture and a new seed redraws it slightly differently; the arena uses that as the hit wobble. The sketch box is scaled to the canvas, so the arena can draw at twice the size for sharp lines on high density screens. Version 1.1 (stage 5): a dashed shape draws in the softer ink with a dashed outline and a sparser dashed hatch, which is how the Heisenbug looks half there; eyes are never dashed.
  */
 import * as roughModule from 'roughjs'
 import type { RoughCanvas } from 'roughjs/bin/canvas.js'
@@ -21,6 +21,9 @@ type Rough = { canvas(canvas: HTMLCanvasElement, config?: Config): RoughCanvas }
  */
 const roughDefault = (roughModule as unknown as { default: Rough | { default: Rough } }).default
 const rough: Rough = 'canvas' in roughDefault ? roughDefault : roughDefault.default
+
+/** The dash pattern of a dashed shape, in sketch box units: drawn, then gap. */
+const DASH = [7, 7]
 
 /** Rough.js options for each fill a shape can ask for. */
 type FillName = NonNullable<Extract<SketchShape, { points: number[] }>['fill']>
@@ -58,7 +61,9 @@ export function drawSketch(canvas: HTMLCanvasElement, shapes: SketchShape[], pal
       return
     }
     const p = shape.points
-    const opts = { ...base, ...fillOptions(shape.fill, palette) }
+    const look = shape.dashed ? { ...base, stroke: palette.inkSoft, strokeLineDash: DASH } : base
+    const fill = fillOptions(shape.fill, palette)
+    const opts = shape.dashed && shape.fill === 'body' ? { ...look, ...fill, hachureGap: 12, fillLineDash: DASH } : { ...look, ...fill }
     switch (shape.kind) {
       case 'ellipse':
         rc.ellipse(p[0], p[1], p[2], p[3], opts)
@@ -67,7 +72,7 @@ export function drawSketch(canvas: HTMLCanvasElement, shapes: SketchShape[], pal
         rc.circle(p[0], p[1], p[2], opts)
         break
       case 'line':
-        rc.line(p[0], p[1], p[2], p[3], base)
+        rc.line(p[0], p[1], p[2], p[3], look)
         break
       case 'polygon':
         rc.polygon(pairs(p), opts)

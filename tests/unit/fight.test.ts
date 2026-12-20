@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.4
- * Intent: Unit tests for the card fight engine: running the program, the bug's turn, Compute, drawing and fight end, that a fight replays the same against every kind of bug, and that code inside def strike() keeps Python's local scope.
- * Decision: Most tests use a five-card deck so the opening hand is the whole deck and plays never depend on shuffle order, and every number is the exact value from the card and bug rules.
+ * Version: 1.5
+ * Intent: Unit tests for the card fight engine: running the program, the bug's turn, Compute, drawing and fight end, that a fight replays the same against every kind of bug, that code inside def strike() keeps Python's local scope, and floor 3's Stack Overflow Ogre (plates and Topple) and Heisenbug (Vanish).
+ * Decision: Most tests use a five-card deck so the opening hand is the whole deck and plays never depend on shuffle order, and every number is the exact value from the card and bug rules. Version 1.5 (stage 5): the replay test runs against the two floor 3 card bugs too, and the Vanish tests check a print saved in strike() misses while damage that doesn't print still lands (Review Focus 5); Task 6 adds the new floor 3 cards to the non-print test.
  */
 import { expect, test } from 'vitest'
 import { BUGS } from '../../src/core/bugs.ts'
@@ -131,6 +131,8 @@ test.each([
   ['the test bug', dummy(60)],
   ['the Indentation Imp', BUGS.indentationImp],
   ['the Race Condition Rats', BUGS.raceConditionRats],
+  ['the Stack Overflow Ogre', BUGS.stackOverflowOgre],
+  ['the Heisenbug', BUGS.heisenbug],
 ])('same seed and same plays give identical state against %s', (_, bug) => {
   const ids: CardId[] = ['for', 'print', 'assign', 'if', 'tryExcept', 'squash', 'print', 'break', 'print', 'assign']
   // Plays the first card in hand each turn and ends three turns, all on one rng.
@@ -448,4 +450,113 @@ test('strikeHoldingRaiseStopsEveryProgram', () => {
     expect(s.bug.hp).toBe(30)
     expect(s.player.hp).toBe(hpAfter)
   }
+})
+
+/** The fixed words a print says when the Heisenbug's Vanish makes it miss. */
+const VANISH_REASON = 'The Heisenbug vanished when you looked at it with print.'
+
+// Checks the Ogre stacks a plate on each of its first two turns and then topples them for 4 a plate, 8 in all, leaving the pile empty.
+test('ogreStacksTwiceThenTopples', () => {
+  let s = fightWith(BUGS.stackOverflowOgre, cards(['print', 'print', 'print', 'print', 'print']))
+  expect(s.player.plates).toBe(0)
+  s = end(s)
+  expect(s.player.plates).toBe(1)
+  expect(s.log).toContainEqual({ kind: 'plate', plates: 1 })
+  s = end(s)
+  expect(s.player.plates).toBe(2)
+  expect(s.log).toContainEqual({ kind: 'plate', plates: 2 })
+  expect(s.player.hp).toBe(40)
+  const from = s.log.length
+  s = end(s)
+  const turn = s.log.slice(from)
+  expect(turn).toContainEqual({ kind: 'topple', amount: 8 })
+  expect(turn).toContainEqual({ kind: 'damage', target: 'player', amount: 8 })
+  expect(s.player.hp).toBe(32)
+  expect(s.player.plates).toBe(0)
+})
+
+// Checks a Topple with no plates on the player does nothing: no damage, no shield used, and the pile stays at 0.
+test('toppleWithNoPlatesDoesNothing', () => {
+  const toppler = { ...BUGS.stackOverflowOgre, intents: [{ kind: 'topple', perPlate: 4 }] } as BugDef
+  const s = end(play(fightWith(toppler, cards(['tryExcept', 'print', 'print', 'print', 'print'])), 'c0', 'c1'))
+  expect(s.player.hp).toBe(40)
+  expect(s.player.shield).toBe(1)
+  expect(s.player.plates).toBe(0)
+  expect(s.log.some((e) => e.kind === 'damage' && e.target === 'player')).toBe(false)
+  expect(s.log.some((e) => e.kind === 'blocked')).toBe(false)
+})
+
+// Checks a Topple that a try block catches still knocks the whole pile down, so the plates never carry on to the next Topple.
+test('toppleBlockedByShieldStillClearsPlates', () => {
+  let s = end(end(fightWith(BUGS.stackOverflowOgre, cards(['tryExcept', 'print', 'print', 'print', 'print']))))
+  expect(s.player.plates).toBe(2)
+  const tryUid = s.hand.find((c) => c.id === 'tryExcept')!.uid
+  const printUid = s.hand.find((c) => c.id === 'print')!.uid
+  s = end(play(s, tryUid, printUid))
+  expect(s.log).toContainEqual({ kind: 'blocked' })
+  expect(s.player.hp).toBe(40)
+  expect(s.player.plates).toBe(0)
+})
+
+// Checks Vanish makes every print in the next program miss with the fixed reason and deal nothing, print(x) included, and that the program after hits again.
+test('vanishMakesPrintsMiss', () => {
+  let s = end(fightWith(BUGS.heisenbug, cards(['assign', 'print', 'print', 'print', 'print'])))
+  expect(s.effects.vanish).toBe(true)
+  const from = s.log.length
+  s = end(play(s, 'c0', 'c1', 'c2'))
+  const turn = s.log.slice(from)
+  expect(turn).toContainEqual({ kind: 'missed', cardUid: 'c1', reason: VANISH_REASON })
+  expect(turn).toContainEqual({ kind: 'missed', cardUid: 'c2', reason: VANISH_REASON })
+  expect(turn.some((e) => e.kind === 'damage' && e.target === 'bug')).toBe(false)
+  expect(s.bug.hp).toBe(18)
+  expect(s.effects.vanish).toBe(false)
+  expect(s.player.hp).toBe(34)
+  const next = s.log.length
+  const printUid = s.hand.find((c) => c.id === 'print')!.uid
+  s = end(play(s, printUid))
+  expect(s.log.slice(next).some((e) => e.kind === 'missed')).toBe(false)
+  expect(s.bug.hp).toBe(15)
+})
+
+// Checks a saved print(x) with x gone is still the NameError it always was under Vanish, not a miss, since Python stops at the missing name before anything prints.
+test('vanishLeavesANameErrorAsItIs', () => {
+  const renameThenVanish = { ...BUGS.heisenbug, intents: [{ kind: 'rename' }, { kind: 'vanish' }] } as BugDef
+  let s = end(play(fightWith(renameThenVanish, cards(['assign', 'defStrike', 'print', 'print', 'print'])), 'c0', 'c1', 'c2'))
+  expect(s.player.vars.x).toBe(null)
+  s = end(s)
+  expect(s.effects.vanish).toBe(true)
+  const from = s.log.length
+  s = end(s)
+  const turn = s.log.slice(from)
+  expect(turn).toContainEqual({ kind: 'nameError' })
+  expect(turn.some((e) => e.kind === 'missed')).toBe(false)
+})
+
+// Checks a print saved by def strike() still misses under Vanish when strike() runs at the top of the next program, and the panel writes that program as Python would (Review Focus 5).
+test('vanishMissesASavedPrintInStrike', () => {
+  let s = end(play(fightWith(BUGS.heisenbug, cards(['defStrike', 'print', 'print', 'print', 'print'])), 'c0', 'c1'))
+  expect(s.effects.strike?.map((c) => c.uid)).toEqual(['strike:c1'])
+  expect(s.effects.vanish).toBe(true)
+  const printUid = s.hand.find((c) => c.id === 'print')!.uid
+  const played = play(s, printUid)
+  expect(programToPython(played.program, { strike: played.effects.strike })).toBe('strike()\nprint("hit")')
+  const from = s.log.length
+  s = end(played)
+  const turn = s.log.slice(from)
+  expect(turn[0]).toEqual({ kind: 'ran', cardUid: STRIKE_UID })
+  expect(turn).toContainEqual({ kind: 'missed', cardUid: 'strike:c1', reason: VANISH_REASON })
+  expect(turn).toContainEqual({ kind: 'missed', cardUid: printUid, reason: VANISH_REASON })
+  expect(s.bug.hp).toBe(18)
+})
+
+// Checks Vanish only stops prints: a squash in the same program still lands its damage. Task 6 adds fall and the hand comprehension here, and fall inside a with block.
+test('vanishDoesNotStopNonPrintDamage', () => {
+  let s = end(fightWith(BUGS.heisenbug, cards(['squash', 'print', 'print', 'print', 'print'])))
+  expect(s.effects.vanish).toBe(true)
+  const from = s.log.length
+  s = end(play(s, 'c0', 'c1'))
+  const turn = s.log.slice(from)
+  expect(turn).toContainEqual({ kind: 'damage', target: 'bug', amount: 1 })
+  expect(turn).toContainEqual({ kind: 'missed', cardUid: 'c1', reason: VANISH_REASON })
+  expect(s.bug.hp).toBe(17)
 })

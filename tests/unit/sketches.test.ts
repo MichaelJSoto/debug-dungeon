@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.1
- * Intent: Checks that every bug and the senior dev have a sketch that fits the 256 by 256 drawing box and has googly eyes, two to a face, and that the floor 2 sketches keep to their briefs.
- * Decision: The box check works out each shape's real edges (an ellipse's width, a circle's radius), so a shape that pokes out of the box fails even when its center is inside. The eye rule counts two to a face, so the Hydra's three heads have six eyes and every other bug has two.
+ * Version: 1.2
+ * Intent: Checks that every bug and the senior dev have a sketch that fits the 256 by 256 drawing box and has googly eyes, two to a face, and that the floor 2 and floor 3 card bug sketches keep to their briefs.
+ * Decision: The box check works out each shape's real edges (an ellipse's width, a circle's radius), so a shape that pokes out of the box fails even when its center is inside. The eye rule counts two to a face, so the Hydra's three heads have six eyes and every other bug has two. Version 1.2 (stage 5): the Ogre holds a pile of plates and the Heisenbug is dashed and faint everywhere but its eyes.
  */
 import { expect, test } from 'vitest'
 import { SKETCHES, SKETCH_SIZE, sketchBounds } from '../../src/arena/sketches.ts'
@@ -73,4 +73,22 @@ test('the floor 2 spider reuses the spider sketch and adds an egg sac', () => {
 test("the Hydra's heads sit on wavy noodle necks", () => {
   const arcs = SKETCHES.spaghettiHydra.filter((s) => s.kind === 'arc')
   expect(arcs.length).toBeGreaterThanOrEqual(6)
+})
+
+// Checks the Ogre holds a pile of plates: at least three flat ellipses stacked one above another.
+test('the Ogre holds a pile of plates in its arms', () => {
+  const plates = SKETCHES.stackOverflowOgre.filter((s) => s.kind === 'ellipse' && s.points[2] >= 3 * s.points[3])
+  expect(plates.length).toBeGreaterThanOrEqual(3)
+  const ys = plates.map((s) => (s.kind === 'eye' ? 0 : s.points[1]))
+  expect(new Set(ys).size).toBe(plates.length)
+})
+
+// Checks the Heisenbug is drawn faintly with a dashed outline: every shape but its googly eyes is dashed, and no other sketch is.
+test('the Heisenbug is dashed everywhere but its eyes', () => {
+  for (const shape of SKETCHES.heisenbug) {
+    if (shape.kind !== 'eye') expect(shape.dashed, shape.kind).toBe(true)
+  }
+  for (const id of SUBJECTS.filter((id) => id !== 'heisenbug')) {
+    expect(SKETCHES[id].some((s) => s.kind !== 'eye' && s.dashed), id).toBe(false)
+  }
 })

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: The top of the fight screen: the bug's name, its HP in words and as a bar, the turn number, and its next move as an icon with the move written out in full, or a pause icon when a raise will make it skip that move; with the Linter perk, the move after that too.
- * Decision: The bar and the icon are decoration for sighted players; the words beside them carry everything, so nothing depends on color or a picture. The bug's name is the screen's heading, so focus lands on it when the fight opens. The Linter's second move gets its own line with a visible After that: label, so sighted players and screen readers both read it as the later of the two.
+ * Decision: The bar and the icon are decoration for sighted players; the words beside them carry everything, so nothing depends on color or a picture. The bug's name is the screen's heading, so focus lands on it when the fight opens. The Linter's second move gets its own line with a visible After that: label, so sighted players and screen readers both read it as the later of the two. Version 1.4 (stage 5): icons for floor 3's moves, a pile of plates for Stack, plates sliding off for Topple, and a broken outline for Vanish; the words beside them still carry the meaning.
  */
 import type { Intent } from '../../core/bugs.ts'
 
@@ -17,6 +17,9 @@ export function IntentIcon({ kind }: { kind: Intent['kind'] | 'interrupted' }) {
     loopHeal: 'M20 12 a8 8 0 1 1 -3 -6.2 M20 4 v4 h-4 M12 9 v6 M9 12 h6',
     shove: 'M10 6 H21 M14 12 H3 M7 8 L3 12 L7 16 M10 18 H21',
     race: 'M3 8 H17 M14 5 L17 8 L14 11 M21 16 H7 M10 13 L7 16 L10 19',
+    stack: 'M5 19 H19 M6 15 H18 M7 11 H17 M8 7 H16',
+    topple: 'M4 20 H20 M6 16 H17 M9 11 L17 8 M13 5 L20 3',
+    vanish: 'M12 4 a8 8 0 0 1 7 4 M20 13 a8 8 0 0 1 -4 6 M11 20 a8 8 0 0 1 -6 -3 M4 11 a8 8 0 0 1 4 -6',
     interrupted: 'M9 5 V19 M15 5 V19',
   }
   return (

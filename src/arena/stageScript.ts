@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: Turns one turn's fight log into the playback steps the arena animates and the live region reads aloud, including a raise that stops the program and the bug turn it skips.
- * Decision: A pure function, so the playback is tested without a canvas. Each step says in plain words what happened, so a player who cannot see the arena gets the same story. The first 12 steps take 200 ms and later ones 80 ms, so a long program still plays back in a few seconds; reduced motion keeps the same timing and the arena swaps movement for fades. The cards a raise kept from running become one step, not one each, so the player hears once that the rest never ran.
+ * Version: 1.3
+ * Intent: Turns one turn's fight log into the playback steps the arena animates and the live region reads aloud, including a raise that stops the program and the bug turn it skips, and floor 3's plates, Topple and Vanish misses.
+ * Decision: A pure function, so the playback is tested without a canvas. Each step says in plain words what happened, so a player who cannot see the arena gets the same story. The first 12 steps take 200 ms and later ones 80 ms, so a long program still plays back in a few seconds; reduced motion keeps the same timing and the arena swaps movement for fades. The cards a raise kept from running become one step, not one each, so the player hears once that the rest never ran. Version 1.3 (stage 5): a plate step says how many plates the player now carries, a Topple says its total (the hit itself follows as its own step, or a block), and a print that missed under Vanish lights its line, or the strike() line when strike() saved it, and reads the engine's reason.
  */
 import type { FightEvent } from '../core/fight.ts'
 import type { ProgramLine } from '../core/program.ts'
@@ -60,6 +60,12 @@ function toBody(event: FightEvent, lines: readonly ProgramLine[], current: numbe
       const line = lineOf(lines, event.cardUid)
       return { kind: 'unreached', lines: line === null ? [] : [line] }
     }
+    case 'plate':
+      return { kind: 'plate', plates: event.plates }
+    case 'topple':
+      return { kind: 'topple', amount: event.amount }
+    case 'missed':
+      return { kind: 'missed', line: lineOf(lines, event.cardUid) ?? current, reason: event.reason }
     case 'interrupted':
     case 'blocked':
     case 'bugTurn':
@@ -111,5 +117,11 @@ function sentence(body: StageStepBody, lines: readonly ProgramLine[], current: n
       return 'raise KeyboardInterrupt stopped the program, so the rest never ran.'
     case 'gnaw':
       return body.removed > 0 ? `Gnaw: the ${bug} chew through ${body.removed} shield.` : 'Gnaw: you had no shield left to chew.'
+    case 'plate':
+      return `The ${bug} stacks a plate on you. You carry ${body.plates} ${body.plates === 1 ? 'plate' : 'plates'}.`
+    case 'topple':
+      return body.amount > 0 ? `Your plates topple for ${body.amount} damage.` : 'Topple: you carry no plates, so nothing falls.'
+    case 'missed':
+      return body.reason
   }
 }

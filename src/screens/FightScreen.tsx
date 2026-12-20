@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 2.0
+ * Version: 2.1
  * Intent: The card fight screen: the bug and its next move, the arena, your HP and Compute, this turn's program, and the hand with End turn.
- * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons. In the tutorial the senior dev's note sits under the bug's header, above the arena, so it never covers the hand; the moth's note changes once the first card is played. An arena that fails to load leaves the fight playable without it and asks whether a newer version is online. Either way the screen tells the runner the fight is up, so Python starts loading only once the fight is on screen. The same after-turn fight also previews this turn's program: the lines a raise would keep from running are greyed as the player builds it, and the bug's header says it is interrupted when the program will make it skip its move. A saved strike() shows as the program's first line. An armed shove, like an armed null pointer, is read out when the turn it hits starts, because by then the header has moved on to the Imp's next move. The bug's name and intent words come from bugForFight, the same bug the fight was started with, so a tough floor 2 room shows its tougher damage numbers, never floor 1's. A run started with the Linter perk shows the move after the next one too, from upcomingIntents and in the same bug's words; when this turn's program will interrupt the bug, the next move is the skip and the one after it is the move the bug skipped, since a skipped turn doesn't move the bug on in its list. The tutorial never has perks, so its header is unchanged. Sound follows the same playback steps, one effect where each step happens (the first line's tick, a hit, a heal, a block), so a skipped turn drops its sounds along with its steps; a played card ticks like a pencil.
+ * Decision: End turn first works out the after-turn fight with the same pure rules the game flow uses, plays that turn's log as steps (arena, numbers and live region together), and only then sends endTurn, so a winning or losing turn is seen before the screen changes. All input is locked while a turn plays; any key or tap skips to the end, and a press that skips does nothing else. End turn takes the accent only when no card can be played, so the screen never has two loud buttons. In the tutorial the senior dev's note sits under the bug's header, above the arena, so it never covers the hand; the moth's note changes once the first card is played. An arena that fails to load leaves the fight playable without it and asks whether a newer version is online. Either way the screen tells the runner the fight is up, so Python starts loading only once the fight is on screen. The same after-turn fight also previews this turn's program: the lines a raise would keep from running are greyed as the player builds it, and the bug's header says it is interrupted when the program will make it skip its move. A saved strike() shows as the program's first line. An armed shove, like an armed null pointer, is read out when the turn it hits starts, because by then the header has moved on to the Imp's next move. The bug's name and intent words come from bugForFight, the same bug the fight was started with, so a tough floor 2 room shows its tougher damage numbers, never floor 1's. A run started with the Linter perk shows the move after the next one too, from upcomingIntents and in the same bug's words; when this turn's program will interrupt the bug, the next move is the skip and the one after it is the move the bug skipped, since a skipped turn doesn't move the bug on in its list. The tutorial never has perks, so its header is unchanged. Sound follows the same playback steps, one effect where each step happens (the first line's tick, a hit, a heal, a block), so a skipped turn drops its sounds along with its steps; a played card ticks like a pencil. Version 2.1 (stage 5): the Ogre's Topple words come from toppleText, worked out from the fight's plates as they are now, so the header always names the real total; the Linter's look ahead keeps the general Topple words, since the plates then are not known yet. An armed Vanish is warned about in the program panel and read out when the turn it hits starts, the same way as a null pointer.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { systemReducedMotion } from '../app/browser.ts'
@@ -14,7 +14,7 @@ import { useSound } from '../app/SoundProvider.tsx'
 import { stageScript } from '../arena/stageScript.ts'
 import type { ArenaHandle, StageStep } from '../arena/types.ts'
 import type { Sfx } from '../sound/sfx.ts'
-import { BUGS, INTERRUPTED_TEXT, upcomingIntents } from '../core/bugs.ts'
+import { BUGS, INTERRUPTED_TEXT, toppleText, upcomingIntents } from '../core/bugs.ts'
 import type { BugDef, BugId, Intent } from '../core/bugs.ts'
 import { LINTER_MOVES } from '../core/perks.ts'
 import type { Card } from '../core/cards.ts'
@@ -28,7 +28,7 @@ import { paletteFor } from '../ui/tokens.ts'
 import { BugHeader, HpBar } from './fight/BugHeader.tsx'
 import type { AfterMove } from './fight/BugHeader.tsx'
 import { Hand } from './fight/Hand.tsx'
-import { NULL_POINT_WARNING, ProgramPanel } from './fight/ProgramPanel.tsx'
+import { NULL_POINT_WARNING, ProgramPanel, VANISH_WARNING } from './fight/ProgramPanel.tsx'
 import { usePlayback } from './fight/usePlayback.ts'
 import { DevNote } from './tutorial/DevNote.tsx'
 import { mothNoteKey } from '../content/seniorDevNotes.ts'
@@ -237,6 +237,12 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
     if (nullPointed) announce(NULL_POINT_WARNING)
   }, [fight.turn, nullPointed])
 
+  // Reads out an armed Vanish at the start of the turn it hits, since the warning is above the card that takes focus.
+  const vanished = fight.effects.vanish
+  useEffect(() => {
+    if (vanished) announce(VANISH_WARNING)
+  }, [fight.turn, vanished])
+
   // Reads out an armed shove at the start of the turn it hits, since the bug's header already shows its next move.
   useEffect(() => {
     if (shoved) announce(SHOVE_WARNING)
@@ -258,7 +264,7 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
           maxHp={fight.bug.maxHp}
           turn={fight.turn}
           intent={intent}
-          intentText={interrupting ? INTERRUPTED_TEXT : (bug.intentText[intent.kind] ?? '')}
+          intentText={interrupting ? INTERRUPTED_TEXT : intent.kind === 'topple' ? toppleText(fight) : (bug.intentText[intent.kind] ?? '')}
           interrupted={interrupting}
           after={linter ? afterMove(bug, moves, interrupting) : undefined}
         />
@@ -287,6 +293,7 @@ export function FightScreen({ arena }: { arena: (el: HTMLElement) => Promise<Are
         takeBackCode={lastCard ? cardFace(lastCard).code : null}
         playing={playing}
         nullPointed={nullPointed}
+        vanished={vanished}
         onTakeBack={takeBack}
       />
       <div className="fight-hand" ref={handRow}>

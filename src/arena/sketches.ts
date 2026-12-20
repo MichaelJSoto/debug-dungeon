@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
- * Intent: The hand-drawn look of every bug on both floors and the senior dev, as a few simple shapes in a 256 by 256 box.
- * Decision: Shapes are plain data so a test can check they fit the box, and Rough.js turns them into wobbly pencil lines at draw time. Googly eyes on everything keep the bugs friendly rather than gross. The Off-by-One Spider has seven legs on purpose. The Indentation Imp is small and points, as if telling a line where to go; the Race Condition Rats are two rats side by side, one eye each in profile, so the pair still has the two googly eyes every face has. The Type Error Toad is round and lumpy with a fly it is counting; Scope Creep is a vine that started in its own box and has spilled out over the edge; the floor 2 spider is the floor 1 spider drawn again, shape for shape, with an egg sac beside it; the Spaghetti Code Hydra has three heads, two googly eyes each, on wavy noodle necks that loop into each other. No sketch uses the accent color, which is kept for the one thing to press.
+ * Version: 1.3
+ * Intent: The hand-drawn look of every bug on all three floors and the senior dev, as a few simple shapes in a 256 by 256 box.
+ * Decision: Shapes are plain data so a test can check they fit the box, and Rough.js turns them into wobbly pencil lines at draw time. Googly eyes on everything keep the bugs friendly rather than gross. The Off-by-One Spider has seven legs on purpose. The Indentation Imp is small and points, as if telling a line where to go; the Race Condition Rats are two rats side by side, one eye each in profile, so the pair still has the two googly eyes every face has. The Type Error Toad is round and lumpy with a fly it is counting; Scope Creep is a vine that started in its own box and has spilled out over the edge; the floor 2 spider is the floor 1 spider drawn again, shape for shape, with an egg sac beside it; the Spaghetti Code Hydra has three heads, two googly eyes each, on wavy noodle necks that loop into each other. No sketch uses the accent color, which is kept for the one thing to press. Version 1.3 (stage 5): the Stack Overflow Ogre is broad and holds a pile of four plates in its arms, the plates it stacks on the player; the Heisenbug is drawn faintly with a dashed outline, so it looks half there, and only its googly eyes are solid, which keeps it friendly and gives the eye something to find. A shape can ask to be dashed, which the draw code renders as a fainter dashed line.
  */
 import type { ArenaSubject } from './types.ts'
 
@@ -15,7 +15,7 @@ export const SKETCH_SIZE = 256
  * line [x1, y1, x2, y2], polygon [x1, y1, x2, y2, ...], arc [cx, cy, width, height, start, stop] in radians.
  */
 export type SketchShape =
-  | { kind: 'ellipse' | 'circle' | 'line' | 'polygon' | 'arc'; points: number[]; fill?: 'body' | 'ink' | 'paper' | 'accent' }
+  | { kind: 'ellipse' | 'circle' | 'line' | 'polygon' | 'arc'; points: number[]; fill?: 'body' | 'ink' | 'paper' | 'accent'; dashed?: boolean }
   | { kind: 'eye'; x: number; y: number; r: number }
 
 // Makes a googly eye at (x, y) with radius r.
@@ -28,6 +28,9 @@ const wave = (cx: number, cy: number, w: number, h: number, right: boolean): Ske
   points: right ? [cx, cy, w, h, -Math.PI / 2, Math.PI / 2] : [cx, cy, w, h, Math.PI / 2, (3 * Math.PI) / 2],
 })
 
+// Makes a dashed, faint copy of a shape, for a bug that is only half there.
+const faint = (shape: SketchShape): SketchShape => (shape.kind === 'eye' ? shape : { ...shape, dashed: true })
+
 /** The Off-by-One Spider, drawn once so the floor 2 spider can reuse it shape for shape. */
 const SPIDER: SketchShape[] = [
   line(100, 130, 40, 90), line(98, 142, 30, 140), line(100, 154, 44, 196), line(110, 162, 84, 224),
@@ -35,6 +38,16 @@ const SPIDER: SketchShape[] = [
   { kind: 'circle', points: [128, 140, 92], fill: 'body' },
   { kind: 'line', points: [128, 94, 128, 20] },
   eye(112, 128), eye(144, 128),
+]
+
+/** The Heisenbug's body, legs and feelers before they are made faint: a round bug with a flicker mark on each side, as if it is shaking in and out of view. */
+const HEISENBUG_BODY: SketchShape[] = [
+  line(112, 72, 96, 36), line(144, 72, 160, 36),
+  line(84, 160, 52, 184), line(172, 160, 204, 184), line(96, 184, 80, 216), line(160, 184, 176, 216),
+  { kind: 'ellipse', points: [128, 156, 112, 92], fill: 'body' },
+  { kind: 'circle', points: [128, 96, 60], fill: 'body' },
+  { kind: 'arc', points: [128, 150, 212, 176, Math.PI * 0.85, Math.PI * 1.15] },
+  { kind: 'arc', points: [128, 150, 212, 176, -Math.PI * 0.15, Math.PI * 0.15] },
 ]
 
 /** The sketch for every subject the arena can show. */
@@ -149,6 +162,19 @@ export const SKETCHES: Record<ArenaSubject, SketchShape[]> = {
     eye(119, 52, 7), eye(137, 52, 7),
     eye(175, 92, 7), eye(193, 92, 7),
   ],
+  stackOverflowOgre: [
+    line(96, 204, 88, 244), line(160, 204, 168, 244),
+    { kind: 'ellipse', points: [128, 150, 196, 128], fill: 'body' },
+    { kind: 'circle', points: [128, 70, 64], fill: 'body' },
+    { kind: 'ellipse', points: [128, 186, 104, 20], fill: 'paper' },
+    { kind: 'ellipse', points: [128, 168, 104, 20], fill: 'paper' },
+    { kind: 'ellipse', points: [128, 150, 104, 20], fill: 'paper' },
+    { kind: 'ellipse', points: [128, 132, 104, 20], fill: 'paper' },
+    line(40, 132, 70, 190), line(70, 190, 80, 186),
+    line(216, 132, 186, 190), line(186, 190, 176, 186),
+    eye(116, 66, 10), eye(142, 66, 10),
+  ],
+  heisenbug: [...HEISENBUG_BODY.map(faint), eye(116, 94, 9), eye(140, 94, 9)],
   seniorDev: [
     { kind: 'polygon', points: [64, 248, 80, 168, 128, 150, 176, 168, 192, 248], fill: 'body' },
     { kind: 'circle', points: [128, 104, 88], fill: 'paper' },

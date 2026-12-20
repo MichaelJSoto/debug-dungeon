@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks The Repo: the perk shelf (name, words, price and Buy, or Owned), buying and the refusal note (shown and read out), Buy off with the fixed note while a run is saved (Review Focus 3), the reference cards in tier order with each example line holding its own indent (its spaces apart from its code, so the example rebuilds from each line's --indent and code) and unproved ones dashed and pointing at their bug, the empty state, the one accent, where focus goes, and the ways in from the title, a bug report and the end of a run.
- * Decision: The Repo is a lazy part of the app, so every test waits for its Perks heading before looking, the way a player waits for it to draw. Saves and run logs are made through the same pure reducers the page uses and handed to the app as stored data, which is what a reload does.
+ * Decision: The Repo is a lazy part of the app, so every test waits for its Perks heading before looking, the way a player waits for it to draw. Saves and run logs are made through the same pure reducers the page uses and handed to the app as stored data, which is what a reload does. Version 1.3 (stage 5): a bug report's tier can now be 7 before The Repo has a tier 7 card (Task 7 adds it), so the concept link test names this report's tier as a Repo tier; the report it opens is a floor 1 one.
  */
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -217,7 +217,7 @@ test("a report's concept link opens The Repo at that tier", async () => {
   render(<App storage={memoryStorage()} initial={state} arena={arena} />)
   await user.click(screen.getByRole('button', { name: `See the ${TIER_NAMES[tier]} card in The Repo` }))
   await screen.findByRole('heading', { level: 2, name: 'Perks' })
-  const cardHeading = within(referenceCard(tier)).getByRole('heading', { level: 3 })
+  const cardHeading = within(referenceCard(tier as keyof typeof REFERENCE_CARDS)).getByRole('heading', { level: 3 })
   await waitFor(() => expect(cardHeading).toHaveFocus())
   expect(screen.getByText(PERKS_AFTER_RUN_NOTE)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Buy Extra RAM' })).toBeDisabled()

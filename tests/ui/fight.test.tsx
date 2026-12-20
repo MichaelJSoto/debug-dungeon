@@ -1,16 +1,16 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.7
- * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule, how a raise and for h in hits show, a tougher floor 2 bug's own numbers and words, and the Linter perk's next two moves.
- * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules.
+ * Version: 1.8
+ * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule, how a raise and for h in hits show, a tougher floor 2 bug's own numbers and words, the Linter perk's next two moves, and floor 3's live Topple words and Vanish warning.
+ * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules. Version 1.8 (stage 5): the Ogre's Topple words are checked with the live plate count, and an armed Vanish is warned about in the program panel and read out on the turn it hits, like the null pointer.
  */
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import App from '../../src/App.tsx'
 import type { ArenaCommand, ArenaHandle } from '../../src/arena/types.ts'
-import { BUGS, INTERRUPTED_TEXT, toughen } from '../../src/core/bugs.ts'
+import { BUGS, INTERRUPTED_TEXT, toppleText, toughen } from '../../src/core/bugs.ts'
 import type { BugDef, BugId } from '../../src/core/bugs.ts'
 import type { PerkId } from '../../src/core/perks.ts'
 import { makeCard } from '../../src/core/cards.ts'
@@ -21,7 +21,7 @@ import { createRng } from '../../src/core/rng.ts'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
 import { gameReducer, initialGame } from '../../src/game/flow.ts'
 import { SHOVE_WARNING } from '../../src/screens/FightScreen.tsx'
-import { NULL_POINT_WARNING } from '../../src/screens/fight/ProgramPanel.tsx'
+import { NULL_POINT_WARNING, VANISH_WARNING } from '../../src/screens/fight/ProgramPanel.tsx'
 import type { GameState } from '../../src/game/flow.ts'
 import { memoryStorage } from './support/memoryStorage.ts'
 
@@ -361,3 +361,31 @@ test("the Linter shows a tough room's tougher words", () => {
   expect(tough.intentText.attack).toBe('Nibbles you for 7 damage.')
 })
 
+
+// Checks the Ogre's Topple shows in the header with the plates the player carries right now and their total, with its own icon.
+test("the Ogre's Topple words use the live plates", () => {
+  const state = runFightWith([], BUGS.stackOverflowOgre)
+  const fight = structuredClone(state.fight!)
+  fight.bug.intentIndex = 2
+  fight.player.plates = 2
+  renderFight({ ...state, fight })
+  const words = 'Topple: 4 damage for each of your 2 plates (8).'
+  expect(toppleText(fight)).toBe(words)
+  expect(intentLines()).toEqual([`Next move: ${words}`])
+  expect(screen.getByText(words).closest('.intent')!.querySelector('svg[data-icon="topple"]')).not.toBeNull()
+})
+
+// Checks an armed Vanish is warned about in the program panel and read out on the turn it hits, and is gone the turn after.
+test('an armed Vanish is warned about on the turn it hits', async () => {
+  const user = userEvent.setup()
+  renderFight(runFightWith([], BUGS.heisenbug))
+  expect(screen.getByText(BUGS.heisenbug.intentText.vanish!).closest('.intent')!.querySelector('svg[data-icon="vanish"]')).not.toBeNull()
+  expect(programPanel()).not.toHaveTextContent(VANISH_WARNING)
+  await user.click(screen.getByRole('button', { name: 'End turn' }))
+  await waitFor(() => expect(screen.getByText('Turn 2')).toBeInTheDocument(), PLAYBACK_WAIT)
+  expect(programPanel()).toHaveTextContent(VANISH_WARNING)
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(VANISH_WARNING))
+  await user.click(screen.getByRole('button', { name: 'End turn' }))
+  await waitFor(() => expect(screen.getByText('Turn 3')).toBeInTheDocument(), PLAYBACK_WAIT)
+  expect(programPanel()).not.toHaveTextContent(VANISH_WARNING)
+}, 15_000)

@@ -1,12 +1,12 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.3
- * Intent: Unit tests for the bugs: their data, intent text and the effect each intent has on a fight, including the floor 2 Indentation Imp, the Race Condition Rats, the tougher copies of the floor 1 bugs, and the floor 2 typed bugs' names and intros.
- * Decision: Every test uses a five-card deck, so the whole deck is the hand on every turn and plays never depend on shuffle order; only the slug's pick and the rats' order are random. The slug's pick is checked against a mirror rng, and the rats' order is read back from the log, so the tests find a seed for each order instead of copying how the engine draws it. Version 1.3 (stage 5): floor 3's four typed bugs pose challenges before their TYPED_BUGS entries land in Task 7, so the speaker test lets those four ids through only while they are still missing; once Task 7 adds them, the exception list must go.
+ * Version: 1.4
+ * Intent: Unit tests for the bugs: their data, intent text and the effect each intent has on a fight, including the floor 2 Indentation Imp, the Race Condition Rats, the tougher copies of the floor 1 bugs, the floor 2 typed bugs' names and intros, and floor 3's Stack Overflow Ogre and Heisenbug with the live Topple words.
+ * Decision: Every test uses a five-card deck, so the whole deck is the hand on every turn and plays never depend on shuffle order; only the slug's pick and the rats' order are random. The slug's pick is checked against a mirror rng, and the rats' order is read back from the log, so the tests find a seed for each order instead of copying how the engine draws it. Version 1.3 (stage 5): floor 3's four typed bugs pose challenges before their TYPED_BUGS entries land in Task 7, so the speaker test lets those four ids through only while they are still missing; once Task 7 adds them, the exception list must go. Version 1.4 (stage 5): the floor 3 card bugs' numbers and fixed words are checked against the plan, and the Topple words against a fight's live plate count.
  */
 import { expect, test } from 'vitest'
-import { BUGS, INTERRUPTED_TEXT, TYPED_BUGS, toughen } from '../../src/core/bugs.ts'
+import { BUGS, INTERRUPTED_TEXT, TYPED_BUGS, toppleText, toughen } from '../../src/core/bugs.ts'
 import type { BugId, TypedBugId } from '../../src/core/bugs.ts'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 import { makeCard } from '../../src/core/cards.ts'
@@ -400,4 +400,46 @@ test('every challenge names a typed bug or the senior dev', () => {
 // Checks the interrupted words are the fixed copy from the plan.
 test('the interrupted words are the fixed copy', () => {
   expect(INTERRUPTED_TEXT).toBe('Interrupted: skips its next move.')
+})
+
+/** The Heisenbug's Vanish words, fixed by the plan. */
+const VANISH_TEXT = "Vanish: your next program's print cards miss. Damage that doesn't print still lands."
+
+// Checks the floor 3 card bugs' data: names, HP, intent cycles and the fixed Vanish words.
+test('the Ogre and the Heisenbug have the planned HP, intents and words', () => {
+  const ogre = BUGS.stackOverflowOgre
+  expect([ogre.name, ogre.hp, ogre.intents]).toEqual(['Stack Overflow Ogre', 30, [{ kind: 'stack' }, { kind: 'stack' }, { kind: 'topple', perPlate: 4 }]])
+  expect(ogre.intentText.stack).toMatch(/plate/)
+  expect(ogre.intentText.topple).toMatch(/^Topple: 4 damage for each/)
+  const heisenbug = BUGS.heisenbug
+  expect([heisenbug.name, heisenbug.hp, heisenbug.intents]).toEqual(['Heisenbug', 18, [{ kind: 'vanish' }, { kind: 'attack', amount: 6 }]])
+  expect(heisenbug.intentText.vanish).toBe(VANISH_TEXT)
+  expect(heisenbug.intentText.attack).toContain('6 damage')
+})
+
+// Checks the Topple words name the plates on the player right now and what they add up to, with one plate said as one.
+test('toppleTextUsesLivePlates', () => {
+  const s = start('stackOverflowOgre', prints(5))
+  expect(toppleText(s)).toBe('Topple: 4 damage for each of your 0 plates (0).')
+  const three = structuredClone(s)
+  three.player.plates = 3
+  expect(toppleText(three)).toBe('Topple: 4 damage for each of your 3 plates (12).')
+  const one = structuredClone(s)
+  one.player.plates = 1
+  expect(toppleText(one)).toBe('Topple: 4 damage for each of your 1 plate (4).')
+  let live = end(end(s))
+  expect(toppleText(live)).toBe('Topple: 4 damage for each of your 2 plates (8).')
+  live = end(live)
+  expect(toppleText(live)).toBe('Topple: 4 damage for each of your 0 plates (0).')
+})
+
+// Checks toughen leaves a Topple's damage per plate alone and only makes attacks stronger, so a tough Heisenbug bites for 8 while Vanish stays as it was.
+test('toughenLeavesToppleAndVanishAlone', () => {
+  const ogre = toughen(BUGS.stackOverflowOgre)
+  expect([ogre.hp, ogre.intents]).toEqual([45, [{ kind: 'stack' }, { kind: 'stack' }, { kind: 'topple', perPlate: 4 }]])
+  expect(ogre.intentText).toEqual(BUGS.stackOverflowOgre.intentText)
+  const heisenbug = toughen(BUGS.heisenbug)
+  expect(heisenbug.intents).toEqual([{ kind: 'vanish' }, { kind: 'attack', amount: 8 }])
+  expect(heisenbug.intentText.attack).toContain('8 damage')
+  expect(heisenbug.intentText.vanish).toBe(VANISH_TEXT)
 })

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.3
+ * Version: 1.4
  * Intent: The bug report card shown after every fight: what the bug did, the one-line fix in real Python, and the concept it teaches.
- * Decision: The design doc calls this card "where the learning sticks", so each fix is a real line of Python a player would write, not a game term, and each concept names the idea in plain words. Tiers match the concept tiers in the design doc: 1 basics, 2 decisions, 3 loops on floor 1, then 4 collections, 5 functions, 6 errors on floor 2. The Race Condition Rats' report is played as a light joke, as the design asks, and its fix is the line real Python uses to make threads take turns. The floor 2 spider has its own list-version card at tier 4 (spec call 15). Like the Logic Bomb, the Hydra tests several tiers but its card names the one its joke is about: copied code is how spaghetti starts (head 2 copies bite's doubling instead of calling it), so its fix calls a function and its tier is 5.
+ * Decision: The design doc calls this card "where the learning sticks", so each fix is a real line of Python a player would write, not a game term, and each concept names the idea in plain words. Tiers match the concept tiers in the design doc: 1 basics, 2 decisions, 3 loops on floor 1, then 4 collections, 5 functions, 6 errors on floor 2. The Race Condition Rats' report is played as a light joke, as the design asks, and its fix is the line real Python uses to make threads take turns. The floor 2 spider has its own list-version card at tier 4 (spec call 15). Like the Logic Bomb, the Hydra tests several tiers but its card names the one its joke is about: copied code is how spaghetti starts (head 2 copies bite's doubling instead of calling it), so its fix calls a function and its tier is 5. Version 1.4 (stage 5): floor 3's tier 7 (recursion, comprehensions and with) starts with its two card bugs. The Ogre's plates are a call stack with no base case, so its fix is the base case line, indented as it sits inside a recursive function. The Heisenbug is played as a light joke, as the design asks: it hides from print, so its fix checks a value with assert instead of printing it.
  */
 import type { AnyBugId } from '../core/bugs.ts'
 
@@ -15,8 +15,8 @@ export interface BugReport {
   fix: string
   /** The concept, in a few words. */
   concept: string
-  /** The concept tier: 1 basics, 2 decisions, 3 loops, 4 collections, 5 functions, 6 errors. */
-  tier: 1 | 2 | 3 | 4 | 5 | 6
+  /** The concept tier: 1 basics, 2 decisions, 3 loops, 4 collections, 5 functions, 6 errors, 7 deeper (recursion, comprehensions and with). */
+  tier: 1 | 2 | 3 | 4 | 5 | 6 | 7
 }
 
 /** The report for every bug, card and typed. */
@@ -92,5 +92,17 @@ export const BUG_REPORTS: Record<AnyBugId, BugReport> = {
     fix: "total += bite(power)  # call it, don't copy it",
     concept: 'Lists, functions and errors working together',
     tier: 5,
+  },
+  stackOverflowOgre: {
+    whatItDid: 'It piled plate after plate on you and then let the whole stack fall at once. A function that calls itself with no base case does the same: every call waits on the next one until Python runs out of room and the stack falls over.',
+    fix: '    if n == 0: return  # the base case stops the pile',
+    concept: 'Recursion needs a base case, or calls pile up until the stack falls over',
+    tier: 7,
+  },
+  heisenbug: {
+    whatItDid: "It vanished every time you printed to look at it, then came back the moment you stopped looking. Real Heisenbugs hide when you add print lines to find them. Rude, but very on brand for a bug named after a physicist.",
+    fix: "assert bug.hp >= 0  # check the value, don't just look at it",
+    concept: 'Some bugs change when you watch them. Reason about the values instead of only printing them',
+    tier: 7,
   },
 }

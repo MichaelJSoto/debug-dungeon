@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
- * Intent: Checks that a turn's fight log becomes the right playback steps for the arena and the screen reader, including the rats' gnaw and a raise that stops the program.
- * Decision: Each test runs a real program through the fight engine where it can, so the steps follow the events the game actually logs.
+ * Version: 1.4
+ * Intent: Checks that a turn's fight log becomes the right playback steps for the arena and the screen reader, including the rats' gnaw, a raise that stops the program, and floor 3's plates, Topple and Vanish misses.
+ * Decision: Each test runs a real program through the fight engine where it can, so the steps follow the events the game actually logs. Version 1.4 (stage 5): the Vanish test plays a real Heisenbug fight, so the missed line it names is the one the program panel shows.
  */
 import { expect, test } from 'vitest'
 import { stageScript } from '../../src/arena/stageScript.ts'
@@ -130,4 +130,34 @@ test('a raise gives one unreached step for the rest of the program and an interr
   expect(unreached[0].say).toContain('raise KeyboardInterrupt')
   expect(steps.at(-1)).toMatchObject({ kind: 'interrupted', say: `Interrupted: the ${MOTH.name} skips this move.` })
   expect(steps.some((s) => s.kind === 'bugTurn')).toBe(false)
+})
+
+// Checks the Ogre's plate and Topple steps say the pile and the total in words, and a Topple with no plates says it came to nothing.
+test('plate and topple steps say the pile in words', () => {
+  const ogre = BUGS.stackOverflowOgre.name
+  const [one, two, fell, none] = stageScript(
+    [{ kind: 'plate', plates: 1 }, { kind: 'plate', plates: 2 }, { kind: 'topple', amount: 8 }, { kind: 'topple', amount: 0 }],
+    [],
+    ogre,
+    { reducedMotion: false },
+  )
+  expect(one).toMatchObject({ kind: 'plate', plates: 1, say: 'The Stack Overflow Ogre stacks a plate on you. You carry 1 plate.' })
+  expect(two.say).toBe('The Stack Overflow Ogre stacks a plate on you. You carry 2 plates.')
+  expect(fell).toMatchObject({ kind: 'topple', amount: 8, say: 'Your plates topple for 8 damage.' })
+  expect(none.say).toBe('Topple: you carry no plates, so nothing falls.')
+})
+
+// Checks a print that misses under Vanish lights its own line and says the fixed reason, so the panel and the live region tell the same story (Review Focus 5).
+test('a Vanish miss names its line and says why', () => {
+  const deck = ['print', 'print', 'print', 'print', 'print'].map((id, i) => makeCard(id as CardId, `c${i}`))
+  let state: FightState = endTurn(startFight(BUGS.heisenbug, deck, { hp: 40, maxHp: 40 }, createRng('stage')), createRng('stage-1'))
+  const played = playCard(state, state.hand[0].uid)
+  if (!played.ok) throw new Error(played.reason)
+  state = played.state
+  const lines = programLines(state.program)
+  const events = endTurn(state, createRng('stage-2')).log.slice(state.log.length)
+  const steps = stageScript(events, lines, BUGS.heisenbug.name, { reducedMotion: false })
+  const missed = steps.find((s) => s.kind === 'missed')
+  expect(missed).toMatchObject({ kind: 'missed', line: 0, say: 'The Heisenbug vanished when you looked at it with print.' })
+  expect(steps.some((s) => s.kind === 'hitBug')).toBe(false)
 })

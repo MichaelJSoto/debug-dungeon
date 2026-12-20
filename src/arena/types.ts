@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: The shared types between the fight screen and the arena: one playback step, the commands the arena takes, and the handle a mounted arena gives back.
- * Decision: These live in their own file with no Phaser import, so the screens can name them without pulling Phaser into the first download.
+ * Decision: These live in their own file with no Phaser import, so the screens can name them without pulling Phaser into the first download. Version 1.3 (stage 5): steps for the Ogre's plates and Topple and for a print the Heisenbug's Vanish made miss.
  */
 import type { AnyBugId } from '../core/bugs.ts'
 import type { Palette } from '../ui/tokens.ts'
@@ -26,6 +26,9 @@ export type StageStepBody =
   | { kind: 'gnaw'; removed: number }
   | { kind: 'interrupted' }
   | { kind: 'unreached'; lines: number[] }
+  | { kind: 'plate'; plates: number }
+  | { kind: 'topple'; amount: number }
+  | { kind: 'missed'; line: number | null; reason: string }
 
 /** One playback step: what happens, how long it takes, and the sentence the live region reads. */
 export type StageStep = StageStepBody & { ms: number; say: string }

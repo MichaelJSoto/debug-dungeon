@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.6
- * Intent: The card fight rules: start a fight, play and take back cards, and end a turn by running the program and then the bug's intent and its effects, including the Indentation Imp's shove, the Race Condition Rats' two moves, and the floor 2 cards for h in hits, def strike() and raise KeyboardInterrupt.
- * Decision: Every function clones its input state and returns the copy, so the screens can keep old states for undo and replays, and all randomness comes from the passed-in seeded Rng. The log also marks each card as it starts to run (ran) and the start of the bug's turn (bugTurn), so the fight screen can replay a turn step by step and light up the line that is running; these are new event kinds, so nothing that reads the older events changes. A shove lands on the first header of the next program: the header runs its own part with an empty body (a try still shields) and its body then runs once at the top level, carrying its own body if it is a header too (spec call 12). The rats' order is drawn from the turn's rng only on a race turn, so fights against every other bug draw exactly what they did before. Compute per turn is exported so the fight screen can show "Compute 2 of 3" from the same number. hits is one list for the whole fight that gains an item each turn, so for h in hits grows the longer a fight goes. def strike() saves a copy of its whole body (a header keeps its own body) with uids marked strike:, so a saved card never shares a uid with a card in hand and the screen lights the strike() line while it runs; an emptied def saves an empty strike() (spec call 12), and so does a def played last with nothing after it, since the panel writes it as def strike(): pass. Code inside strike() keeps Python's local scope, as The Repo's tier 5 card teaches: an x = there makes a local x that is gone when strike() returns, so the fight's x never changes and the card says why, and a def strike() there makes a local strike() that changes nothing. Python decides this from the whole body, so when the saved body assigns x (an x = under a nested def belongs to that def), every read of x in it is the local one, and a read before the assign (an if x over x = 5) is Python's UnboundLocalError, logged as the same NameError the fight already shows. A def's body is one card or one chain of headers ending in one card, so an x = is always its last card and every read of a local x comes before it: the engine only needs to know whether x is local, never a local value, and a body that assigns x holds no print. A print saved after an x = in its program was written as print(x), so it keeps that mark (readsX) and reads x at the moment strike() runs on a later turn, the way Python reads a global when the body assigns no x of its own: whatever x holds then, or a NameError if x has gone missing. Nothing local outlives the call, so rules stay pure and a fight still replays from its actions. strike() runs before the program and is no card of it, so a null pointer and a shove still find the first played card and header. raise acts like Python (spec call 11): it stops the rest of the program, logs each later card as unreached, and skips the bug's next turn unless that bug skipped its last one; try does not catch it, just as except Exception does not catch KeyboardInterrupt. Python refuses a break outside a loop, so a break run by strike() with no loop of its own around it does nothing, and the program panel writes it as a pass with a note.
+ * Version: 1.7
+ * Intent: The card fight rules: start a fight, play and take back cards, and end a turn by running the program and then the bug's intent and its effects, including the Indentation Imp's shove, the Race Condition Rats' two moves, the floor 2 cards for h in hits, def strike() and raise KeyboardInterrupt, and floor 3's Stack Overflow Ogre (plates and Topple) and Heisenbug (Vanish).
+ * Decision: Every function clones its input state and returns the copy, so the screens can keep old states for undo and replays, and all randomness comes from the passed-in seeded Rng. The log also marks each card as it starts to run (ran) and the start of the bug's turn (bugTurn), so the fight screen can replay a turn step by step and light up the line that is running; these are new event kinds, so nothing that reads the older events changes. A shove lands on the first header of the next program: the header runs its own part with an empty body (a try still shields) and its body then runs once at the top level, carrying its own body if it is a header too (spec call 12). The rats' order is drawn from the turn's rng only on a race turn, so fights against every other bug draw exactly what they did before. Compute per turn is exported so the fight screen can show "Compute 2 of 3" from the same number. hits is one list for the whole fight that gains an item each turn, so for h in hits grows the longer a fight goes. def strike() saves a copy of its whole body (a header keeps its own body) with uids marked strike:, so a saved card never shares a uid with a card in hand and the screen lights the strike() line while it runs; an emptied def saves an empty strike() (spec call 12), and so does a def played last with nothing after it, since the panel writes it as def strike(): pass. Code inside strike() keeps Python's local scope, as The Repo's tier 5 card teaches: an x = there makes a local x that is gone when strike() returns, so the fight's x never changes and the card says why, and a def strike() there makes a local strike() that changes nothing. Python decides this from the whole body, so when the saved body assigns x (an x = under a nested def belongs to that def), every read of x in it is the local one, and a read before the assign (an if x over x = 5) is Python's UnboundLocalError, logged as the same NameError the fight already shows. A def's body is one card or one chain of headers ending in one card, so an x = is always its last card and every read of a local x comes before it: the engine only needs to know whether x is local, never a local value, and a body that assigns x holds no print. A print saved after an x = in its program was written as print(x), so it keeps that mark (readsX) and reads x at the moment strike() runs on a later turn, the way Python reads a global when the body assigns no x of its own: whatever x holds then, or a NameError if x has gone missing. Nothing local outlives the call, so rules stay pure and a fight still replays from its actions. strike() runs before the program and is no card of it, so a null pointer and a shove still find the first played card and header. raise acts like Python (spec call 11): it stops the rest of the program, logs each later card as unreached, and skips the bug's next turn unless that bug skipped its last one; try does not catch it, just as except Exception does not catch KeyboardInterrupt. Python refuses a break outside a loop, so a break run by strike() with no loop of its own around it does nothing, and the program panel writes it as a pass with a note. Version 1.7 (stage 5): plates are a number on the player that Stack adds one to (logged as plate with the new count) and Topple turns into one hit of 4 a plate, logged as topple with the total before the hit lands, so a try block catches the whole Topple as it catches any attack; the pile falls either way, since the plates came down whether or not they hit. A Topple with no plates does nothing to the player and uses no shield, and still logs topple 0 so the turn's story says it came to nothing. Vanish works the way nullPoint does: the bug's turn arms it and the next program uses it up, so it is cleared once that program has run, however it ended. While it is armed every print that would deal damage logs missed, with its reason, and deals nothing, a print saved in strike() included, because strike() runs as part of the program. A print(x) with x gone stays a NameError, since Python stops at the missing name before anything prints, and every card that changes the bug's HP without printing still lands.
  */
 import { currentIntent } from './bugs.ts'
 import type { BugDef, Intent } from './bugs.ts'
@@ -29,6 +29,8 @@ const LOCAL_REASON = 'Names made inside strike() stay inside it, so this changed
 const BREAK_IN_DEF_REASON = 'break only works inside a loop, and strike() has no loop of its own, so this break did nothing.'
 /** What a card saved by def strike() has before its uid, so it never matches a card in play. */
 const STRIKE_PREFIX = 'strike:'
+/** Why a print does nothing while the Heisenbug's Vanish is armed. */
+const VANISH_REASON = 'The Heisenbug vanished when you looked at it with print.'
 /** HP a looping bug heals at the start of every lap. */
 const LOOP_HEAL = 2
 
@@ -46,11 +48,15 @@ export type FightEvent =
   | { kind: 'gnaw'; removed: number }
   | { kind: 'interrupted' }
   | { kind: 'unreached'; cardUid: string }
+  | { kind: 'plate'; plates: number }
+  | { kind: 'topple'; amount: number }
+  | { kind: 'missed'; cardUid: string; reason: string }
 
 /** Everything about a fight in progress; a plain object so it can be cloned and saved. */
 export interface FightState {
   bug: { id: string; hp: number; maxHp: number; laps: number; looping: boolean; intentIndex: number; intents: Intent[] }
-  player: { hp: number; maxHp: number; shield: number; compute: number; vars: { x: number | null } }
+  /** plates is the Stack Overflow Ogre's pile on the player: 0 at the start, one more for each Stack, back to 0 when it topples. */
+  player: { hp: number; maxHp: number; shield: number; compute: number; vars: { x: number | null }; plates: number }
   draw: Card[]
   hand: Card[]
   discard: Card[]
@@ -63,16 +69,16 @@ export interface FightState {
   /**
    * Lasting effects: nullPoint arms a fizzle for the next program's first card; jumbled holds the uids of slimed cards in hand; shove empties the next program's first block;
    * strike holds the cards def strike() saved (empty for an emptied def, null before any def), run first in every later program; interrupt is pending from a raise until the bug's
-   * turn it skips, then justSkipped until the bug's next turn, so it never skips two in a row.
+   * turn it skips, then justSkipped until the bug's next turn, so it never skips two in a row. vanish makes every print in the next program miss.
    */
-  effects: { nullPoint: boolean; jumbled: string[]; shove: boolean; strike: Card[] | null; interrupt: 'pending' | 'justSkipped' | null }
+  effects: { nullPoint: boolean; jumbled: string[]; shove: boolean; strike: Card[] | null; interrupt: 'pending' | 'justSkipped' | null; vanish: boolean }
 }
 
 // Sets up a fight: the deck shuffled into the draw pile, a hand of 5, full Compute, and the bug at full HP.
 export function startFight(bug: BugDef, deck: readonly Card[], player: { hp: number; maxHp: number }, rng: Rng): FightState {
   const state: FightState = {
     bug: { id: bug.id, hp: bug.hp, maxHp: bug.hp, laps: 0, looping: bug.looping ?? false, intentIndex: 0, intents: structuredClone(bug.intents) },
-    player: { hp: player.hp, maxHp: player.maxHp, shield: 0, compute: COMPUTE_PER_TURN, vars: { x: null } },
+    player: { hp: player.hp, maxHp: player.maxHp, shield: 0, compute: COMPUTE_PER_TURN, vars: { x: null }, plates: 0 },
     draw: rng.shuffle(structuredClone(deck)),
     hand: [],
     discard: [],
@@ -81,7 +87,7 @@ export function startFight(bug: BugDef, deck: readonly Card[], player: { hp: num
     hits: 1,
     status: 'playing',
     log: [],
-    effects: { nullPoint: false, jumbled: [], shove: false, strike: null, interrupt: null },
+    effects: { nullPoint: false, jumbled: [], shove: false, strike: null, interrupt: null, vanish: false },
   }
   drawCards(state, HAND_SIZE, rng)
   return state
@@ -158,7 +164,7 @@ interface RunContext {
   localX: boolean
 }
 
-// Runs strike() if a def saved one, then the program cards in order, each header taking the next card as its body, stopping the moment the bug falls or a raise runs; an armed nullPoint fizzles the first block unless it is an if x is not None, and an armed shove empties the first header that has a body; both clear after this program, and every card a raise kept from running is logged as unreached.
+// Runs strike() if a def saved one, then the program cards in order, each header taking the next card as its body, stopping the moment the bug falls or a raise runs; an armed nullPoint fizzles the first block unless it is an if x is not None, and an armed shove empties the first header that has a body; both clear after this program, as does an armed vanish once every print in it has missed, and every card a raise kept from running is logged as unreached.
 function runProgram(s: FightState): void {
   const stop: RunContext['stop'] = { at: null }
   if (s.effects.strike !== null) runStrike(s, s.effects.strike, stop)
@@ -184,6 +190,7 @@ function runProgram(s: FightState): void {
     }
   }
   if (stop.at !== null) for (const card of s.program.slice(stop.at + 1)) s.log.push({ kind: 'unreached', cardUid: card.uid })
+  s.effects.vanish = false
 }
 
 // Runs the saved strike() as the program's first line: one ran event for the line, then its saved cards in order, with x local when its own body assigns x (an assign under a nested def belongs to that def).
@@ -291,11 +298,13 @@ function printsX(cards: readonly Card[], i: number): boolean {
   return cards[i].readsX === true || cards.slice(0, i).some((c) => c.id === 'assign')
 }
 
-// Runs a print: as print(x) it deals x when it runs (or raises a NameError if x is gone), the way Python reads a global; otherwise its own damage.
+// Runs a print: as print(x) it deals x when it runs (or raises a NameError if x is gone), the way Python reads a global; otherwise its own damage. Under an armed vanish a print that would deal damage misses instead.
 function runPrint(s: FightState, cards: readonly Card[], i: number): void {
-  if (!printsX(cards, i)) return hitBug(s, cards[i].damage ?? 0)
-  if (s.player.vars.x === null) s.log.push({ kind: 'nameError' })
-  else hitBug(s, s.player.vars.x)
+  const x = printsX(cards, i)
+  if (x && s.player.vars.x === null) return void s.log.push({ kind: 'nameError' })
+  const amount = x ? (s.player.vars.x ?? 0) : (cards[i].damage ?? 0)
+  if (s.effects.vanish && amount > 0) return void s.log.push({ kind: 'missed', cardUid: cards[i].uid, reason: VANISH_REASON })
+  hitBug(s, amount)
 }
 
 // Says whether an if card's condition is true right now; a missing x never passes a comparison, and x read inside a strike() that makes x local is read before its assign, a NameError.
@@ -348,6 +357,16 @@ function bugTurn(s: FightState, rng: Rng): Intent | undefined {
     case 'race':
       race(s, intent.amount, rng)
       break
+    case 'stack':
+      s.player.plates += 1
+      s.log.push({ kind: 'plate', plates: s.player.plates })
+      break
+    case 'topple':
+      topple(s, intent.perPlate)
+      break
+    case 'vanish':
+      s.effects.vanish = true
+      break
     case 'slime':
     case 'loopHeal':
       // Slime lands after the new hand is drawn, in endTurn; loopHeal is the looping heal above, so it adds nothing here.
@@ -362,6 +381,14 @@ function race(s: FightState, amount: number, rng: Rng): void {
   if (gnawFirst) gnaw(s)
   hitPlayer(s, amount)
   if (!gnawFirst && s.status === 'playing') gnaw(s)
+}
+
+// Topples the player's plates: one hit of perPlate for each plate (a shield point catches it whole), then the pile is gone; with no plates nothing hits.
+function topple(s: FightState, perPlate: number): void {
+  const amount = perPlate * s.player.plates
+  s.log.push({ kind: 'topple', amount })
+  s.player.plates = 0
+  if (amount > 0) hitPlayer(s, amount)
 }
 
 // Takes away all of the player's shield and logs how much went.
