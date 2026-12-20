@@ -1,9 +1,10 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: Runs axe on every screen of the game (title, settings, map, the fight plain and with the Linter, floor 3's Ogre fight with plates, typed, the Memory Leak's typed round, report, reward, shop, rest, run end, and The Repo empty, with tiers proved, with all seven proved and with a run saved) in the paper, after hours and high contrast looks, at laptop, tablet and phone sizes.
  * Decision: axe is added to the page as a script, which the site's Content Security Policy would block, so this file alone turns the policy off for its pages; the policy itself stays covered by the runner, typed and play specs. The tablet runs too: held upright it is narrow enough for the phone's fight layout but wide enough for the laptop's button layout, a mix neither other size shows. Version 1.3 (stage 5, Task 7): floor 3's Ogre fight with plates, its Memory Leak typed round and The Repo with tier 7 proved join the screen list, so axe checks the plate pile and the tier 7 card in all three looks.
+ Version 1.4 (stage 5, Task 10): the screen list holds the shop with a full desk of Rubber Ducks; the shop's own entry shows the duck row with Buy, and the typed spec checks the Duck's note itself after a real failed run.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'

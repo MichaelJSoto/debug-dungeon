@@ -1,12 +1,12 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.6
+ * Version: 1.7
  * Intent: Tests the build check that keeps Phaser, CodeMirror, The Repo, every game screen past the title and the sound recipes out of the first screen's download.
- * Decision: Feeds the check small made-up build manifests, so each rule is proven without running a build; CI runs the same check on the real build. The size budgets are checked the same way, with sizes passed in. Version 1.4: every lazy screen must have a lazy chunk of its own, named in the failure when it doesn't, and the check's list of screens must match the app's list of screen loaders. Version 1.5 (stage 5): The Repo's own chunk check folds into the lazy screen tests, failures and the size list name screens in plain words (the between floors screen, The Repo), and the first screen must carry no challenge prompt, bug report or senior dev note, named by file and source when one slips in. Version 1.6 (stage 5, Task 9): the Rubber Duck's lines and every known wrong answer's why line are among the game's words, so a stray import of the Duck or its fingerprints into the first screen is named.
+ * Decision: Feeds the check small made-up build manifests, so each rule is proven without running a build; CI runs the same check on the real build. The size budgets are checked the same way, with sizes passed in. Version 1.4: every lazy screen must have a lazy chunk of its own, named in the failure when it doesn't, and the check's list of screens must match the app's list of screen loaders. Version 1.5 (stage 5): The Repo's own chunk check folds into the lazy screen tests, failures and the size list name screens in plain words (the between floors screen, The Repo), and the first screen must carry no challenge prompt, bug report or senior dev note, named by file and source when one slips in. Version 1.6 (stage 5, Task 9): the Rubber Duck's lines and every known wrong answer's why line are among the game's words, so a stray import of the Duck or its fingerprints into the first screen is named. Version 1.7 (stage 5, Task 10): the Duck's note (its words, fingerprints and sketch) has a lazy chunk of its own that neither the first screen nor the typed screen loads up front.
  */
 import { expect, test } from 'vitest'
-import { BUDGETS, GAME_WORDS, LAZY_SCREENS, LAZY_SCREEN_NAMES, REPO_ONLY_WORDS, entryFiles, gameWordsInEntry, heavyInEntry, lazyScreenProblems, overBudget, searchablePiece, soundChunkProblems, wordsInEntry, type Manifest } from '../../scripts/check-entry.ts'
+import { BUDGETS, GAME_WORDS, LAZY_SCREENS, LAZY_SCREEN_NAMES, REPO_ONLY_WORDS, entryFiles, gameWordsInEntry, heavyInEntry, lazyScreenProblems, duckChunkProblems, overBudget, searchablePiece, soundChunkProblems, wordsInEntry, type Manifest } from '../../scripts/check-entry.ts'
 import { SCREEN_LOADERS } from '../../src/app/prefetchScreens.ts'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 import { BUG_REPORTS } from '../../src/content/bugReports.ts'
@@ -82,6 +82,24 @@ test('soundChunkProblems wants the sound module in a lazy chunk of its own', () 
   expect(soundChunkProblems(lazy, 'index.html')).toEqual(['The sound module has no lazy chunk of its own.'])
   const eager: Manifest = { ...withSound, 'index.html': { ...withSound['index.html'], imports: ['_shared.js', SOUND] } }
   expect(soundChunkProblems(eager, 'index.html')).toEqual(['The first screen loads the sound module up front.'])
+})
+
+/** The Duck's note's source path, as the manifest names it. */
+const DUCK = 'src/screens/typed/DuckNote.tsx'
+
+/** The typed screen's source path, as the manifest names it. */
+const TYPED = 'src/screens/TypedScreen.tsx'
+
+// Checks the Duck's note passes with a lazy chunk of its own, and fails when it has none, or when the first screen or the typed screen loads it up front.
+test('duckChunkProblems wants the Duck note in a lazy chunk the typed screen loads later', () => {
+  const typed = { file: 'assets/TypedScreen.js', isDynamicEntry: true, dynamicImports: [DUCK] }
+  const withDuck: Manifest = { ...lazy, [TYPED]: typed, [DUCK]: { file: 'assets/DuckNote.js', isDynamicEntry: true } }
+  expect(duckChunkProblems(withDuck, 'index.html')).toEqual([])
+  expect(duckChunkProblems({ ...lazy, [TYPED]: typed }, 'index.html')).toEqual(["The Duck's note has no lazy chunk of its own."])
+  const eagerTyped: Manifest = { ...withDuck, [TYPED]: { ...typed, imports: [DUCK] } }
+  expect(duckChunkProblems(eagerTyped, 'index.html')).toEqual(["The typed screen loads the Duck's note up front."])
+  const eager: Manifest = { ...withDuck, 'index.html': { ...withDuck['index.html'], imports: ['_shared.js', DUCK] } }
+  expect(duckChunkProblems(eager, 'index.html')).toEqual(["The first screen loads the Duck's note up front."])
 })
 
 // Checks the words only The Repo shows are listed for the check: every perk's words and every reference card's concepts.

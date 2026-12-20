@@ -1,9 +1,10 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-17
- * Version: 1.6
+ * Version: 1.7
  * Intent: The list of every game screen the browser checks visit, and how to open each one in a chosen look, shared by the accessibility and screen-size specs.
  * Decision: Screens the game reaches from a run open on the real game page through the test-only address parameters; the report, reward, run end and The Repo open on the between rooms page, which builds them from the same game flow. Each opener waits for the screen's own heading (and the arena canvas for a fight, and a heading only the loaded screen has for a lazy one like The Repo, whose loading stand-in shares its title), so a check never runs on a half-drawn page. Floor 2's map, its typed elite (Scope Creep, in f2-r3b for this seed) and the Hydra open through ?floor=2, which takes the seeded run down the stairs the way the game does, so floor 2 gets the same checks and screenshots as floor 1 without playing floor 1 first. The fight opens twice, plain and with the Linter perk, so the checks cover the bug header as most players see it and at its tallest, with two moves. The Repo opens in its three states: nothing proved, some proved with a perk owned, and with a run saved so Buy is off. Version 1.5 (stage 5, Task 7): floor 3 gets the same checks before a run can reach it: an Ogre fight with two plates already on the player, so the plate pile is drawn and measured, and a Memory Leak typed round, both on the between rooms page; and The Repo opens with all seven tiers proved, so the tier 7 card's three examples are checked at every size and look. Version 1.6 (stage 5, Task 8): a run can now reach floor 3, so its real map opens through ?floor=3 the way floor 2's does, and the Memory Leak's room also opens with two misses, so its risen water line and its words get the same checks and screenshots.
+ Version 1.7 (stage 5, Task 10): the shop also opens with three Rubber Ducks on the desk, so the row that says the desk is full gets the same checks and screenshots as the one with Buy.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -48,6 +49,7 @@ export const SCREENS: GameScreen[] = [
   { name: 'report', path: '/tests/e2e/between.html?screen=report', heading: null },
   { name: 'reward', path: '/tests/e2e/between.html?screen=reward', heading: 'Pick a card' },
   { name: 'shop', path: '/?seed=e2e-screens&room=r1b', heading: 'Shop' },
+  { name: 'shop-desk-full', path: '/tests/e2e/between.html?screen=shop&ducks=3', heading: 'Shop' },
   { name: 'rest', path: '/?seed=e2e-screens&room=r3a', heading: 'Rest' },
   { name: 'run-end', path: '/tests/e2e/between.html?screen=runEnd', heading: 'Run over' },
   { name: 'repo-empty', path: '/tests/e2e/between.html?screen=repo', heading: 'The Repo', ready: 'Perks' },

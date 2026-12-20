@@ -1,0 +1,86 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-20
+ * Version: 1.0
+ * Intent: The Rubber Duck's note on a failed typed round: a sticky note with the Duck's sketch, then the line Python stopped on quoted from the player's own code with its line number, the longer explanation, the first test missed, and the known mistake the run matches, in that order and only the parts that apply.
+ * Decision: The typed screen loads this file only once Ask the duck is in view, so the Duck's words, its fingerprints file and its sketch never reach the first screen or a typed room where nobody fails. The fingerprints are read as text and parsed, which needs no change to the TypeScript settings. The screen passes the code that produced the result, kept when Run code was pressed, so the quote is the line that failed even after the player edits. The note is a labelled complementary region whose heading takes focus when it opens from a press, since the button that opened it is gone; a note that was already open never pulls focus. The quote is a figure with its line number as the caption, in the code font, and keeps its indentation, which matters for an IndentationError. The Duck never shows reference code and never touches the editor.
+ */
+import { useEffect, useId, useMemo, useRef } from 'react'
+import type { Challenge } from '../../challenges/types.ts'
+import fingerprintsText from '../../challenges/python/fingerprints.json?raw'
+import { duckNote } from '../../runner/duck.ts'
+import type { DuckNote as DuckWords, Fingerprints } from '../../runner/duck.ts'
+import type { RoundResult } from '../../runner/types.ts'
+import { DuckSketch } from './DuckSketch.tsx'
+
+/** The note's heading, which is also its accessible name. */
+export const DUCK_NOTE_HEADING = "The duck's note"
+
+/** The lead-in before a known mistake's why line. */
+export const KNOWN_LEAD = 'A common slip:'
+
+/** Every challenge's known wrong answers as real Pyodide gave them, parsed once. */
+const FINGERPRINTS = JSON.parse(fingerprintsText) as Fingerprints
+
+/** What the note is given: the failed result, the code that produced it, its challenge, and whether it just opened from a press. */
+interface DuckNoteProps {
+  result: RoundResult
+  code: string
+  challenge: Challenge
+  focusOnOpen: boolean
+}
+
+// Writes the first missed test as a sentence with its values in the code font, leaving out the input for a printed-output round.
+function FirstFailure({ failure }: { failure: NonNullable<DuckWords['firstFailure']> }) {
+  return (
+    <p className="duck-failure">
+      {failure.input === '' ? (
+        'Your code gave '
+      ) : (
+        <>
+          With <code>{failure.input}</code>, your code gave{' '}
+        </>
+      )}
+      <code>{failure.got}</code> but {failure.who} wanted <code>{failure.expected}</code>.
+    </p>
+  )
+}
+
+// Renders the Duck's note, or nothing for a run the Duck has no words for.
+export function DuckNote({ result, code, challenge, focusOnOpen }: DuckNoteProps) {
+  const note = useMemo(() => duckNote(result, code, challenge, FINGERPRINTS), [result, code, challenge])
+  const heading = useRef<HTMLHeadingElement>(null)
+  const headingId = useId()
+
+  // Takes focus when the note opens from a press, since the button that opened it is gone.
+  useEffect(() => {
+    if (focusOnOpen) heading.current?.focus()
+  }, [focusOnOpen])
+
+  if (note === null) return null
+  return (
+    <aside className="note note-info duck-note" aria-labelledby={headingId}>
+      <div className="duck-note-head">
+        <DuckSketch />
+        <h3 id={headingId} ref={heading} tabIndex={-1}>
+          {DUCK_NOTE_HEADING}
+        </h3>
+      </div>
+      {note.quote && (
+        <figure className="duck-quote">
+          <figcaption>Line {note.quote.line}</figcaption>
+          <pre>
+            <code>{note.quote.code}</code>
+          </pre>
+        </figure>
+      )}
+      <p className="duck-explain">{note.explain}</p>
+      {note.firstFailure && <FirstFailure failure={note.firstFailure} />}
+      {note.knownMistake && (
+        <p className="duck-known">
+          <strong>{KNOWN_LEAD}</strong> {note.knownMistake}
+        </p>
+      )}
+    </aside>
+  )
+}

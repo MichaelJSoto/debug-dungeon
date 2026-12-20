@@ -1,0 +1,80 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-20
+ * Version: 1.0
+ * Intent: The Rubber Duck's look: its pencil sketch, and its note on the typed screen.
+ * Decision: Loads only with the Duck's sketch, so none of it counts toward the first screen's CSS. The sketch is painted in ink and paper, never the accent, so it follows both themes and high contrast. The note is a sticky note like every other: the sketch sits beside its heading, the quoted line is in the code font with a pencil rule down its left side rather than a box of its own, so no card sits inside the note, and long lines wrap inside the note instead of scrolling the page at 360 px or text size 1.5. Nothing here moves, so reduced motion has nothing to still.
+ */
+
+.duck-sketch {
+  flex: none;
+  width: 3.5rem;
+  height: 3.5rem;
+}
+
+.duck-ink {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.duck-hatch {
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 1.4;
+}
+
+.duck-ink-fill {
+  fill: var(--ink);
+}
+
+.duck-paper-fill {
+  fill: var(--paper);
+}
+
+/* The Duck's note: heading beside the sketch, then the parts in order. */
+.duck-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.duck-note p,
+.duck-note h3,
+.duck-note figure {
+  margin: 0;
+}
+
+.duck-note-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.duck-note-head h3 {
+  font-size: 1.15rem;
+}
+
+.duck-quote figcaption {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+.duck-quote pre {
+  margin: 0.25rem 0 0;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  border-left: 3px solid var(--line);
+  font-family: var(--font-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.duck-note code {
+  font-family: var(--font-code);
+  overflow-wrap: anywhere;
+}
+
+.duck-failure code {
+  white-space: pre-wrap;
+}

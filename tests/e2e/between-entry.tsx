@@ -1,9 +1,10 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
- * Intent: Script for the between rooms test page: starts a fixed-seed run and stands the player on the screen named by ?screen= (report, reward, shop, rest, betweenFloors, runEnd, repo, fight or typed). For a fight, ?bug= names the card bug (the Stack Overflow Ogre unless named) and ?plates= the plates already on the player; for a typed round, ?bug= names a floor 3 typed bug (the Memory Leak unless named), whose room asks for its own challenges, and ?misses= how many misses the fight has had (the Memory Leak's water rises with them). For the walk down, ?floor=2 stands after the Hydra, above floor 3. ?bounty= and ?hp= set those numbers, ?won ends the run won, ?theme=afterHours picks the after hours colors, ?contrast=high high contrast and ?scale=1.5 the largest text size. For The Repo, ?proved= (a comma list of tiers), ?bank= and ?perks= (a comma list of perk ids) set the save, and ?from=report opens it from a bug report, so a run is on the go and Buy is off.
+ * Version: 1.6
+ * Intent: Script for the between rooms test page: starts a fixed-seed run and stands the player on the screen named by ?screen= (report, reward, shop, rest, betweenFloors, runEnd, repo, fight or typed). For a fight, ?bug= names the card bug (the Stack Overflow Ogre unless named) and ?plates= the plates already on the player; for a typed round, ?bug= names a floor 3 typed bug (the Memory Leak unless named), whose room asks for its own challenges, and ?misses= how many misses the fight has had (the Memory Leak's water rises with them). For the walk down, ?floor=2 stands after the Hydra, above floor 3. ?bounty=, ?hp= and ?ducks= set those numbers, ?won ends the run won, ?theme=afterHours picks the after hours colors, ?contrast=high high contrast and ?scale=1.5 the largest text size. For The Repo, ?proved= (a comma list of tiers), ?bank= and ?perks= (a comma list of perk ids) set the save, and ?from=report opens it from a bug report, so a run is on the go and Buy is off.
  * Decision: Each screen is reached from the real game flow with only the numbers under test set by hand, the same way the screen tests do it, so every device sees the same state and screenshots can be compared. Version 1.4 (stage 5, Task 7): floor 3's screens can be checked before a run can reach floor 3: a card fight against any card bug with plates already on the player, standing in the first room as that bug, and a typed round against a floor 3 typed bug, standing in the boss room with that bug's challenges, both built with the same fight starters the game flow uses; tiers up to 7 can be proved for The Repo. Version 1.5 (stage 5, Task 8): the walk down after the Hydra opens with ?floor=2, through the real flow's descend from floor 1 so the run stands on floor 2 with both floors counted; a typed round can start with misses already counted, so the risen water line and its words are measured and screenshotted.
+ Version 1.6 (stage 5, Task 10): ?ducks= sets the Rubber Ducks the run carries, so the shop's duck row is checked with Buy and with a full desk.
  */
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -39,6 +40,7 @@ if (params.has('bank')) save.bankedBounty = Number(params.get('bank'))
 if (params.has('perks')) save.perks = cleanPerks((params.get('perks') ?? '').split(','))
 const bounty = Number(params.get('bounty') ?? 45)
 const hp = Number(params.get('hp') ?? 20)
+const ducks = Number(params.get('ducks') ?? 0)
 
 /** The floor 3 typed bugs this page can open a typed round with, and the challenges each one's room asks for. */
 const FLOOR_3_TYPED: Partial<Record<AnyBugId, string[]>> = {
@@ -53,7 +55,7 @@ function stateFor(screen: string | null): GameState {
   if (screen === 'repo' && params.get('from') !== 'report') return gameReducer(initialGame(save, false), { type: 'openRepo' })
   if (screen === 'repo') return gameReducer(stateFor('report'), { type: 'openRepo' })
   const base = gameReducer(initialGame(save, false), { type: 'startRun', seed: 'between-e2e', difficulty: 'student' })
-  const run = { ...base.run!, bounty, hp }
+  const run = { ...base.run!, bounty, hp, ducks }
   if (screen === 'report' || screen === 'reward') {
     const s = gameReducer(base, { type: 'enterRoom', roomId: 'start' })
     const bugId = s.floor!.rooms.find((r) => r.id === 'start')!.bugId!

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: Checks the typed round screen in a real browser: real Pyodide boots under the site's Content Security Policy, a wrong answer shows its error and costs HP, the right answer passes every test, and Continue leaves the room.
- * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types. Text checks match whole elements exactly, since the screen reader's live region repeats the same words inside a longer sentence.
+ * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types. Text checks match whole elements exactly, since the screen reader's live region repeats the same words inside a longer sentence. Version 1.6 (stage 5, Task 10): a real failed run in Pyodide asks the Rubber Duck in Chrome, Safari's WebKit and Firefox, in the paper, after hours and high contrast looks: Ask the duck is plain beside its count, the note quotes the line that failed with its number and names the known mistake, axe passes, and at 360 px with text size 1.5 nothing scrolls sideways or clips. The note loads lazily, so every check waits for it explicitly.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -198,4 +198,45 @@ test('the note in the after hours theme passes an axe check', async ({ page }) =
   const results = await new AxeBuilder({ page }).analyze()
   expect(results.violations.map((v) => v.id)).toEqual([])
   await saveShot(page, 'typed-after-hours')
+})
+
+// Fails a real run, asks the Rubber Duck and reads its note in every look, then at 360 px with text size 1.5.
+test('the Rubber Duck explains a failed run in every look', async ({ page }) => {
+  test.setTimeout(300_000)
+  const csp = cspMessages(page)
+  for (const [name, look] of [['paper', ''], ['after-hours', '?theme=afterHours'], ['high-contrast', '?contrast=high']] as const) {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(`/tests/e2e/typed.html${look}`)
+    await expect(page.getByRole('complementary', { name: 'Note from the senior dev about your rubber duck' })).toBeVisible()
+    await typeCode(page, 'def add_bonus(text):\n    return text + 3')
+    await page.getByRole('button', { name: 'Run code' }).click()
+    await expect(page.getByText('TypeError on line 2', { exact: true })).toBeVisible(BOOT_WAIT)
+    const ask = page.getByRole('button', { name: 'Ask the duck' })
+    await expect(ask).toBeVisible(BOOT_WAIT)
+    await expect(ask).toHaveAttribute('data-variant', 'plain')
+    await expect(ask).toHaveAccessibleDescription('1 left')
+    await expect(page.locator('main [data-variant="accent"]')).toHaveCount(1)
+    await ask.click()
+    const note = page.getByRole('complementary', { name: "The duck's note" })
+    await expect(note).toBeVisible({ timeout: 20_000 })
+    await expect(note.getByRole('heading', { name: "The duck's note" })).toBeFocused()
+    await expect(note.locator('.duck-quote figcaption')).toHaveText('Line 2')
+    expect(await note.locator('.duck-quote code').textContent()).toBe('    return text + 3')
+    await expect(note.locator('.duck-known')).toContainText('A common slip:')
+    await expect(ask).toHaveCount(0)
+    const results = await new AxeBuilder({ page }).analyze()
+    expect(results.violations.map((v) => `${name}: ${v.id}`)).toEqual([])
+    await saveShot(page, `typed-duck-${name}`)
+  }
+
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.5'))
+  const note = page.getByRole('complementary', { name: "The duck's note" })
+  await expect(note).toBeVisible()
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+  const clipped = await note.locator('p, figure, pre, h3').evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).length)
+  expect(clipped).toBe(0)
+  await saveShot(page, 'typed-duck-large-text')
+  expect(csp).toEqual([])
 })

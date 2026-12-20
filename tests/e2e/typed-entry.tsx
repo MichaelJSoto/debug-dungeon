@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
- * Intent: Script for the typed round test page: starts the tutorial, stands the player in the first senior dev note and mounts the app there. Adding ?theme=afterHours opens it in the after hours colors.
- * Decision: The tutorial room is built the same way the game flow builds a typed room, and the app mounts with its default runner and editor, so the test boots real Pyodide in a worker and types into real CodeMirror under the site's Content Security Policy.
+ * Version: 1.1
+ * Intent: Script for the typed round test page: starts the tutorial, stands the player in the first senior dev note and mounts the app there. Adding ?theme=afterHours opens it in the after hours colors, and ?contrast=high in high contrast.
+ * Decision: The tutorial room is built the same way the game flow builds a typed room, and the app mounts with its default runner and editor, so the test boots real Pyodide in a worker and types into real CodeMirror under the site's Content Security Policy. Version 1.1 (stage 5, Task 10): high contrast joins the looks, so the Rubber Duck's note is checked by axe in all three.
  */
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -20,7 +20,9 @@ import '../../src/screens/fight/fight.css'
 import '../../src/screens/typed/typed.css'
 
 const save = structuredClone(DEFAULT_SAVE)
-if (new URLSearchParams(location.search).get('theme') === 'afterHours') save.settings.theme = 'afterHours'
+const params = new URLSearchParams(location.search)
+if (params.get('theme') === 'afterHours') save.settings.theme = 'afterHours'
+if (params.get('contrast') === 'high') save.settings.highContrast = true
 let state = gameReducer(initialGame(save, false), { type: 'startTutorial' })
 const room = state.floor!.rooms.find((r) => r.id === 'tut-t1')!
 const typed = startTypedFight(room, { hp: state.run!.hp, maxHp: state.run!.maxHp }, 0)

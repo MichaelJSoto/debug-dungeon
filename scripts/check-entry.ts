@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.6
+ * Version: 1.7
  * Intent: Build check that keeps Phaser, CodeMirror, every game screen past the title (The Repo among them), the sound recipes and the game's words (challenge prompts, bug reports, senior dev notes) out of the first screen's download, prints the gzip size of each part and fails when a part is over its budget.
- * Decision: Reads Vite's build manifest and follows only static imports from the game's entry, so a stray import anywhere in the first screen's chunks fails CI with the module named; Node runs this file directly by stripping its types. The budgets come from the Stage 3 design and sit a little above today's sizes, so a real jump fails CI while normal drift does not. The Repo must have a lazy chunk of its own (a module bundled into another chunk has no manifest entry, so a missing chunk means it was pulled in), and the words only The Repo shows (perk words, reference concepts) must not appear in the first screen's code, which catches a stray import of its content that the manifest can't show. The sound recipes and player get the same lazy chunk check, since the first screen budget had about 1 kB left when sound arrived and only a small provider may stay in it. Version 1.4: every screen past the title loads later (stage 5), so each one gets the same lazy chunk check, named by its screen and source path when it fails, and is listed under "Loads later" with its size; the list matches the app's own screen loaders, which a test checks. Version 1.5 (stage 5): The Repo's own chunk check is gone, since the lazy screen check covers it; screens are named in plain words (the between floors screen, The Repo) in failures and in the size list. The first screen must carry none of the game's words: no challenge prompt, no bug report (what it did, or its fix line) and no senior dev note, so floor 3's words can never land there; a slip is named by file and source. Each text is searched by its longest run with no quote, backslash, dollar sign, newline or other character a bundler might escape, so the check holds however the string is quoted, and a run under 12 characters (break, x = 5) is too common in code to name and is skipped. The first screen budget drops to its size after the words moved out, plus 2 kB. Version 1.6 (stage 5, Task 9): the Rubber Duck's longer lines and every known wrong answer's why line (which its fingerprints file carries) join the game's words, so the Duck's words load only with the typed screen.
+ * Decision: Reads Vite's build manifest and follows only static imports from the game's entry, so a stray import anywhere in the first screen's chunks fails CI with the module named; Node runs this file directly by stripping its types. The budgets come from the Stage 3 design and sit a little above today's sizes, so a real jump fails CI while normal drift does not. The Repo must have a lazy chunk of its own (a module bundled into another chunk has no manifest entry, so a missing chunk means it was pulled in), and the words only The Repo shows (perk words, reference concepts) must not appear in the first screen's code, which catches a stray import of its content that the manifest can't show. The sound recipes and player get the same lazy chunk check, since the first screen budget had about 1 kB left when sound arrived and only a small provider may stay in it. Version 1.4: every screen past the title loads later (stage 5), so each one gets the same lazy chunk check, named by its screen and source path when it fails, and is listed under "Loads later" with its size; the list matches the app's own screen loaders, which a test checks. Version 1.5 (stage 5): The Repo's own chunk check is gone, since the lazy screen check covers it; screens are named in plain words (the between floors screen, The Repo) in failures and in the size list. The first screen must carry none of the game's words: no challenge prompt, no bug report (what it did, or its fix line) and no senior dev note, so floor 3's words can never land there; a slip is named by file and source. Each text is searched by its longest run with no quote, backslash, dollar sign, newline or other character a bundler might escape, so the check holds however the string is quoted, and a run under 12 characters (break, x = 5) is too common in code to name and is skipped. The first screen budget drops to its size after the words moved out, plus 2 kB. Version 1.6 (stage 5, Task 9): the Rubber Duck's longer lines and every known wrong answer's why line (which its fingerprints file carries) join the game's words, so the Duck's words load only with the typed screen. Version 1.7 (stage 5, Task 10): the Duck's note (its words, fingerprints and sketch) gets a lazy chunk check of its own, which the typed screen must not load up front either, since the note downloads only once a failed run shows Ask the duck; it is listed under "Loads later" with its size.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -67,6 +67,9 @@ export const LAZY_SCREEN_NAMES: Record<LazyScreen, string> = {
 /** The sound recipes and Web Audio player, which load on the player's first press. */
 const SOUND = 'src/sound/sfx.ts'
 
+/** The Rubber Duck's note, its words, fingerprints and sketch, which load once a failed run shows Ask the duck. */
+const DUCK_NOTE = 'src/screens/typed/DuckNote.tsx'
+
 /** Words only The Repo shows: every perk's words, every reference card's concepts and the dashed card's lead. */
 export const REPO_ONLY_WORDS: readonly string[] = [
   ...Object.values(PERK_WORDS).map((perk) => perk.text),
@@ -121,6 +124,13 @@ export function lazyScreenProblems(manifest: Manifest, entry: string): string[] 
 /** Returns what is wrong with the sound module's chunk (recipes and player), the same way; empty means it loads on the first press. */
 export function soundChunkProblems(manifest: Manifest, entry: string): string[] {
   return lazyChunkProblems(manifest, entry, SOUND, 'The sound module', 'the sound module')
+}
+
+/** Returns what is wrong with the Duck's note's chunk, the same way, and also when the typed screen loads it up front; empty means it loads once Ask the duck shows. */
+export function duckChunkProblems(manifest: Manifest, entry: string): string[] {
+  const problems = lazyChunkProblems(manifest, entry, DUCK_NOTE, "The Duck's note", "the Duck's note")
+  if (problems.length > 0) return problems
+  return entryKeys(manifest, LAZY_SCREENS.typed).includes(DUCK_NOTE) ? ["The typed screen loads the Duck's note up front."] : []
 }
 
 /** Returns the words from the list that appear in any of the given file contents. */
@@ -206,7 +216,7 @@ function main(): void {
     console.error(`The first screen loads heavy modules it should load later: ${heavy.join(', ')}`)
     process.exit(1)
   }
-  const chunkProblems = [...lazyScreenProblems(manifest, 'index.html'), ...soundChunkProblems(manifest, 'index.html')]
+  const chunkProblems = [...lazyScreenProblems(manifest, 'index.html'), ...soundChunkProblems(manifest, 'index.html'), ...duckChunkProblems(manifest, 'index.html')]
   if (chunkProblems.length > 0) {
     for (const line of chunkProblems) console.error(line)
     process.exit(1)
@@ -242,6 +252,7 @@ function main(): void {
     console.log(`Loads later: ${manifest[key].file} ${gzipKb(dist, manifest[key].file)} kB gzip (${LAZY_SCREEN_NAMES[screen as LazyScreen]})`)
   }
   console.log(`Loads later: ${manifest[SOUND].file} ${gzipKb(dist, manifest[SOUND].file)} kB gzip (sound, on the first press)`)
+  console.log(`Loads later: ${manifest[DUCK_NOTE].file} ${gzipKb(dist, manifest[DUCK_NOTE].file)} kB gzip (the Duck's note, once Ask the duck shows)`)
   const over = overBudget({ entryJs: total, entryCss: cssTotal, ...later })
   if (over.length > 0) {
     for (const line of over) console.error(line)

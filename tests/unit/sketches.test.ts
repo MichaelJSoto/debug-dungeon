@@ -1,12 +1,12 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: Checks that every bug and the senior dev have a sketch that fits the 256 by 256 drawing box and has googly eyes, two to a face, and that the floor 2 and floor 3 card bug sketches keep to their briefs.
- * Decision: The box check works out each shape's real edges (an ellipse's width, a circle's radius), so a shape that pokes out of the box fails even when its center is inside. The eye rule counts two to a face, so the Hydra's three heads have six eyes and every other bug has two. Version 1.2 (stage 5): the Ogre holds a pile of plates and the Heisenbug is dashed and faint everywhere but its eyes. Version 1.3 (stage 5, Task 7): floor 3's typed bugs keep to spec section 3: the Recursion Wraith is three ghosts, each smaller than the last, with a face each; the Boilerplate Golem is a stack of five rectangles; the Dangling File Ghost is a page with a folded corner under a sheet; the Memory Leak is a blob with drips and a water line across it.
+ * Decision: The box check works out each shape's real edges (an ellipse's width, a circle's radius), so a shape that pokes out of the box fails even when its center is inside. The eye rule counts two to a face, so the Hydra's three heads have six eyes and every other bug has two. Version 1.2 (stage 5): the Ogre holds a pile of plates and the Heisenbug is dashed and faint everywhere but its eyes. Version 1.3 (stage 5, Task 7): floor 3's typed bugs keep to spec section 3: the Recursion Wraith is three ghosts, each smaller than the last, with a face each; the Boilerplate Golem is a stack of five rectangles; the Dangling File Ghost is a page with a folded corner under a sheet; the Memory Leak is a blob with drips and a water line across it. Version 1.4 (stage 5, Task 10): the Rubber Duck's small sketch fits the same box, in profile with one googly eye, and never uses the accent.
  */
 import { expect, test } from 'vitest'
-import { SKETCHES, SKETCH_SIZE, sketchBounds } from '../../src/arena/sketches.ts'
+import { DUCK_SKETCH, SKETCHES, SKETCH_SIZE, sketchBounds } from '../../src/arena/sketches.ts'
 import type { SketchShape } from '../../src/arena/sketches.ts'
 import { BUGS, TYPED_BUGS } from '../../src/core/bugs.ts'
 
@@ -150,4 +150,19 @@ test('the Memory Leak drips and has a water line', () => {
   const water = shapes.filter((s) => s.kind === 'line' && s.points[1] === s.points[3] && Math.abs(s.points[2] - s.points[0]) >= 180)
   expect(water).toHaveLength(1)
   expect(water[0].points[1]).toBeGreaterThan(sketchBounds(blob!)[1])
+})
+
+// Checks the Rubber Duck's sketch fits the box, faces right in profile with one googly eye ahead of its body's middle, and keeps off the accent.
+test('the Rubber Duck sketch fits the box with one eye and no accent', () => {
+  expect(DUCK_SKETCH.filter((s) => s.kind === 'eye')).toHaveLength(1)
+  for (const shape of DUCK_SKETCH) {
+    const [minX, minY, maxX, maxY] = sketchBounds(shape)
+    expect(minX, shape.kind).toBeGreaterThanOrEqual(0)
+    expect(minY, shape.kind).toBeGreaterThanOrEqual(0)
+    expect(maxX, shape.kind).toBeLessThanOrEqual(SKETCH_SIZE)
+    expect(maxY, shape.kind).toBeLessThanOrEqual(SKETCH_SIZE)
+    if (shape.kind !== 'eye') expect(shape.fill).not.toBe('accent')
+  }
+  const eye = DUCK_SKETCH.find((s) => s.kind === 'eye')!
+  expect(eye.kind === 'eye' && eye.x).toBeGreaterThan(SKETCH_SIZE / 2)
 })
