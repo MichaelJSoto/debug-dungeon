@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.1
- * Intent: Runs a player's answer against a typed challenge through harness.py in Pyodide, and holds the Rubber Duck's plain-words error lines.
- * Decision: harness.py is compiled once per Pyodide instance and run with the builtin exec into a fresh namespace, then reused until resetHarness asks for a new one, so loading it never goes through Python code a round could have changed; it talks only in JSON text. The ?raw import type-checks in both tsconfigs through the vite/client reference below. Version 1.1 (stage 5): every round runs in a fresh scratch folder made and removed here from JavaScript, and harness.py gets the player's recursion limit and the scratch path in its payload; the limit lives here because the sandbox core imports this file, and the core re-exports it.
+ * Version: 1.2
+ * Intent: Runs a player's answer against a typed challenge through harness.py in Pyodide, and holds the free one-line plain note shown with every error.
+ * Decision: harness.py is compiled once per Pyodide instance and run with the builtin exec into a fresh namespace, then reused until resetHarness asks for a new one, so loading it never goes through Python code a round could have changed; it talks only in JSON text. The ?raw import type-checks in both tsconfigs through the vite/client reference below. Version 1.1 (stage 5): every round runs in a fresh scratch folder made and removed here from JavaScript, and harness.py gets the player's recursion limit and the scratch path in its payload; the limit lives here because the sandbox core imports this file, and the core re-exports it. Version 1.2 (stage 5, Task 9): these short lines are the free note every error gets; the Rubber Duck's longer lines live in duck.ts, which only the typed screen loads, so nothing here changed but these comments.
  */
 /// <reference types="vite/client" />
 import type { PyodideInterface } from 'pyodide'
@@ -83,7 +83,7 @@ const PLAIN_FALLBACK =
 const PLAIN_FALLBACK_NO_LINE =
   'Python stopped your code. The error name and message say what it tripped on, so start there.'
 
-// Returns the Rubber Duck's plain-words line for an error name; pass line null when Python gave no line, so the words don't point at one.
+// Returns the free plain-words note for an error name; pass line null when Python gave no line, so the words don't point at one.
 export function plainError(name: string, line?: number | null): string {
   if (line === null) return PLAIN_ERRORS_NO_LINE[name] ?? PLAIN_FALLBACK_NO_LINE
   return PLAIN_ERRORS[name] ?? PLAIN_FALLBACK

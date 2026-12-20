@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: Checks the run log: a run in progress is kept as its own list of actions and played back to the same state after a reload, on either floor, and a log from v0.3.0 (before floor 2) still replays on floor 1 or is dropped, never banked twice; the perks a run starts with are logged in its startRun, buying a perk is never logged and is refused while a run is saved; and Pass on this room is logged and replays after a reload.
- * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run. Version 1.4 (stage 5, Task 8): a run is three floors long, so a log can be on floor 3, and two logs recorded by v0.4.0 itself (tests/unit/fixtures/runLogV040.ts) are checked: one saved a turn into floor 2's first fight replays and goes on down to floor 3, and one saved on the Hydra's report is dropped whole with the dropped-run note once v0.4.0 banked the run or logged its Continue, never banked twice; one that was never banked replays only to the report, whose Continue now walks down to floor 3. Version 1.5: the Hydra's report check is split in two, named for what each asserts: a banked or past-Continue log is dropped, and an unbanked one replays and goes down to floor 3.
+ * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run. Version 1.4 (stage 5, Task 8): a run is three floors long, so a log can be on floor 3, and two logs recorded by v0.4.0 itself (tests/unit/fixtures/runLogV040.ts) are checked: one saved a turn into floor 2's first fight replays and goes on down to floor 3, and one saved on the Hydra's report is dropped whole with the dropped-run note once v0.4.0 banked the run or logged its Continue, never banked twice; one that was never banked replays only to the report, whose Continue now walks down to floor 3. Version 1.5: the Hydra's report check is split in two, named for what each asserts: a banked or past-Continue log is dropped, and an unbanked one replays and goes down to floor 3. Version 1.6 (stage 5, Task 9): askDuck is logged and a replay spends the same ducks, and a v0.4.0 log, which never knew ducks, replays with none.
  */
 import { expect, test } from 'vitest'
 import { DEFAULT_SAVE, writeSave } from '../../src/core/save.ts'
@@ -512,6 +512,7 @@ test('v04FloorTwoLogReplays', () => {
   const resumed = replayRun(freshSave(), log!)
   expect(resumed).not.toBeNull()
   expect(resumed!.run!.floor).toBe(2)
+  expect(resumed!.run!.ducks).toBe(0)
 
   const loaded = loadAppState(storage)
   expect(loaded.game.notes).toEqual([])
@@ -574,4 +575,27 @@ test('a run on floor 3 replays', () => {
   const read = readRunLog(storage)
   expect(read).toEqual(p.log)
   expect(replayRun(p.state.save, read!)).toEqual(p.state)
+})
+
+// Checks askDuck is logged and a reload replays it: the tutorial's free duck is spent on a failed run and stays spent.
+test('askDuckReplays', () => {
+  expect(shouldLog({ type: 'askDuck' })).toBe(true)
+  let p = play(fromTitle(), { type: 'startTutorial' }, { type: 'enterRoom', roomId: 'tut-moth' })
+  p = playFight(p)
+  for (let i = 0; i < 5 && p.state.screen !== 'map'; i++) {
+    p = play(p, p.state.screen === 'reward' ? { type: 'chooseReward', pick: 'skip' } : { type: 'continue' })
+  }
+  p = play(p, { type: 'enterRoom', roomId: reachable(p.state)[0] })
+  expect(p.state.screen).toBe('typed')
+  expect(p.state.run!.ducks).toBe(1)
+  const challenge = PYTHON_CHALLENGES[p.state.typed!.challengeIds[0]]
+  const pass = passFor(challenge)
+  const failed: RoundResult = { ...pass, status: 'failed', tests: pass.tests.map((t, i) => (i === 0 ? { ...t, passed: false, got: 'no' } : t)) }
+  p = play(p, { type: 'typedStart', nowMs: 0 }, { type: 'typedResult', result: failed, nowMs: 1000 }, { type: 'askDuck' })
+  expect(p.state.run!.ducks).toBe(0)
+  expect(p.log!.actions.at(-1)).toEqual({ type: 'askDuck' })
+  const replayed = replayRun(p.state.save, p.log!)
+  expect(replayed).toEqual(p.state)
+  expect(replayed!.run!.ducks).toBe(0)
+  expect(replayed!.typed!.duckAsked).toBe(true)
 })

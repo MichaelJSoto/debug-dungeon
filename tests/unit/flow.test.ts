@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.8
+ * Version: 1.9
  * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, floor 3 and the Memory Leak, banking, settings, the perks a run starts with and buying them, and passing a typed room in a browser that can't run Python.
- * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts.
+ * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts. Version 1.9 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one and a shuffled run with none, the shop sells them up to three, askDuck spends one only after a failed run that isn't a timeout or a blocked import and only once per run, never touching the no-hints bonus, and ducks never reach the bank or the save.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -878,3 +878,107 @@ test('the reducer reads only CHALLENGE_RULES', () => {
   expect(source).not.toMatch(/^import (?!type\b).*challenges\/python/m)
 })
 
+// Checks the reducer and the run rules never import the Rubber Duck's words or fingerprints, so askDuck only counts ducks and the Duck's words load with the typed screen.
+test('the reducer never imports the Duck', () => {
+  for (const path of ['../../src/game/flow.ts', '../../src/core/typedFight.ts', '../../src/core/rewards.ts', '../../src/core/run.ts', '../../src/game/runLog.ts']) {
+    const source = readFileSync(new URL(path, import.meta.url), 'utf8')
+    expect(source, path).not.toMatch(/runner\/duck|fingerprints\.json/)
+  }
+})
+
+// Builds a result shaped like a round that never reached the tests: a timeout or a blocked import.
+function stoppedResult(status: 'timeout' | 'blocked'): RoundResult {
+  return { status, tests: [], behavior: [], stdout: '', ...(status === 'blocked' ? { error: { name: 'ImportError', line: 1, message: 'blocked', plain: 'blocked' } } : {}) }
+}
+
+// Builds a result shaped like a round that stopped on a Python error in its first test.
+function errorFor(challenge: Challenge): RoundResult {
+  const fail = failFor(challenge)
+  return { ...fail, status: 'error', tests: [{ ...fail.tests[0], got: 'NameError' }], error: { name: 'NameError', line: 2, message: "name 'q' is not defined", plain: 'free' } }
+}
+
+// Checks the tutorial starts with one free duck and a shuffled run with none.
+test('tutorialGivesOneDuck', () => {
+  const tutorial = send(initialGame(freshSave(), false), { type: 'startTutorial' })
+  expect(tutorial.run!.ducks).toBe(1)
+  const shuffled = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'duck-run', difficulty: 'student' })
+  expect(shuffled.run!.ducks).toBe(0)
+})
+
+// Checks askDuck spends one duck once per failed run (asking again about the same run is free), a new result lets it be asked again, and the no-hints bonus still pays.
+test('askDuckSpendsOneOnceAndKeepsNoHintsBonus', () => {
+  const { state, eliteId } = beforeElite('flow-duck', { ducks: 2 })
+  let s = send(state, { type: 'enterRoom', roomId: eliteId }, { type: 'typedStart', nowMs: 0 })
+  expect(s.typed!.duckAsked).toBe(false)
+  expect(send(s, { type: 'askDuck' })).toBe(s)
+  const challenge = PYTHON_CHALLENGES[s.typed!.challengeIds[0]]
+  s = send(s, { type: 'typedResult', result: failFor(challenge), nowMs: 1000 })
+  s = send(s, { type: 'askDuck' })
+  expect(s.run!.ducks).toBe(1)
+  expect(s.typed!.duckAsked).toBe(true)
+  expect(send(s, { type: 'askDuck' })).toBe(s)
+  s = send(s, { type: 'typedResult', result: errorFor(challenge), nowMs: 2000 })
+  expect(s.typed!.duckAsked).toBe(false)
+  s = send(s, { type: 'askDuck' })
+  expect(s.run!.ducks).toBe(0)
+  s = send(s, { type: 'typedResult', result: failFor(challenge), nowMs: 3000 })
+  expect(send(s, { type: 'askDuck' })).toBe(s)
+  expect(s.typed!.cleanSoFar.noHints).toBe(true)
+  for (let step = 4; s.screen === 'typed'; step++) {
+    const id = s.typed!.challengeIds[s.typed!.index]
+    s = send(s, { type: 'typedResult', result: passFor(PYTHON_CHALLENGES[id]), nowMs: step * 1000 })
+  }
+  expect(s.screen).toBe('report')
+  expect(s.report!.bonuses).toContain('noHints')
+})
+
+// Checks askDuck does nothing after a timeout, a blocked import or a pass, or anywhere but the typed screen.
+test('askDuckRefusedWithoutAFailedRun', () => {
+  const { state, eliteId } = beforeElite('flow-duck-no', { ducks: 3 })
+  expect(send(state, { type: 'askDuck' })).toBe(state)
+  const s = send(state, { type: 'enterRoom', roomId: eliteId }, { type: 'typedStart', nowMs: 0 })
+  const challenge = PYTHON_CHALLENGES[s.typed!.challengeIds[0]]
+  for (const result of [stoppedResult('timeout'), stoppedResult('blocked')]) {
+    const after = send(s, { type: 'typedResult', result, nowMs: 1000 })
+    expect(after.screen).toBe('typed')
+    expect(send(after, { type: 'askDuck' })).toBe(after)
+  }
+  if (s.typed!.challengeIds.length > 1) {
+    const passed = send(s, { type: 'typedResult', result: passFor(challenge), nowMs: 1000 })
+    expect(passed.screen).toBe('typed')
+    expect(send(passed, { type: 'askDuck' })).toBe(passed)
+  }
+  const failed = send({ ...s, run: { ...s.run!, ducks: 0 } }, { type: 'typedResult', result: failFor(challenge), nowMs: 1000 })
+  expect(send(failed, { type: 'askDuck' })).toBe(failed)
+})
+
+// Checks the shop sells a duck for 15, refuses a fourth without a note, and notes a short Bug Bounty.
+test('the shop sells ducks up to three', () => {
+  let s = beforeBoss('flow-duck-shop', { bounty: 50, ducks: 2 })
+  s = { ...s, screen: 'map', roomId: 'start', visited: ['start'] }
+  const shopId = s.floor!.rooms.find((r) => r.kind === 'shop')!.id
+  s = { ...s, floor: { ...s.floor!, rooms: s.floor!.rooms.map((r) => (r.id === 'start' ? { ...r, next: [shopId] } : r)) } }
+  s = send(s, { type: 'enterRoom', roomId: shopId })
+  const offers = s.offers
+  s = send(s, { type: 'shop', buy: { duck: true } })
+  expect(s.run).toMatchObject({ ducks: 3, bounty: 35 })
+  expect(s.offers).toEqual(offers)
+  expect(send(s, { type: 'shop', buy: { duck: true } })).toBe(s)
+  const short = send({ ...s, run: { ...s.run!, ducks: 1, bounty: 14 } }, { type: 'shop', buy: { duck: true } })
+  expect(short.notes).toEqual(['notEnoughBounty'])
+  expect(short.run).toMatchObject({ ducks: 1, bounty: 14 })
+})
+
+// Checks ducks are never banked or saved: a run that ends with three banks the same as one with none, and the save gains no duck field.
+test('ducksDoNotBank', () => {
+  const end = (ducks: number) => {
+    const s = beforeBoss('flow-duck-bank', { bounty: 40, ducks })
+    return send({ ...s, run: { ...s.run!, hp: 1 } }, { type: 'enterRoom', roomId: 'boss' }, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  }
+  const none = end(0)
+  const three = end(3)
+  expect(three.screen).toBe('runEnd')
+  expect(three.banked).toBe(none.banked)
+  expect(three.save).toEqual(none.save)
+  expect(JSON.stringify(three.save)).not.toMatch(/duck/i)
+})

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: Checks the typed round rules: moving through a room's challenges, the damage a wrong answer costs, the checks left, hints, clean-code bonuses and the code the editor starts with.
- * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser. Version 1.2 (stage 5): the typed fight rules read only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.3 (stage 5): floor 3's three behavior rules read in plain words too, the recursion rule naming the function from the challenge's own check. Version 1.4 (stage 5, Task 8): the Memory Leak's miss cost rises by 2 for every miss in the fight (5, 7, 9 across its three rounds), under the per-attempt rule and the per-failed-test rule alike, while every other typed fight keeps its flat cost and counts its misses only for the record.
+ * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser. Version 1.2 (stage 5): the typed fight rules read only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.3 (stage 5): floor 3's three behavior rules read in plain words too, the recursion rule naming the function from the challenge's own check. Version 1.4 (stage 5, Task 8): the Memory Leak's miss cost rises by 2 for every miss in the fight (5, 7, 9 across its three rounds), under the per-attempt rule and the per-failed-test rule alike, while every other typed fight keeps its flat cost and counts its misses only for the record. Version 1.5 (stage 5, Task 9): the Rubber Duck can be asked once about each failed run or error, never about a timeout, a blocked import or a pass, every new result clears the asked flag, and asking leaves the clean-code bonuses alone.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -14,7 +14,9 @@ import {
   FULL_HINT_COST,
   TYPED_DAMAGE_RULE,
   applyRound,
+  askDuck,
   behaviorText,
+  canAskDuck,
   checksLeft,
   missCost,
   startTypedFight,
@@ -67,6 +69,7 @@ test('startTypedFight sets up the room', () => {
     last: null,
     status: 'playing',
     misses: 0,
+    duckAsked: false,
   })
 })
 
@@ -306,4 +309,26 @@ test('other typed fights keep a flat miss cost', () => {
   expect(state.misses).toBe(2)
   expect(missCost(state)).toBe(6)
   expect(applyRound(state, result([false]), 2000).damage).toBe(6)
+})
+
+// Checks the Duck can be asked after a failed run or an error, never before any run, after a timeout, a blocked import or a pass, and only once per run until the next result.
+test('canAskDuckOnlyAfterAFailedRun', () => {
+  const start = boss()
+  expect(start.duckAsked).toBe(false)
+  expect(canAskDuck(start)).toBe(false)
+  for (const status of ['timeout', 'blocked'] as const) expect(canAskDuck(applyRound(start, stopped(status), 1000).state)).toBe(false)
+  expect(canAskDuck(applyRound(start, stopped('error'), 1000).state)).toBe(true)
+  const failed = applyRound(start, result([true, false, true], [true]), 1000).state
+  expect(canAskDuck(failed)).toBe(true)
+  const asked = askDuck(failed)
+  expect(asked.duckAsked).toBe(true)
+  expect(canAskDuck(asked)).toBe(false)
+  expect(asked.cleanSoFar).toEqual(failed.cleanSoFar)
+  expect(asked.hints).toEqual(failed.hints)
+  const again = applyRound(asked, result([false, false, true], [true]), 2000).state
+  expect(again.duckAsked).toBe(false)
+  expect(canAskDuck(again)).toBe(true)
+  const cleared = applyRound(askDuck(again), result([true, true, true], [true]), 3000).state
+  expect(cleared.duckAsked).toBe(false)
+  expect(canAskDuck(cleared)).toBe(false)
 })

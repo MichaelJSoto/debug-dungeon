@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: Card rewards after a fight and the shop's deck changes: buy a card, upgrade a card, remove a card. Floor 2 rewards and its shop also offer the three floor 2 cards, and floor 3 adds its three cards on top.
- * Decision: Prices and the reward pool are data at the top of the file so balance changes are edits, not code. Floor 2 draws from the floor 1 pool with the three new cards added at the end, and floor 1 shuffles exactly the pool it always did, so floor 1 offers stay the same for the same seed and old run logs still replay. Shop actions return a new run or the reason they refused, and never change the run they are given. The tutorial's rewards are fixed so every new player gets the guard card before the Null Pointer Beetle. Version 1.3 (stage 5): floor 3 draws from the floor 2 pool with its three cards appended at the end, and floors 1 and 2 shuffle exactly the pools they always did, so their offers stay byte for byte the same for the same seed. All three floor 3 cards have an upgrade.
+ * Decision: Prices and the reward pool are data at the top of the file so balance changes are edits, not code. Floor 2 draws from the floor 1 pool with the three new cards added at the end, and floor 1 shuffles exactly the pool it always did, so floor 1 offers stay the same for the same seed and old run logs still replay. Shop actions return a new run or the reason they refused, and never change the run they are given. The tutorial's rewards are fixed so every new player gets the guard card before the Null Pointer Beetle. Version 1.3 (stage 5): floor 3 draws from the floor 2 pool with its three cards appended at the end, and floors 1 and 2 shuffle exactly the pools they always did, so their offers stay byte for byte the same for the same seed. All three floor 3 cards have an upgrade. Version 1.4 (stage 5, Task 9): every shop sells the Rubber Duck (DUCK_PRICE, 15 Bug Bounty) up to MAX_DUCKS (3) carried; a full desk is refused with desk_full before Bug Bounty is checked, since the shop shows that note in place of Buy whatever the player holds.
  */
 import { makeCard, upgradedCopy } from './cards.ts'
 import type { Card, CardId, Condition } from './cards.ts'
@@ -41,6 +41,12 @@ export const OFFER_COUNT = 3
 /** Shop prices in Bug Bounty. */
 export const SHOP_PRICES = { card: 20, upgrade: 30, remove: 25 } as const
 
+/** What a Rubber Duck costs in the shop, in Bug Bounty. */
+export const DUCK_PRICE = 15
+
+/** The most Rubber Ducks a run can carry. */
+export const MAX_DUCKS = 3
+
 /** The fixed offers after each tutorial fight, in the order shown. */
 const TUTORIAL_OFFERS: Record<string, readonly PoolEntry[]> = {
   'tut-moth': [{ id: 'if', condition: { subject: 'x', op: 'is not None' } }, { id: 'print' }, { id: 'for' }],
@@ -48,7 +54,7 @@ const TUTORIAL_OFFERS: Record<string, readonly PoolEntry[]> = {
 }
 
 /** Why the shop refused. */
-export type ShopRefusal = 'not_enough_bounty' | 'not_in_deck' | 'not_upgradeable' | 'last_card'
+export type ShopRefusal = 'not_enough_bounty' | 'not_in_deck' | 'not_upgradeable' | 'last_card' | 'desk_full'
 
 /** The answer to every shop action. */
 export type ShopResult = { ok: true; run: RunState } | { ok: false; reason: ShopRefusal }
@@ -114,4 +120,11 @@ export function removeCard(run: RunState, uid: string): ShopResult {
     ok: true,
     run: { ...run, bounty: run.bounty - SHOP_PRICES.remove, deck: run.deck.filter((c) => c.uid !== uid).map((c) => structuredClone(c)) },
   }
+}
+
+/** Buys a Rubber Duck for DUCK_PRICE; a run already carrying MAX_DUCKS is refused with desk_full. */
+export function buyDuck(run: RunState): ShopResult {
+  if (run.ducks >= MAX_DUCKS) return { ok: false, reason: 'desk_full' }
+  if (run.bounty < DUCK_PRICE) return { ok: false, reason: 'not_enough_bounty' }
+  return { ok: true, run: { ...run, bounty: run.bounty - DUCK_PRICE, ducks: run.ducks + 1 } }
 }

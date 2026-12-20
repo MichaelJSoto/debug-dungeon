@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.1
+ * Version: 1.2
  * Intent: The Memory Leak boss's three typed rounds, one per tier 7 concept: read a file's first line with with, keep what's still used with a comprehension, and count leaks in boxes inside boxes with recursion.
- * Decision: All three rounds are tier 7, so beating the Leak proves tier 7 if the floor's elite didn't. A miss costs 5 here; the rising flood (5, 7, 9) is the typed bug's own rule, not the challenges'. Each round's check carries a why line in the Leak's voice, since a right answer written the long way is the leak this boss is about. Objects are plain names, so the comprehension round needs no dicts. The recursion round tests a box three lists deep, so a fixed number of nested loops can't pass it, and its wrong answers are the top level only count and a self call whose count is thrown away. Version 1.1 (stage 5 fix round 1): the comprehension round tests names with tmp_ in the middle, which must be kept, so a filter that drops any name holding tmp_ anywhere can't pass.
+ * Decision: All three rounds are tier 7, so beating the Leak proves tier 7 if the floor's elite didn't. A miss costs 5 here; the rising flood (5, 7, 9) is the typed bug's own rule, not the challenges'. Each round's check carries a why line in the Leak's voice, since a right answer written the long way is the leak this boss is about. Objects are plain names, so the comprehension round needs no dicts. The recursion round tests a box three lists deep, so a fixed number of nested loops can't pass it, and its wrong answers are the top level only count and a self call whose count is thrown away. Version 1.1 (stage 5 fix round 1): the comprehension round tests names with tmp_ in the middle, which must be kept, so a filter that drops any name holding tmp_ anywhere can't pass. Version 1.2 (stage 5, Task 9): The thrown-away count's why line says what to add without spelling out the line, since the Rubber Duck now shows wrong answers' why lines to players and a note must never hand over a line of the reference.
  */
 import type { Challenge } from '../types.ts'
 
@@ -138,7 +138,7 @@ export const MEMORY_LEAK_CHALLENGES: Record<string, Challenge> = {
           '            total += 1',
           '    return total',
         ].join('\n'),
-        why: 'count_leaks(item) counts the inner box, but its answer is thrown away. Add it to the total with total += count_leaks(item).',
+        why: 'count_leaks(item) counts the inner box, but its answer is thrown away. Add that answer to the total.',
       },
     ],
     hints: {

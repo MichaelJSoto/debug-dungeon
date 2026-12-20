@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: Build check that keeps Phaser, CodeMirror, every game screen past the title (The Repo among them), the sound recipes and the game's words (challenge prompts, bug reports, senior dev notes) out of the first screen's download, prints the gzip size of each part and fails when a part is over its budget.
- * Decision: Reads Vite's build manifest and follows only static imports from the game's entry, so a stray import anywhere in the first screen's chunks fails CI with the module named; Node runs this file directly by stripping its types. The budgets come from the Stage 3 design and sit a little above today's sizes, so a real jump fails CI while normal drift does not. The Repo must have a lazy chunk of its own (a module bundled into another chunk has no manifest entry, so a missing chunk means it was pulled in), and the words only The Repo shows (perk words, reference concepts) must not appear in the first screen's code, which catches a stray import of its content that the manifest can't show. The sound recipes and player get the same lazy chunk check, since the first screen budget had about 1 kB left when sound arrived and only a small provider may stay in it. Version 1.4: every screen past the title loads later (stage 5), so each one gets the same lazy chunk check, named by its screen and source path when it fails, and is listed under "Loads later" with its size; the list matches the app's own screen loaders, which a test checks. Version 1.5 (stage 5): The Repo's own chunk check is gone, since the lazy screen check covers it; screens are named in plain words (the between floors screen, The Repo) in failures and in the size list. The first screen must carry none of the game's words: no challenge prompt, no bug report (what it did, or its fix line) and no senior dev note, so floor 3's words can never land there; a slip is named by file and source. Each text is searched by its longest run with no quote, backslash, dollar sign, newline or other character a bundler might escape, so the check holds however the string is quoted, and a run under 12 characters (break, x = 5) is too common in code to name and is skipped. The first screen budget drops to its size after the words moved out, plus 2 kB.
+ * Decision: Reads Vite's build manifest and follows only static imports from the game's entry, so a stray import anywhere in the first screen's chunks fails CI with the module named; Node runs this file directly by stripping its types. The budgets come from the Stage 3 design and sit a little above today's sizes, so a real jump fails CI while normal drift does not. The Repo must have a lazy chunk of its own (a module bundled into another chunk has no manifest entry, so a missing chunk means it was pulled in), and the words only The Repo shows (perk words, reference concepts) must not appear in the first screen's code, which catches a stray import of its content that the manifest can't show. The sound recipes and player get the same lazy chunk check, since the first screen budget had about 1 kB left when sound arrived and only a small provider may stay in it. Version 1.4: every screen past the title loads later (stage 5), so each one gets the same lazy chunk check, named by its screen and source path when it fails, and is listed under "Loads later" with its size; the list matches the app's own screen loaders, which a test checks. Version 1.5 (stage 5): The Repo's own chunk check is gone, since the lazy screen check covers it; screens are named in plain words (the between floors screen, The Repo) in failures and in the size list. The first screen must carry none of the game's words: no challenge prompt, no bug report (what it did, or its fix line) and no senior dev note, so floor 3's words can never land there; a slip is named by file and source. Each text is searched by its longest run with no quote, backslash, dollar sign, newline or other character a bundler might escape, so the check holds however the string is quoted, and a run under 12 characters (break, x = 5) is too common in code to name and is skipped. The first screen budget drops to its size after the words moved out, plus 2 kB. Version 1.6 (stage 5, Task 9): the Rubber Duck's longer lines and every known wrong answer's why line (which its fingerprints file carries) join the game's words, so the Duck's words load only with the typed screen.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,6 +14,7 @@ import { BUG_REPORTS } from '../src/content/bugReports.ts'
 import { PERK_WORDS } from '../src/content/perkWords.ts'
 import { REFERENCE_CARDS } from '../src/content/reference.ts'
 import { SENIOR_DEV_NOTES } from '../src/content/seniorDevNotes.ts'
+import { DUCK_LINES } from '../src/runner/duck.ts'
 import type { LazyScreen } from '../src/app/prefetchScreens.ts'
 
 /** One chunk in Vite's build manifest. */
@@ -153,7 +154,7 @@ function gameWords(texts: [label: string, text: string][]): GameWord[] {
   })
 }
 
-/** The game's words that must stay out of the first screen: every challenge prompt, every bug report's what it did and fix line, and every senior dev note line. */
+/** The game's words that must stay out of the first screen: every challenge prompt, every bug report's what it did and fix line, every senior dev note line, every Rubber Duck line and every known wrong answer's why line. */
 export const GAME_WORDS: readonly GameWord[] = gameWords([
   ...Object.values(PYTHON_CHALLENGES).map((challenge): [string, string] => [`the ${challenge.id} challenge prompt`, challenge.prompt]),
   ...Object.entries(BUG_REPORTS).flatMap(([bug, report]): [string, string][] => [
@@ -161,6 +162,8 @@ export const GAME_WORDS: readonly GameWord[] = gameWords([
     [`the ${bug} bug report`, report.fix],
   ]),
   ...Object.entries(SENIOR_DEV_NOTES).flatMap(([key, note]) => note.lines.map((line): [string, string] => [`the senior dev's ${key} note`, line])),
+  ...Object.entries(DUCK_LINES).map(([key, line]): [string, string] => [`the Rubber Duck's ${key} line`, line]),
+  ...Object.values(PYTHON_CHALLENGES).flatMap((challenge) => challenge.wrongAnswers.map((wrong): [string, string] => [`the ${challenge.id} known mistakes`, wrong.why])),
 ])
 
 /** Returns one line for each first-screen file that carries any of the game's words, naming the file and whose words they are; empty means none slipped in. */

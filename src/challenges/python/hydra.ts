@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.1
+ * Version: 1.2
  * Intent: The Spaghetti Code Hydra boss's three typed rounds, one per head: untangle a list, make one function call another, and count past bad text with try.
- * Decision: The heads cover tiers 4, 5 and 6 in order, so beating the Hydra proves all three. hydra-2 defines bite before bites, so the editor opens on bite and the copied-code wrong answer gets every value right and is caught only by the callsFunction check; the check itself carries the spec's why line, so the player reads it under the failed rule, and the wrong answer keeps the same line. Function rounds test an empty list where the input allows one.
+ * Decision: The heads cover tiers 4, 5 and 6 in order, so beating the Hydra proves all three. hydra-2 defines bite before bites, so the editor opens on bite and the copied-code wrong answer gets every value right and is caught only by the callsFunction check; the check itself carries the spec's why line, so the player reads it under the failed rule, and the wrong answer keeps the same line. Function rounds test an empty list where the input allows one. Version 1.2 (stage 5, Task 9): The forgotten return's why line says what to hand back without spelling out the line, since the Rubber Duck now shows wrong answers' why lines to players and a note must never hand over a line of the reference.
  */
 import type { Challenge } from '../types.ts'
 
@@ -112,7 +112,7 @@ export const HYDRA_CHALLENGES: Record<string, Challenge> = {
           '    for power in powers:',
           '        total += bite(power)',
         ].join('\n'),
-        why: 'The total is added up but never handed back, so bites returns None. End bites with return total, after the loop.',
+        why: 'The total is added up but never handed back, so bites returns None. Hand the total back with a return after the loop.',
       },
     ],
     hints: {

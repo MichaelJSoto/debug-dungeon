@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.0
+ * Version: 1.1
  * Intent: The Type Error Toad's floor 2 elite typed round: turn a fly count written as text into a number, and fall back when the text isn't a whole number.
- * Decision: One challenge, tier 6 (errors), with a usesTry check. The bare except wrong answer hides a typo (mor) inside its try, so it hands back more for every input, good ones too; that makes it fail a value test for the very reason a bare except is risky, instead of passing by luck.
+ * Decision: One challenge, tier 6 (errors), with a usesTry check. The bare except wrong answer hides a typo (mor) inside its try, so it hands back more for every input, good ones too; that makes it fail a value test for the very reason a bare except is risky, instead of passing by luck. Version 1.1 (stage 5, Task 9): The ValueError wrong answer's why line says what except should hand back without spelling out the line, since the Rubber Duck now shows wrong answers' why lines to players and a note must never hand over a line of the reference.
  */
 import type { Challenge } from '../types.ts'
 
@@ -39,7 +39,7 @@ export const TOAD_CHALLENGES: Record<string, Challenge> = {
       },
       {
         code: ['def add_flies(count_text, more):', '    return int(count_text) + more'].join('\n'),
-        why: 'int("lots") stops with a ValueError, because "lots" isn\'t a whole number. Put int() inside try and return more in except ValueError.',
+        why: 'int("lots") stops with a ValueError, because "lots" isn\'t a whole number. Put int() inside try, and in except ValueError give back just the new flies, as the Toad asked.',
       },
       {
         code: [

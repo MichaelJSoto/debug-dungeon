@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: Keeps a run in progress as its list of actions, so a reload, a closed tab or a new version of the site can carry on the same run, on any of its three floors.
- * Decision: The game reducer is pure, so the actions are the whole run and replaying them rebuilds it exactly; each log also stores where the run stood (screen, room, HP, Bug Bounty, floor) and the bank when it started, and a replay that ends anywhere else, or a save that has banked since, is refused, so a stale or finished run is dropped rather than shown wrong or banked twice. The floor was added to the checkpoint for floor 2 and is optional: a log written by v0.3.0 has none and is read as floor 1, which is the only floor v0.3.0 had, so a run in progress on floor 1 replays and goes on. The log keeps version 1, since its shape only grew. A startRun records the perks the run started with (none when absent, as in every older log), so a replay builds the same run whatever the save owns later; buyPerk is never logged, and the app refuses it while a log is kept, so the bank a log started from can't change under it. passRoom is logged like any other move in a room; the reducer never looks at the runner, so a run with a pass replays to the same state on any browser. Version 1.4 (stage 5, Task 8): a run can be on floor 3, so the checkpoint's floor can be 3. Floors 1 and 2 build exactly as they did, so a v0.4.0 log saved on either floor replays and goes on; one saved on the Hydra's report that v0.4.0 then banked, or that logged the Hydra's Continue, no longer leads to its checkpoint (Continue now walks down to floor 3 instead of ending the run), so it is refused and the app drops it with the dropped-run note, never banking it twice.
+ * Decision: The game reducer is pure, so the actions are the whole run and replaying them rebuilds it exactly; each log also stores where the run stood (screen, room, HP, Bug Bounty, floor) and the bank when it started, and a replay that ends anywhere else, or a save that has banked since, is refused, so a stale or finished run is dropped rather than shown wrong or banked twice. The floor was added to the checkpoint for floor 2 and is optional: a log written by v0.3.0 has none and is read as floor 1, which is the only floor v0.3.0 had, so a run in progress on floor 1 replays and goes on. The log keeps version 1, since its shape only grew. A startRun records the perks the run started with (none when absent, as in every older log), so a replay builds the same run whatever the save owns later; buyPerk is never logged, and the app refuses it while a log is kept, so the bank a log started from can't change under it. passRoom is logged like any other move in a room; the reducer never looks at the runner, so a run with a pass replays to the same state on any browser. Version 1.4 (stage 5, Task 8): a run can be on floor 3, so the checkpoint's floor can be 3. Floors 1 and 2 build exactly as they did, so a v0.4.0 log saved on either floor replays and goes on; one saved on the Hydra's report that v0.4.0 then banked, or that logged the Hydra's Continue, no longer leads to its checkpoint (Continue now walks down to floor 3 instead of ending the run), so it is refused and the app drops it with the dropped-run note, never banking it twice. Version 1.5 (stage 5, Task 9): askDuck is logged, so a replayed run spends the same Rubber Ducks; ducks are built by the run itself (none, or one in the tutorial), so a v0.4.0 log, which never knew them, replays exactly as before with the same count.
  */
 import { isPerkId } from '../core/perks.ts'
 import type { SaveData } from '../core/save.ts'
@@ -35,6 +35,7 @@ const LOGGED_TYPES: ReadonlySet<string> = new Set([
   'typedResult',
   'typedStart',
   'useHint',
+  'askDuck',
   'passRoom',
   'continue',
   'chooseReward',

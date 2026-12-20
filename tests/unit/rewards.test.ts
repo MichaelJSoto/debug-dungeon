@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks the card rewards after a fight and everything the shop can do to a deck, and that only floor 2 offers the three floor 2 cards.
- * Decision: Every shop action returns a new run and a reason when it refuses, so the shop screen can show the reason in words and never has to guess. Version 1.2 (stage 5): floor 1 and floor 2 offers are checked against offers recorded from 0c9b1a8 (the deployed stage 4 build), so adding floor 3 can't move them, and floor 3 offers can hold each of its three cards.
+ * Decision: Every shop action returns a new run and a reason when it refuses, so the shop screen can show the reason in words and never has to guess. Version 1.2 (stage 5): floor 1 and floor 2 offers are checked against offers recorded from 0c9b1a8 (the deployed stage 4 build), so adding floor 3 can't move them, and floor 3 offers can hold each of its three cards. Version 1.3 (stage 5, Task 9): the shop sells the Rubber Duck for 15 Bug Bounty, and a run carrying three is refused with desk_full before Bug Bounty is checked.
  */
 import { expect, test } from 'vitest'
 import { makeCard } from '../../src/core/cards.ts'
@@ -12,11 +12,14 @@ import { newRun } from '../../src/core/run.ts'
 import type { RunState } from '../../src/core/run.ts'
 import {
   CARD_POOL,
+  DUCK_PRICE,
   FLOOR_3_CARDS,
+  MAX_DUCKS,
   SHOP_PRICES,
   addCard,
   applyUpgrade,
   buyCard,
+  buyDuck,
   removeCard,
   rewardOffers,
   tutorialOffers,
@@ -222,4 +225,29 @@ test('floor3OffersIncludeNewCards', () => {
 test('floor3CardsAreUpgradeable', () => {
   const deck = [makeCard('withOpen', 'a'), makeCard('fall', 'b'), makeCard('sumHand', 'c')]
   expect(upgradeable(deck).map((c) => c.uid)).toEqual(['a', 'b', 'c'])
+})
+
+// Checks a Rubber Duck costs 15 Bug Bounty and adds one to the run, and 14 is refused with not_enough_bounty, changing nothing.
+test('buyDuckCosts15', () => {
+  expect(DUCK_PRICE).toBe(15)
+  const run = runWith(15)
+  expect(run.ducks).toBe(0)
+  const bought = buyDuck(run)
+  expect(bought).toEqual({ ok: true, run: { ...run, bounty: 0, ducks: 1 } })
+  expect(run).toMatchObject({ bounty: 15, ducks: 0 })
+  expect(buyDuck(runWith(14))).toEqual({ ok: false, reason: 'not_enough_bounty' })
+})
+
+// Checks a run carrying three ducks is refused with desk_full, even with Bug Bounty to spare, and the duck count never passes three.
+test('buyDuckRefusesDeskFullAtThree', () => {
+  expect(MAX_DUCKS).toBe(3)
+  let run = runWith(100)
+  for (let i = 0; i < MAX_DUCKS; i++) {
+    const result = buyDuck(run)
+    if (!result.ok) throw new Error(result.reason)
+    run = result.run
+  }
+  expect(run).toMatchObject({ ducks: 3, bounty: 55 })
+  expect(buyDuck(run)).toEqual({ ok: false, reason: 'desk_full' })
+  expect(buyDuck({ ...run, bounty: 0 })).toEqual({ ok: false, reason: 'desk_full' })
 })
