@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.8
+ * Date: 2026-12-20
+ * Version: 1.9
  * Intent: Checks the typed round screen in a real browser: real Pyodide boots under the site's Content Security Policy, a wrong answer shows its error and costs HP, the right answer passes every test, and Continue leaves the room.
- * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types. Text checks match whole elements exactly, since the screen reader's live region repeats the same words inside a longer sentence. Version 1.6 (stage 5, Task 10): a real failed run in Pyodide asks the Rubber Duck in Chrome, Safari's WebKit and Firefox, in the paper, after hours and high contrast looks: Ask the duck is plain beside its count, the note quotes the line that failed with its number and names the known mistake, axe passes, and at 360 px with text size 1.5 nothing scrolls sideways or clips. The note loads lazily, so every check waits for it explicitly. Version 1.7 (stage 5, Task 11): on a touch phone (the iPhone project runs this file) a stand-in on-screen keyboard opens over the first senior dev note and Run code must rise with the code keys; the check waits for the loaded screen's own heading, since the stand-in for a lazy screen has another, and skips on projects without touch. Version 1.8 (stage 5, Task 10 fix round 3): the gift note is named "Senior dev's note about your rubber duck", which never contains the lesson note's name, and is found by that exact name. The keyboard check makes sure the stand-in keyboard went in right after the page opens, so a refused stand-in fails at once with a clear message.
+ * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types. Text checks match whole elements exactly, since the screen reader's live region repeats the same words inside a longer sentence. Version 1.6 (stage 5, Task 10): a real failed run in Pyodide asks the Rubber Duck in Chrome, Safari's WebKit and Firefox, in the paper, after hours and high contrast looks: Ask the duck is plain beside its count, the note quotes the line that failed with its number and names the known mistake, axe passes, and at 360 px with text size 1.5 nothing scrolls sideways or clips. The note loads lazily, so every check waits for it explicitly. Version 1.7 (stage 5, Task 11): on a touch phone (the iPhone project runs this file) a stand-in on-screen keyboard opens over the first senior dev note and Run code must rise with the code keys; the check waits for the loaded screen's own heading, since the stand-in for a lazy screen has another, and skips on projects without touch. Version 1.8 (stage 5, Task 10 fix round 3): the gift note is named "Senior dev's note about your rubber duck", which never contains the lesson note's name, and is found by that exact name. The keyboard check makes sure the stand-in keyboard went in right after the page opens, so a refused stand-in fails at once with a clear message. Version 1.9 (stage 5): a second duck check spends the only duck, fails again and reads the drawn style of the off Ask the duck (dashed, soft ink, no hover fill; full ink in high contrast), since jsdom only sees the class; its screenshots show the off button beside its reason.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -240,6 +240,38 @@ test('the Rubber Duck explains a failed run in every look', async ({ page }) => 
   expect(clipped).toBe(0)
   await saveShot(page, 'typed-duck-large-text')
   expect(csp).toEqual([])
+})
+
+// Spends the only duck, fails again, and checks Ask the duck then draws as off: dashed in the soft ink with no hover fill, and in high contrast dashed in the full ink.
+test('Ask the duck looks off once the ducks run out', async ({ page }) => {
+  test.setTimeout(240_000)
+  for (const [name, look, ink] of [['paper', '', '--ink-soft'], ['high-contrast', '?contrast=high', '--ink']] as const) {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(`/tests/e2e/typed.html${look}`)
+    await typeCode(page, 'def add_bonus(text):\n    return text + 3')
+    await page.getByRole('button', { name: 'Run code' }).click()
+    const ask = page.getByRole('button', { name: 'Ask the duck' })
+    await expect(ask).toBeVisible(BOOT_WAIT)
+    await ask.click()
+    await expect(page.getByRole('complementary', { name: "The duck's note" })).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('button', { name: 'Run code' }).click()
+    await expect(ask).toHaveAccessibleDescription('No ducks left. The shop sells them for 15 Bug Bounty.', BOOT_WAIT)
+    await expect(ask).toHaveAttribute('aria-disabled', 'true')
+    await ask.hover()
+    const drawn = await ask.evaluate((el, inkVar) => {
+      const probe = document.createElement('span')
+      probe.style.color = `var(${inkVar})`
+      document.body.append(probe)
+      const want = getComputedStyle(probe).color
+      probe.remove()
+      const style = getComputedStyle(el)
+      return { border: style.borderTopStyle, color: style.color === want, edge: style.borderTopColor === want, fill: style.backgroundColor }
+    }, ink)
+    expect(drawn, name).toEqual({ border: 'dashed', color: true, edge: true, fill: 'rgba(0, 0, 0, 0)' })
+    const results = await new AxeBuilder({ page }).analyze()
+    expect(results.violations.map((v) => `${name}: ${v.id}`)).toEqual([])
+    await saveShot(page, `typed-duck-none-${name}`)
+  }
 })
 
 // Checks Run code rises with the code keys when an on-screen keyboard opens over the first senior dev note, on a touch phone, the way Safari on an iPhone opens one.

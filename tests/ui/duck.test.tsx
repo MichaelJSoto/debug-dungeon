@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.4
- * Intent: Checks the Rubber Duck on screen: Ask the duck shows only after a failed run, as a plain button with the count beside it, is off with a reason in words when no ducks are left, and opens the Duck's note, which quotes the code that failed and stays until the next run; the shop sells ducks up to three; the tutorial's first typed room gives the gift note once.
- * Decision: A fake runner answers with results written for each test and the plain textarea stands in for CodeMirror, as in the typed screen's own tests, so every state is reached in jsdom without Pyodide; the browser test runs a real failed run and asks the real Duck. The note loads lazily, so tests wait for it with findBy. Version 1.1 (stage 5, Task 10 fix): a paid duck's note survives a reload, since the ask is logged with the code it was about, and an older ask with no code shows no note and breaks nothing; a press spends a duck only once the note's part has arrived, so a failed download then a retry costs one duck; Ask is off while a run is on its way; asking lowers the count the next failed run shows; and a failed load leaves focus on Try again. The download tests load a fresh copy of the app and the note's loader, as the lazy screen tests do, so the note's part hasn't arrived yet and its loader can be made to fail. Version 1.2 (stage 5, Task 10 fix round 2): typing after a reloaded, retried note keeps focus in the editor and leaves the note the same element, and a press whose load fails after a new run says nothing about it. Version 1.3 (stage 5, Task 10 fix round 3): the gift note is named "Senior dev's note about your rubber duck", and the first typed room's two notes are checked to have names that never contain each other, matched the way a browser test matches a name (any part, any case), so a search for one finds only that one. Version 1.4 (stage 5, final fix): buying the third duck moves focus to the desk-full line that takes Buy's place, and a purchase with room left keeps it on Buy.
+ * Version: 1.5
+ * Intent: Checks the Rubber Duck on screen: Ask the duck shows only after a failed run, as a plain button with the count beside it, is off and looks off with a reason in words when no ducks are left, and opens the Duck's note, which quotes the code that failed and stays until the next run; the shop sells ducks up to three; the tutorial's first typed room gives the gift note once.
+ * Decision: A fake runner answers with results written for each test and the plain textarea stands in for CodeMirror, as in the typed screen's own tests, so every state is reached in jsdom without Pyodide; the browser test runs a real failed run and asks the real Duck. The note loads lazily, so tests wait for it with findBy. Version 1.1 (stage 5, Task 10 fix): a paid duck's note survives a reload, since the ask is logged with the code it was about, and an older ask with no code shows no note and breaks nothing; a press spends a duck only once the note's part has arrived, so a failed download then a retry costs one duck; Ask is off while a run is on its way; asking lowers the count the next failed run shows; and a failed load leaves focus on Try again. The download tests load a fresh copy of the app and the note's loader, as the lazy screen tests do, so the note's part hasn't arrived yet and its loader can be made to fail. Version 1.2 (stage 5, Task 10 fix round 2): typing after a reloaded, retried note keeps focus in the editor and leaves the note the same element, and a press whose load fails after a new run says nothing about it. Version 1.3 (stage 5, Task 10 fix round 3): the gift note is named "Senior dev's note about your rubber duck", and the first typed room's two notes are checked to have names that never contain each other, matched the way a browser test matches a name (any part, any case), so a search for one finds only that one. Version 1.4 (stage 5, final fix): buying the third duck moves focus to the desk-full line that takes Buy's place, and a purchase with room left keeps it on Buy. Version 1.5 (stage 5): with no ducks left the button carries duck-out, the class that draws it dashed and soft, and it doesn't while a run is on its way with ducks left, since that state lasts only until the result arrives; the browser test checks the drawn look.
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -158,19 +158,21 @@ test('askButtonShowsCountAndIsPlain: plain, Run code keeps the accent, and the c
   const ask = askButton()!
   expect(ask).toHaveAttribute('data-variant', 'plain')
   expect(ask).not.toHaveAttribute('aria-disabled')
+  expect(ask).not.toHaveClass('duck-out')
   expect(screen.getByRole('button', { name: 'Run code' })).toHaveAttribute('data-variant', 'accent')
   expect(document.querySelectorAll('main [data-variant="accent"]')).toHaveLength(1)
   expect(ask).toHaveAccessibleDescription('2 left')
   expect(screen.getByText('2 left', { ignore: NOT_SHOWN })).toBeInTheDocument()
 })
 
-// Checks that with no ducks the button stays in view but off, says why in words, and a press spends nothing and opens nothing.
+// Checks that with no ducks the button stays in view but off, is marked to look off, says why in words, and a press spends nothing and opens nothing.
 test('noDucksDisablesAskWithAReason: off, with the reason in words, and a press does nothing', async () => {
   const user = userEvent.setup()
   renderAt(typedRoom('elite', { ducks: 0 }), fakeRunner([failed()]))
   await runOnce(user)
   const ask = askButton()!
   expect(ask).toHaveAttribute('aria-disabled', 'true')
+  expect(ask).toHaveClass('duck-out')
   expect(ask).toHaveAccessibleDescription('No ducks left. The shop sells them for 15 Bug Bounty.')
   await user.click(ask)
   expect(screen.queryByRole('complementary', { name: NOTE_NAME })).toBeNull()
@@ -379,7 +381,7 @@ test('an older ask with no code replays and shows no note', async () => {
   expect(askButton()).toHaveAccessibleDescription('No ducks left. The shop sells them for 15 Bug Bounty.')
 })
 
-// Checks Ask the duck stays in view but off while the next run is on its way.
+// Checks Ask the duck stays in view but off while the next run is on its way, without the out-of-ducks look, since ducks are left.
 test('Ask is off while a run is on its way', async () => {
   const user = userEvent.setup()
   renderAt(typedRoom('tut-t1', { ducks: 2 }), fakeRunner([failed()]))
@@ -387,6 +389,7 @@ test('Ask is off while a run is on its way', async () => {
   expect(askButton()).not.toHaveAttribute('aria-disabled')
   await user.click(screen.getByRole('button', { name: 'Run code' }))
   expect(askButton()).toHaveAttribute('aria-disabled', 'true')
+  expect(askButton()).not.toHaveClass('duck-out')
   await user.click(askButton()!)
   expect(screen.queryByRole('complementary', { name: NOTE_NAME })).toBeNull()
 })
