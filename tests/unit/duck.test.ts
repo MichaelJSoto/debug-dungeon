@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the Rubber Duck's note for a failed typed round: the quoted line, the longer hand-written words with Python's names and values filled in, the first failed test, and the known mistake matched on results alone.
- * Decision: duckNote is a pure function of a round's result, the player's code, the challenge and the fingerprints, so these tests build results by hand, shaped like the ones real Pyodide gave (tests/python/fingerprints.test.ts runs the real ones). Cases with no line number, a line past the end of the code and a custom exception are here because a note must never read "line null" or quote an empty line.
+ * Decision: duckNote is a pure function of a round's result, the player's code, the challenge and the fingerprints, so these tests build results by hand, shaped like the ones real Pyodide gave (tests/python/fingerprints.test.ts runs the real ones). Cases with no line number, a line past the end of the code and a custom exception are here because a note must never read "line null" or quote an empty line. Version 1.1 (stage 5 fix round 1): the fingerprint holds each failing test's got string and a shared fingerprint names no mistake, so the known mistake tests check a different wrong output and a shared entry; new tests hold the wording fixes (general line's first line and cap, float, KeyError without a dictionary, a or an, %, the usual indent, no-line words and a double-quoted file name).
  */
 import { expect, test } from 'vitest'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
@@ -139,7 +139,7 @@ test('noLineGivesGeneralWordsNeverNull', () => {
   for (const name of ['SyntaxError', 'NameError', 'Exception', 'RecursionError']) {
     const note = duckNote(errorResult(name, null, "name 'q' is not defined"), 'def add_bonus(p):\n    return q', T1, NONE)!
     expect(note.quote, name).toBeUndefined()
-    expect(note.explain, name).not.toMatch(/null|undefined|this line/i)
+    expect(note.explain, name).not.toMatch(/null|undefined|this line|this part|the spot Python points at|needed it here/i)
     expect(note.explain.trim().length, name).toBeGreaterThan(0)
   }
   const pastEnd = duckNote(errorResult('SyntaxError', 3, 'expected an indented block'), 'def add_bonus(p):', T1, NONE)!
@@ -200,7 +200,7 @@ test('failedRuleNamesTheRule', () => {
   expect(note.explain).toContain('Uses a comprehension')
 })
 
-// Checks the known mistake comes from results alone (any code text) and the first wrong answer wins when two share results.
+// Checks the known mistake comes from results alone (any code text), and a fingerprint two wrong answers share names neither.
 test('matchingResultsGiveTheKnownMistake', () => {
   const wraith = PYTHON_CHALLENGES['wraith-copies']
   const loop: RoundResult = {
@@ -213,16 +213,84 @@ test('matchingResultsGiveTheKnownMistake', () => {
     'wraith-copies': [
       { results: 'tests:0 behavior:1 error:RecursionError', why: 'first why' },
       { results: fingerprintOf(loop), why: 'loop why' },
-      { results: fingerprintOf(loop), why: 'later why' },
     ],
   }
-  expect(fingerprintOf(loop)).toBe('tests:11111 behavior:0 error:')
+  expect(fingerprintOf(loop)).toBe('tests:11111 got:[] behavior:0 error:')
   const code = 'def copies(size):\n    n = 1\n    while size > 1:\n        size = size // 2\n        n = n + 1\n    return n'
   expect(duckNote(loop, code, wraith, prints)!.knownMistake).toBe('loop why')
   expect(duckNote(loop, 'something else entirely', wraith, prints)!.knownMistake).toBe('loop why')
   const other: RoundResult = { ...loop, behavior: [{ kind: 'usesRecursion', passed: true }], tests: [...loop.tests.slice(0, 4), { ...loop.tests[4], passed: false }] }
   expect(duckNote({ ...other, status: 'failed' }, code, wraith, prints)!.knownMistake).toBeUndefined()
   expect(duckNote(loop, code, PYTHON_CHALLENGES['golem-parts'], prints)!.knownMistake).toBeUndefined()
+  const shared: Fingerprints = { 'wraith-copies': [...prints['wraith-copies'], { results: fingerprintOf(loop), why: 'later why' }] }
+  expect(duckNote(loop, code, wraith, shared)!.knownMistake).toBeUndefined()
+})
+
+// Checks a fingerprint holds what each failing test got, so two wrong outputs on a one-test printed round differ and only the matching one names a mistake.
+test('differentWrongOutputGetsNoKnownMistake', () => {
+  const spider = PYTHON_CHALLENGES['spider-range']
+  // Builds a printed-output result that got the given lines.
+  const printed = (got: string): RoundResult => ({ status: 'failed', tests: [{ label: 'output', passed: false, expected: '1\n2\n3\n4\n5', got }], behavior: [{ kind: 'usesLoop', passed: true }], stdout: `${got}\n` })
+  const prints: Fingerprints = {
+    'spider-range': [
+      { results: fingerprintOf(printed('0\n1\n2\n3\n4')), why: 'starts at 0' },
+      { results: fingerprintOf(printed('1\n2\n3\n4')), why: 'stops at 4' },
+    ],
+  }
+  expect(fingerprintOf(printed('0\n1\n2\n3\n4'))).toBe('tests:0 got:["0\\n1\\n2\\n3\\n4"] behavior:1 error:')
+  expect(duckNote(printed('1\n2\n3\n4'), 'for i in range(1, 5):\n    print(i)', spider, prints)!.knownMistake).toBe('stops at 4')
+  expect(duckNote(printed('2\n3\n4\n5'), 'for i in range(2, 6):\n    print(i)', spider, prints)!.knownMistake).toBeUndefined()
+})
+
+// Checks the general line uses only a custom message's first line, cuts a long one to three dots, and never ends a sentence twice.
+test('generalLineTrimsTheMessage', () => {
+  const code = 'def add_bonus(p):\n    raise Exception("x")'
+  const period = duckNote(errorResult('Exception', 2, 'Out of coffee.'), code, T1, NONE)!.explain
+  expect(period).toContain('Exception: Out of coffee. When')
+  expect(period).not.toContain('..')
+  const lines = duckNote(errorResult('Exception', 2, 'first part\nsecond part'), code, T1, NONE)!.explain
+  expect(lines).toContain('Exception: first part... When')
+  expect(lines).not.toContain('second part')
+  const long = duckNote(errorResult('Exception', 2, 'x'.repeat(500)), code, T1, NONE)!.explain
+  expect(long).toContain(`Exception: ${'x'.repeat(120)}... When`)
+  expect(long).not.toContain('x'.repeat(121))
+  const asked = duckNote(errorResult('Exception', null, 'Why?'), code, T1, NONE)!.explain
+  expect(asked).toContain('Exception: Why? When')
+  const standIn = duckNote(errorResult('Exception', 2, "<a message that can't be shown>"), code, T1, NONE)!.explain
+  expect(standIn).toContain('Python stopped with Exception. When')
+  const syntax = duckNote(errorResult('SyntaxError', 1, 'invalid syntax. Perhaps you forgot a comma?'), 'x = [1 2]', T1, NONE)!.explain
+  expect(syntax).toContain('forgot a comma? Look')
+})
+
+// Checks the error lines say only what is true: float() takes 1.5, a KeyError may come from a set, the article fits the type, % counts as dividing, 4 spaces is the usual, and a double-quoted file name is filled in.
+test('errorLinesSayOnlyWhatIsTrue', () => {
+  const code = 'def add_bonus(p):\n    return p'
+  // Writes the Duck's explanation for one error on line 2.
+  const explain = (name: string, message: string) => duckNote(errorResult(name, 2, message), code, T1, NONE)!.explain
+  expect(explain('ValueError', "could not convert string to float: 'lots'")).toContain('"1.5"')
+  expect(explain('KeyError', '3')).toContain('dictionary or set')
+  expect(explain('KeyError', '3')).toContain('3')
+  for (const quiet of ['', "<a message that can't be shown>"]) {
+    const words = explain('KeyError', quiet)
+    expect(words, quiet).not.toMatch(/key (it asked for|<)|  |\{key\}/)
+    expect(words, quiet).toContain('a key')
+  }
+  expect(explain('KeyError', "'pop from an empty set'")).toContain('empty')
+  expect(explain('AttributeError', "'int' object has no attribute 'upper'")).toContain('An int value')
+  expect(explain('AttributeError', "'str' object has no attribute 'upper2'")).toContain('A str value')
+  expect(explain('ZeroDivisionError', 'integer modulo by zero')).toContain('%')
+  expect(explain('IndentationError', 'expected an indented block')).toContain('4 more spaces is the usual')
+  expect(explain('FileNotFoundError', `[Errno 44] No such file or directory: "it's.txt"`)).toContain(`"it's.txt"`)
+})
+
+// Checks a SyntaxError or a NameError defined too late, with no line, points at no place the note doesn't show.
+test('noLineWordsPointNowhere', () => {
+  const syntax = duckNote(errorResult('SyntaxError', null, "'(' was never closed"), 'x = (1 +', T1, NONE)!.explain
+  expect(syntax).not.toMatch(/this part|the spot Python points at/)
+  expect(syntax).toContain("'(' was never closed")
+  const later = duckNote(errorResult('NameError', null, "name 'total' is not defined"), 'print(total)\ntotal = 3', T1, NONE)!.explain
+  expect(later).toContain('total')
+  expect(later).not.toMatch(/needed it here|this part/)
 })
 
 // Checks the Duck has nothing to say for a pass, a timeout or a blocked import, which have their own words.

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.0
+ * Version: 1.1
  * Intent: The Rubber Duck's note on a failed typed round: the line Python stopped on, a longer hand-written explanation of the error with Python's names and values filled in, the first test that missed, and the known mistake the run's results match.
- * Decision: duckNote is a pure function of the round's result, the player's code, the challenge and the fingerprints, so the typed screen (the only importer, which loads later) works it out from what it already holds and the game flow only counts ducks; none of these words reach the first screen, and the entry check lists the lines below to hold that. The lines are templates with {names} so the entry check can search their fixed words. A known mistake is matched on results only (each test's pass flag, each behavior check's pass flag and the error's name), never on the code's text, so a differently written version of the same mistake still matches; the first wrong answer wins when two share results. The closest defined name for a NameError comes from a scan of the player's own code for names it defines (assignments, defs and their parameters, loops, with and except targets, imports, lambdas and :=), with strings and comments taken out first, and is offered only within two edits (never all of a short name) or as a shared start of at least three letters. Nothing here reads the challenge's reference, and the words never point at "this line", so a note with no line number reads the same.
+ * Decision: duckNote is a pure function of the round's result, the player's code, the challenge and the fingerprints, so the typed screen (the only importer, which loads later) works it out from what it already holds and the game flow only counts ducks; none of these words reach the first screen, and the entry check lists the lines below to hold that. The lines are templates with {names} so the entry check can search their fixed words. A known mistake is matched on results only (each test's pass flag, each behavior check's pass flag and the error's name), never on the code's text, so a differently written version of the same mistake still matches. The closest defined name for a NameError comes from a scan of the player's own code for names it defines (assignments, defs and their parameters, loops, with and except targets, imports, lambdas and :=), with strings and comments taken out first, and is offered only within two edits (never all of a short name) or as a shared start of at least three letters. Nothing here reads the challenge's reference, and the words never point at "this line", so a note with no line number reads the same. Version 1.1 (stage 5 fix round 1): a fingerprint also holds each failing test's got display string, since pass flags alone let two different mistakes (or any wrong printed output) match the same entry and the Duck named a mistake the player hadn't made; a fingerprint shared by more than one wrong answer of a challenge names no mistake at all. Wording fixes: the general line uses only the first line of a custom message, cut at 120 characters with three dots, and never doubles a period; the number line is true for float() too; KeyError no longer assumes a dictionary and reads sensibly with no key; AttributeError picks a or an; ZeroDivisionError names % as well as /; IndentationError calls 4 spaces the usual rather than the rule; SyntaxError and NameError have words for a note with no line that point at no place; a file name holding a single quote is filled in too.
  */
 import type { Challenge } from '../challenges/types.ts'
 import { TYPED_BUGS } from '../core/bugs.ts'
@@ -18,7 +18,7 @@ export interface DuckNote {
   explain: string
   /** For a run that failed a test without an error: the first test it missed. input is the arguments as Python shows them, or empty for a printed-output round. */
   firstFailure?: { input: string; got: string; expected: string; who: string }
-  /** The known mistake's why line, when the run's results match one exactly. */
+  /** The known mistake's why line, when the run's results match exactly one known wrong answer. */
   knownMistake?: string
 }
 
@@ -27,34 +27,41 @@ export type Fingerprints = Record<string, { results: string; why: string }[]>
 
 /**
  * The Duck's hand-written lines. {name}-style parts are filled from Python's message; none of them says "this line", so a
- * note reads the same with or without a line number. Keys with a dot are extra sentences added to the line before them.
+ * note reads the same with or without a line number. Keys with a dot are extra sentences added to the line before them,
+ * or a variant of it (.noLine for a note with no line number). The general lines' {error} carries its own end mark.
  */
 export const DUCK_LINES: Record<string, string> = {
   SyntaxError:
     "Python reads your whole program before it runs any of it, and it got stuck reading this part. Its own words were: {message}. Look for a colon missing at the end of an if, for, while or def, or a bracket or quote that opens and never closes. The real slip is often just before the spot Python points at, at the end of the line above.",
+  'SyntaxError.noLine':
+    "Python reads your whole program before it runs any of it, and it got stuck reading it. Its own words were: {message}. Look for a colon missing at the end of an if, for, while or def, or a bracket or quote that opens and never closes. Python didn't say which line, so look over the lines you changed last, and the end of your code, where a bracket left open shows up.",
   IndentationError:
-    'Python uses the spaces at the start of each line to tell which lines belong together. Its own words were: {message}. Every line inside a def, if, for, while or with needs 4 more spaces than the line that opens it, and lines in the same block need exactly the same spaces. A tab and spaces can look alike and still count as different.',
+    'Python uses the spaces at the start of each line to tell which lines belong together. Its own words were: {message}. Every line inside a def, if, for, while or with needs more spaces than the line that opens it (4 more spaces is the usual), and lines in the same block need exactly the same spaces. A tab and spaces can look alike and still count as different.',
   NameError:
     "Python reached {name} and had no value for it. A name only gets a value from name = ..., a def, a for loop or a function's own parameters, and that has to happen before any line reads it. The spelling has to match exactly too, capitals included.",
   'NameError.closest': 'The nearest name your code does define is {closest}. Is that the one you meant?',
   'NameError.later':
-    'Your code does give {name} a value, but not before Python needed it here, or only inside a different function, which this part of the code can\'t see.',
+    "Your code does give {name} a value, but only after the code that reads it has run, or only inside a different function, which code outside that function can't see.",
   UnboundLocalError:
-    "Your function gives {name} a value somewhere, so Python treats {name} as the function's own name all through it, and here it was read before that value was set. Set it at the top of the function, or pass the value in as a parameter.",
+    "Your function gives {name} a value somewhere, so Python treats {name} as the function's own name all through it, and it was read before that value was set. Set it at the top of the function, or pass the value in as a parameter.",
   TypeError:
     "Python can't do that with the kinds of values it was given. Its own words were: {message}. Mixing kinds is the usual cause, like adding a number to text, so turn one into the other first with int() or str(). Giving a function more or fewer values than its def lists ends up here too, so count them against the def.",
   ValueError:
-    "The value is the right kind but Python still couldn't use it. Its own words were: {message}. Work out what the value really holds when it gets here, by hand or with a print just before, and handle the odd one before you use it.",
+    "The value is the right kind but Python still couldn't use it. Its own words were: {message}. Work out what the value really holds when your code uses it, by hand or with a print just before, and handle the odd one before you use it.",
   'ValueError.number':
-    "The text {value} can't be turned into a number, so the conversion gave up on it. Text only converts when it holds digits, like \"12\". Check where {value} came from, and skip it or handle it before you convert.",
+    "The text {value} can't be turned into a number, so the conversion gave up on it. Text only converts when it is a number written out: int() takes whole numbers like \"12\", and float() also takes a decimal point, like \"1.5\". Check where {value} came from, and skip it or handle it before you convert.",
   IndexError:
     "Your code asked for a position that isn't there. Its own words were: {message}. Positions start at 0, so a list of 3 items has positions 0, 1 and 2, and asking for 3 is one past the end. Check the biggest position your code can ask for, and what happens when the list is empty.",
   ZeroDivisionError:
-    'Your code divided by zero, which Python refuses to do. Work out which number ended up as 0, often a count or the length of an empty list, and check for zero before you divide.',
+    'Your code divided by zero, with / or //, or took a remainder by zero with %, which Python refuses to do. Work out which number ended up as 0, often a count or the length of an empty list, and check for zero before you divide or use %.',
   RecursionError:
     "The function kept calling itself and never stopped, until Python ran out of room for all the calls waiting on each other. A recursive function needs a base case: an if that returns an answer without calling itself again. Check the base case is there, that it's checked before the call, and that each call moves its value closer to it.",
   KeyError:
-    "Your code asked a dictionary for the key {key}, and the dictionary has no such key. Check the key's spelling and kind (the text '1' and the number 1 are different keys), or use .get() with a default when a key might be missing.",
+    "Your code looked up the key {key}, and the dictionary or set it looked in doesn't hold it. Check the key's spelling and kind (the text '1' and the number 1 are different keys). When a key might be missing, use .get() with a default on a dictionary, or .discard() in place of .remove() on a set.",
+  'KeyError.noKey':
+    "Your code looked up a key that the dictionary or set it looked in doesn't hold, and Python couldn't show which key. Print the key just before that lookup to see it. When a key might be missing, use .get() with a default on a dictionary, or .discard() in place of .remove() on a set.",
+  'KeyError.empty':
+    'Your code asked to take an item out of a dictionary or set that was empty. Check that it holds something before you pop from it.',
   AttributeError:
     "{subject} has nothing called {attr}. Check the spelling, then check the value really is the kind you expect, since a method text has may not exist on a list, a number or None.",
   'AttributeError.none':
@@ -64,9 +71,9 @@ export const DUCK_LINES: Record<string, string> = {
   StopIteration:
     'Your code asked next() for another item and there were none left. An iterator hands out each item once. Loop over it with for, which stops by itself, or give next() a default to use when it runs out, like next(items, None).',
   general:
-    "Python stopped with {error}. When Python stops, the last line of its error says the most: the error's name, then what went wrong. Start there, then look at the line it points to and the values that reached it.",
+    "Python stopped with {error} When Python stops, the last line of its error says the most: the error's name, then what went wrong. Start there, then look at the line it points to and the values that reached it.",
   'general.noLine':
-    "Python stopped with {error}. When Python stops, the last line of its error says the most: the error's name, then what went wrong. Start there. Python didn't say which line, so look over the lines you changed last.",
+    "Python stopped with {error} When Python stops, the last line of its error says the most: the error's name, then what went wrong. Start there. Python didn't say which line, so look over the lines you changed last.",
   failedTest:
     "Your code ran to the end without an error, but it gave a different answer than {who} wanted. Here is the first test it missed. Walk that input through your code by hand, one line at a time, and watch where the value goes a different way.",
   failedRule:
@@ -228,16 +235,45 @@ function nameErrorWords(message: string, code: string): string {
 // Writes the AttributeError explanation from Python's message, adding the None sentence when the value was None.
 function attributeWords(message: string): string {
   const match = /'(\w+)' object has no attribute '(\w+)'/.exec(message)
-  const subject = match === null ? 'This value' : match[1] === 'NoneType' ? 'None' : `A ${match[1]} value`
+  const kind = match?.[1]
+  const subject = kind === undefined ? 'This value' : kind === 'NoneType' ? 'None' : `${/^[aeiou]/i.test(kind) ? 'An' : 'A'} ${kind} value`
   const attr = match?.[2] ?? quoted(message, /attribute '(\w+)'/) ?? 'that name'
   const words = fill(DUCK_LINES.AttributeError, { subject, attr })
   return match?.[1] === 'NoneType' ? `${words} ${DUCK_LINES['AttributeError.none']}` : words
 }
 
+/** The most of a message the Duck quotes, in characters, before it cuts the rest to three dots. */
+const MESSAGE_CAP = 120
+
+/** What the harness reports when a player's exception message can't be made (harness.py's NO_MESSAGE). */
+const NO_MESSAGE = "<a message that can't be shown>"
+
+// Returns a message's first non-blank line without a trailing period, cut to MESSAGE_CAP characters with three dots; empty when there is none.
+function firstLine(message: string): string {
+  const line = message.split('\n').find((part) => part.trim() !== '')?.trim() ?? ''
+  const more = message.trim() !== line
+  const text = line.replace(/\.$/, '')
+  if (text.length > MESSAGE_CAP) return `${text.slice(0, MESSAGE_CAP).trimEnd()}...`
+  return more && text !== '' ? `${text}...` : text
+}
+
 // Writes Python's own message as a sentence part, or plain words when it gave none.
 function said(message: string): string {
-  const text = message.trim().replace(/\.$/, '')
+  const text = firstLine(message)
   return text === '' ? 'nothing more than the error\'s name' : text
+}
+
+// Drops a period the template adds after a filled part that already ends in ?, ! or three dots, so a sentence never ends twice.
+function tidy(words: string): string {
+  return words.replace(/(\?|!|\.\.\.)\./g, '$1')
+}
+
+// Writes the KeyError explanation: the key when Python showed one, or words for an empty dictionary or set, or for a key it couldn't show.
+function keyErrorWords(message: string): string {
+  const key = message.trim()
+  if (key === '' || key === NO_MESSAGE) return DUCK_LINES['KeyError.noKey']
+  if (/^'(pop from an empty set|popitem\(\): dictionary is empty)'$/.test(key)) return DUCK_LINES['KeyError.empty']
+  return fill(DUCK_LINES.KeyError, { key: firstLine(key) })
 }
 
 // Writes the hand-written explanation for one error, filling in Python's names and values; any error without its own line gets the general one.
@@ -251,27 +287,28 @@ function errorWords(error: NonNullable<RoundResult['error']>, code: string, hasL
       return fill(DUCK_LINES.UnboundLocalError, { name: quoted(message, /local variable '([^']+)'/) ?? 'that name' })
     case 'ValueError': {
       const value = /(?:invalid literal for \w+\(\) with base \d+|could not convert string to float): (.+)$/.exec(message)?.[1]
-      return value === undefined ? fill(DUCK_LINES.ValueError, { message: said(message) }) : fill(DUCK_LINES['ValueError.number'], { value })
+      return value === undefined ? tidy(fill(DUCK_LINES.ValueError, { message: said(message) })) : fill(DUCK_LINES['ValueError.number'], { value })
     }
     case 'KeyError':
-      return fill(DUCK_LINES.KeyError, { key: message.trim() === '' ? 'it asked for' : message.trim() })
+      return keyErrorWords(message)
     case 'AttributeError':
       return attributeWords(message)
     case 'FileNotFoundError':
-      return fill(DUCK_LINES.FileNotFoundError, { file: /: ('.*')$/.exec(message)?.[1] ?? 'it asked for' })
+      return fill(DUCK_LINES.FileNotFoundError, { file: /: ((['"]).*\2)$/.exec(message)?.[1] ?? 'it asked for' })
     case 'SyntaxError':
+      return tidy(fill(DUCK_LINES[hasLine ? 'SyntaxError' : 'SyntaxError.noLine'], { message: said(message) }))
     case 'IndentationError':
     case 'TypeError':
     case 'IndexError':
-      return fill(DUCK_LINES[name], { message: said(message) })
+      return tidy(fill(DUCK_LINES[name], { message: said(message) }))
     case 'ZeroDivisionError':
     case 'RecursionError':
     case 'StopIteration':
       return DUCK_LINES[name]
     default: {
-      const text = message.trim()
+      const text = message.trim() === NO_MESSAGE ? '' : firstLine(message)
       const shown = text === '' ? error.name : `${error.name}: ${text}`
-      return fill(DUCK_LINES[hasLine ? 'general' : 'general.noLine'], { error: shown })
+      return fill(DUCK_LINES[hasLine ? 'general' : 'general.noLine'], { error: /[.?!]$/.test(shown) ? shown : `${shown}.` })
     }
   }
 }
@@ -289,10 +326,11 @@ function inputOf(label: string, challenge: Challenge): string {
   return label.slice(entry.name.length + 1, -1)
 }
 
-// Makes a run's fingerprint from its results alone: each test's and behavior check's pass flag (1 or 0) and the error's name, if any.
+// Makes a run's fingerprint from its results alone, never its code: each test's pass flag (1 or 0), what each failing test got as the harness shows it, each behavior check's pass flag and the error's name, if any.
 export function fingerprintOf(result: RoundResult): string {
   const flags = (rows: { passed: boolean }[]) => rows.map((row) => (row.passed ? '1' : '0')).join('')
-  return `tests:${flags(result.tests)} behavior:${flags(result.behavior)} error:${result.error?.name ?? ''}`
+  const got = JSON.stringify(result.tests.filter((row) => !row.passed).map((row) => row.got))
+  return `tests:${flags(result.tests)} got:${got} behavior:${flags(result.behavior)} error:${result.error?.name ?? ''}`
 }
 
 // Writes the Duck's note on a failed run, or null for a pass, a timeout or a blocked import, which have their own words.
@@ -317,7 +355,7 @@ export function duckNote(result: RoundResult, code: string, challenge: Challenge
     }
   }
   const print = fingerprintOf(result)
-  const known = (fingerprints[challenge.id] ?? []).find((entry) => entry.results === print)
-  if (known !== undefined) note.knownMistake = known.why
+  const known = (fingerprints[challenge.id] ?? []).filter((entry) => entry.results === print)
+  if (known.length === 1) note.knownMistake = known[0].why
   return note
 }

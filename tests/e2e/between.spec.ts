@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-17
- * Version: 1.6
+ * Version: 1.7
  * Intent: Checks the screens between rooms in a real browser on laptop, tablet and phone sizes: each fits with no sideways scroll, shows at most one accent, passes an axe check in both themes, keeps every button and card big enough to tap, and a screenshot is kept of each. The between floors screen is also checked at 360 px wide with the largest text and high contrast, where the senior dev's longest line must wrap inside its note and the heal line must keep its HP pair on one row, and its heal line must be no wider than the note above it. The Repo's code examples are checked at 360 px with the largest text, where each line's code must start on that line's first row, a wrapped line must carry on right of its own code and never read as a dedent, no wrap may split a name, a number or a string or leave a comment's # alone at the end of a row, and no row may run past its example's edge.
- * Decision: The between rooms test page opens each screen from the same fixed-seed run, so every device sees the same state. Buying in the shop is checked here too, since it is the one screen where a press changes the page in place and the layout must still hold afterwards. Version 1.6 (stage 5, Task 8): the walk down after the Hydra gets the 360 px, largest text and high contrast checks with floor 3's note, keeps its heal line's HP pair on one row, and its one accent, Go down to floor 3, lands on the Floor 3 map; the map is a lazy screen, so the test waits for its own heading and first room before anything else. The Memory Leak's room with two misses is checked at 360 px and the largest text in all three looks: its words name the next cost, its sketch stays on screen, and with reduced motion its water has no transform transition, so the line stands still at its new level.
+ * Decision: The between rooms test page opens each screen from the same fixed-seed run, so every device sees the same state. Buying in the shop is checked here too, since it is the one screen where a press changes the page in place and the layout must still hold afterwards. Version 1.6 (stage 5, Task 8): the walk down after the Hydra gets the 360 px, largest text and high contrast checks with floor 3's note, keeps its heal line's HP pair on one row, and its one accent, Go down to floor 3, lands on the Floor 3 map; the map is a lazy screen, so the test waits for its own heading and first room before anything else. The Memory Leak's room with two misses is checked at 360 px and the largest text in all three looks: its words name the next cost, its sketch stays on screen, and with reduced motion its water has no transform transition, so the line stands still at its new level. Version 1.7 (stage 5 fix round 1): the leak line is found by its own class, so the screen reader live region, which can repeat the same words, never makes the match find two.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -223,7 +223,7 @@ test('the Memory Leak room fits 360 px at the largest text with its water risen'
   for (const look of ['', '&theme=afterHours', '&contrast=high']) {
     await page.goto(`/tests/e2e/between.html?screen=typed&bug=memoryLeak&misses=2&scale=1.5${look}`)
     await expect(page.getByRole('heading', { level: 1, name: 'Memory Leak' })).toBeVisible()
-    const words = page.getByText('The leak rises: the next miss costs 9')
+    const words = page.locator('.leak-words', { hasText: 'The leak rises: the next miss costs 9' })
     await expect(words).toBeVisible()
     await expect(page.getByText('A miss costs 9 HP, and each miss adds 2 HP to the next one.')).toBeVisible()
     const sketch = page.locator('.leak-sketch')
