@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.1
+ * Version: 1.2
  * Intent: Checks the Rubber Duck on screen: Ask the duck shows only after a failed run, as a plain button with the count beside it, is off with a reason in words when no ducks are left, and opens the Duck's note, which quotes the code that failed and stays until the next run; the shop sells ducks up to three; the tutorial's first typed room gives the gift note once.
- * Decision: A fake runner answers with results written for each test and the plain textarea stands in for CodeMirror, as in the typed screen's own tests, so every state is reached in jsdom without Pyodide; the browser test runs a real failed run and asks the real Duck. The note loads lazily, so tests wait for it with findBy. Version 1.1 (stage 5, Task 10 fix): a paid duck's note survives a reload, since the ask is logged with the code it was about, and an older ask with no code shows no note and breaks nothing; a press spends a duck only once the note's part has arrived, so a failed download then a retry costs one duck; Ask is off while a run is on its way; asking lowers the count the next failed run shows; and a failed load leaves focus on Try again. The download tests load a fresh copy of the app and the note's loader, as the lazy screen tests do, so the note's part hasn't arrived yet and its loader can be made to fail.
+ * Decision: A fake runner answers with results written for each test and the plain textarea stands in for CodeMirror, as in the typed screen's own tests, so every state is reached in jsdom without Pyodide; the browser test runs a real failed run and asks the real Duck. The note loads lazily, so tests wait for it with findBy. Version 1.1 (stage 5, Task 10 fix): a paid duck's note survives a reload, since the ask is logged with the code it was about, and an older ask with no code shows no note and breaks nothing; a press spends a duck only once the note's part has arrived, so a failed download then a retry costs one duck; Ask is off while a run is on its way; asking lowers the count the next failed run shows; and a failed load leaves focus on Try again. The download tests load a fresh copy of the app and the note's loader, as the lazy screen tests do, so the note's part hasn't arrived yet and its loader can be made to fail. Version 1.2 (stage 5, Task 10 fix round 2): typing after a reloaded, retried note keeps focus in the editor and leaves the note the same element, and a press whose load fails after a new run says nothing about it.
  */
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '../../src/App.tsx'
@@ -404,4 +404,47 @@ test('focus after a failed note load lands on Try again', async () => {
   const note = await screen.findByRole('complementary', { name: NOTE_NAME }, RUN_WAIT)
   await waitFor(() => expect(within(note).getByRole('heading', { name: NOTE_NAME })).toHaveFocus())
   expect(note.querySelector('.duck-quote code')!.textContent).toBe('    return text + 3')
+})
+
+// Checks fix round 2: after a reload, a failed load, Try again and the note opening, typing in the editor keeps focus there and the note stays the same element.
+test('typing after a retried note keeps focus in the editor and the note in place', async () => {
+  const { FreshApp, failing } = await freshApp()
+  const user = userEvent.setup()
+  const typed = await import('../../src/screens/TypedScreen.tsx')
+  const storage = savedAsk({ type: 'askDuck', code: FAILED_CODE })
+  render(<FreshApp storage={storage} arena={fakeArena} runner={() => fakeRunner([]).runner} editor="plain" fetcher={noUpdate} />)
+  await user.click(screen.getByRole('button', { name: 'Continue run' }))
+  expect(await screen.findByText(typed.DUCK_FAILED, { ignore: NOT_SHOWN }, RUN_WAIT)).toBeInTheDocument()
+  failing.on = false
+  await user.click(screen.getByRole('button', { name: 'Try again' }))
+  const note = await screen.findByRole('complementary', { name: NOTE_NAME }, RUN_WAIT)
+  const heading = within(note).getByRole('heading', { name: NOTE_NAME })
+  await waitFor(() => expect(heading).toHaveFocus())
+  await user.type(editor(), 'xy')
+  expect(editor()).toHaveFocus()
+  expect(editor().value.endsWith('xy')).toBe(true)
+  expect(screen.getByRole('complementary', { name: NOTE_NAME })).toBe(note)
+  expect(within(note).getByRole('heading', { name: NOTE_NAME })).toBe(heading)
+  expect(heading).not.toHaveFocus()
+})
+
+// Checks fix round 2: a press whose note load fails only after Run code was pressed again shows and says nothing about that old press under the new run, and spends nothing.
+test('a note load that fails after a new run says nothing about the old press', async () => {
+  const { FreshApp, load } = await freshApp()
+  let refuse: (error: Error) => void = () => undefined
+  load.mockImplementation(() => new Promise((_, no) => (refuse = no)))
+  const user = userEvent.setup()
+  const typed = await import('../../src/screens/TypedScreen.tsx')
+  render(<FreshApp storage={memoryStorage()} initial={typedRoom('tut-t1', { ducks: 2 })} arena={fakeArena} runner={() => fakeRunner([failed(), failed()]).runner} editor="plain" fetcher={noUpdate} />)
+  await screen.findByRole('button', { name: 'Run code' }, RUN_WAIT)
+  await runOnce(user)
+  await user.click(askButton()!)
+  await runOnce(user)
+  await act(async () => {
+    refuse(new TypeError(NO_NETWORK))
+    await new Promise((done) => setTimeout(done, 60))
+  })
+  expect(screen.queryByText(typed.DUCK_ASK_FAILED)).toBeNull()
+  expect(askButton()).toHaveAccessibleDescription('2 left')
+  expect(askButton()).not.toHaveAttribute('aria-disabled')
 })

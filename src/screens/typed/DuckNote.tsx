@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.0
+ * Version: 1.1
  * Intent: The Rubber Duck's note on a failed typed round: a sticky note with the Duck's sketch, then the line Python stopped on quoted from the player's own code with its line number, the longer explanation, the first test missed, and the known mistake the run matches, in that order and only the parts that apply.
- * Decision: The typed screen loads this file only once Ask the duck is in view, so the Duck's words, its fingerprints file and its sketch never reach the first screen or a typed room where nobody fails. The fingerprints are read as text and parsed, which needs no change to the TypeScript settings. The screen passes the code that produced the result, kept when Run code was pressed, so the quote is the line that failed even after the player edits. The note is a labelled complementary region whose heading takes focus when it opens from a press, since the button that opened it is gone; a note that was already open never pulls focus. The quote is a figure with its line number as the caption, in the code font, and keeps its indentation, which matters for an IndentationError. The Duck never shows reference code and never touches the editor.
+ * Decision: The typed screen loads this file only once Ask the duck is in view, so the Duck's words, its fingerprints file and its sketch never reach the first screen or a typed room where nobody fails. The fingerprints are read as text and parsed, which needs no change to the TypeScript settings. The screen passes the code that produced the result, kept when Run code was pressed, so the quote is the line that failed even after the player edits. The note is a labelled complementary region whose heading takes focus when it opens from a press, since the button that opened it is gone; a note that was already open never pulls focus. The quote is a figure with its line number as the caption, in the code font, and keeps its indentation, which matters for an IndentationError. The Duck never shows reference code and never touches the editor. Version 1.1 (stage 5, Task 10 fix round 2): once the heading has taken focus the note tells the screen through onFocused, so the screen stops asking and a later render or mount never pulls focus back from the editor.
  */
 import { useEffect, useId, useMemo, useRef } from 'react'
 import type { Challenge } from '../../challenges/types.ts'
@@ -22,12 +22,13 @@ export const KNOWN_LEAD = 'A common slip:'
 /** Every challenge's known wrong answers as real Pyodide gave them, parsed once. */
 const FINGERPRINTS = JSON.parse(fingerprintsText) as Fingerprints
 
-/** What the note is given: the failed result, the code that produced it, its challenge, and whether it just opened from a press. */
+/** What the note is given: the failed result, the code that produced it, its challenge, whether it just opened from a press, and who to tell once its heading has focus. */
 interface DuckNoteProps {
   result: RoundResult
   code: string
   challenge: Challenge
   focusOnOpen: boolean
+  onFocused?: () => void
 }
 
 // Writes the first missed test as a sentence with its values in the code font, leaving out the input for a printed-output round.
@@ -47,15 +48,17 @@ function FirstFailure({ failure }: { failure: NonNullable<DuckWords['firstFailur
 }
 
 // Renders the Duck's note, or nothing for a run the Duck has no words for.
-export function DuckNote({ result, code, challenge, focusOnOpen }: DuckNoteProps) {
+export function DuckNote({ result, code, challenge, focusOnOpen, onFocused }: DuckNoteProps) {
   const note = useMemo(() => duckNote(result, code, challenge, FINGERPRINTS), [result, code, challenge])
   const heading = useRef<HTMLHeadingElement>(null)
   const headingId = useId()
 
-  // Takes focus when the note opens from a press, since the button that opened it is gone.
+  // Takes focus when the note opens from a press, since the button that opened it is gone, then says so, so it happens once per open.
   useEffect(() => {
-    if (focusOnOpen) heading.current?.focus()
-  }, [focusOnOpen])
+    if (!focusOnOpen || !heading.current) return
+    heading.current.focus()
+    onFocused?.()
+  }, [focusOnOpen, onFocused])
 
   if (note === null) return null
   return (
