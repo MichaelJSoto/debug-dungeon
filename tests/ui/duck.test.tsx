@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.5
+ * Version: 1.6
  * Intent: Checks the Rubber Duck on screen: Ask the duck shows only after a failed run, as a plain button with the count beside it, is off and looks off with a reason in words when no ducks are left, and opens the Duck's note, which quotes the code that failed and stays until the next run; the shop sells ducks up to three; the tutorial's first typed room gives the gift note once.
- * Decision: A fake runner answers with results written for each test and the plain textarea stands in for CodeMirror, as in the typed screen's own tests, so every state is reached in jsdom without Pyodide; the browser test runs a real failed run and asks the real Duck. The note loads lazily, so tests wait for it with findBy. Version 1.1 (stage 5, Task 10 fix): a paid duck's note survives a reload, since the ask is logged with the code it was about, and an older ask with no code shows no note and breaks nothing; a press spends a duck only once the note's part has arrived, so a failed download then a retry costs one duck; Ask is off while a run is on its way; asking lowers the count the next failed run shows; and a failed load leaves focus on Try again. The download tests load a fresh copy of the app and the note's loader, as the lazy screen tests do, so the note's part hasn't arrived yet and its loader can be made to fail. Version 1.2 (stage 5, Task 10 fix round 2): typing after a reloaded, retried note keeps focus in the editor and leaves the note the same element, and a press whose load fails after a new run says nothing about it. Version 1.3 (stage 5, Task 10 fix round 3): the gift note is named "Senior dev's note about your rubber duck", and the first typed room's two notes are checked to have names that never contain each other, matched the way a browser test matches a name (any part, any case), so a search for one finds only that one. Version 1.4 (stage 5, final fix): buying the third duck moves focus to the desk-full line that takes Buy's place, and a purchase with room left keeps it on Buy. Version 1.5 (stage 5): with no ducks left the button carries duck-out, the class that draws it dashed and soft, and it doesn't while a run is on its way with ducks left, since that state lasts only until the result arrives; the browser test checks the drawn look.
+ * Decision: A fake runner answers with results written for each test and the plain textarea stands in for CodeMirror, as in the typed screen's own tests, so every state is reached in jsdom without Pyodide; the browser test runs a real failed run and asks the real Duck. The note loads lazily, so tests wait for it with findBy. Version 1.1 (stage 5, Task 10 fix): a paid duck's note survives a reload, since the ask is logged with the code it was about, and an older ask with no code shows no note and breaks nothing; a press spends a duck only once the note's part has arrived, so a failed download then a retry costs one duck; Ask is off while a run is on its way; asking lowers the count the next failed run shows; and a failed load leaves focus on Try again. The download tests load a fresh copy of the app and the note's loader, as the lazy screen tests do, so the note's part hasn't arrived yet and its loader can be made to fail. Version 1.2 (stage 5, Task 10 fix round 2): typing after a reloaded, retried note keeps focus in the editor and leaves the note the same element, and a press whose load fails after a new run says nothing about it. Version 1.3 (stage 5, Task 10 fix round 3): the gift note is named "Senior dev's note about your rubber duck", and the first typed room's two notes are checked to have names that never contain each other, matched the way a browser test matches a name (any part, any case), so a search for one finds only that one. Version 1.4 (stage 5, final fix): buying the third duck moves focus to the desk-full line that takes Buy's place, and a purchase with room left keeps it on Buy. Version 1.5 (stage 5): with no ducks left the button carries duck-out, the class that draws it dashed and soft, and it doesn't while a run is on its way with ducks left, since that state lasts only until the result arrives; the browser test checks the drawn look. Version 1.6 (stage 5 leftovers): the shop's pitch and the gift note also name a missed rule, since a round can fail on a rule alone and the Duck's note explains that rule.
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -14,6 +14,7 @@ import type { AppState } from '../../src/app/appState.ts'
 import type { ArenaHandle } from '../../src/arena/types.ts'
 import { SENIOR_DEV_NOTES } from '../../src/content/seniorDevNotes.ts'
 import { rewardOffers } from '../../src/core/rewards.ts'
+import { DUCK_PITCH } from '../../src/screens/ShopScreen.tsx'
 import { createRng } from '../../src/core/rng.ts'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
 import { startTypedFight } from '../../src/core/typedFight.ts'
@@ -263,6 +264,16 @@ test('a duck the player cannot afford says it needs 15 Bug Bounty', async () => 
   await user.click(buy)
   expect(within(row).getByText('You carry 0.')).toBeInTheDocument()
   expect(screen.getByText('Bug Bounty 10', { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Checks the shop's pitch and the tutorial gift note promise all three things the Duck can explain: the line that broke, the first test missed and a rule not followed.
+test('duckPromiseCoversARuleMiss: the pitch and the gift note name the line, the test and the rule', () => {
+  const gift = SENIOR_DEV_NOTES['tut-duck'].lines.join(' ')
+  for (const words of [DUCK_PITCH, gift]) {
+    expect(words).toMatch(/line that broke/)
+    expect(words).toMatch(/first test/)
+    expect(words).toMatch(/rule/)
+  }
 })
 
 // Checks the gift note shows at the tutorial's first typed room, under the lesson note, and not at its later typed rooms or in a shuffled run.

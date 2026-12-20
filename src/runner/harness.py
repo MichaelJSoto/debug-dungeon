@@ -1,8 +1,8 @@
 # Programmer: Michael Soto
-# Date: 2026-12-15
-# Version: 1.6
+# Date: 2026-12-20
+# Version: 1.7
 # Intent: Runs a player's Python answer against one typed challenge and reports the tests, behavior checks, output and any error as JSON.
-# Decision: Everything crosses the JS boundary as JSON text, and the player's code is compiled as "<your code>" so error lines come only from the player's own frames (or the def line when calling the entry fails), never from this file. Values are shown with repr, but printed text is shown as the lines the player would see, unless it holds something the eye would miss. Behavior checks read the parsed tree, never the text, so a word in a comment or a string can't pass or fail one; usesLoop counts comprehensions and generator expressions as loops. callsFunction looks only inside the last top-level def of the caller, the one Python keeps, and passes on any load of the callee's name there (a direct call, map(bite, ...), or an alias), but not one inside a nested def or lambda body, which may never run. A check's own why line, when it has one, is echoed into its result row for the screen to show under a failed rule. Version 1.4 (stage 5): the player's recursion limit is set only while the player's code runs (the program, each call into the player's function, and the repr, == and str the harness asks of the player's values and exceptions), with getrecursionlimit, setrecursionlimit and open captured when this file loads, so a missing base case is a normal RecursionError and the harness's own code always runs under the interpreter's limit; an exception message that can't be made reads as a stand-in instead of breaking the round. Each value test's files are written into the scratch folder just before that test (before the program, for a printed-output round), so a test can't lose its file to the test before it. Version 1.5 (stage 5): three tier 7 checks walk the tree the same way. usesRecursion follows callsFunction's rule with the function as both caller and callee, so a self call inside a nested def or lambda doesn't count; usesComprehension passes any list, set or dict comprehension or generator expression; usesWith passes any with statement, so a with that only wraps a file opened on the line before counts, since it still closes the file. Version 1.6 (stage 5 fix round 1): any with or async with counts as using with; the earlier rule that a with item must be a call failed a correct answer and then told the player the file was left open, which was untrue.
+# Decision: Everything crosses the JS boundary as JSON text, and the player's code is compiled as "<your code>" so error lines come only from the player's own frames (or the def line when calling the entry fails), never from this file. Values are shown with repr, but printed text is shown as the lines the player would see, unless it holds something the eye would miss. Behavior checks read the parsed tree, never the text, so a word in a comment or a string can't pass or fail one; usesLoop counts comprehensions and generator expressions as loops. callsFunction looks only inside the last top-level def of the caller, the one Python keeps, and passes on any load of the callee's name there (a direct call, map(bite, ...), or an alias), but not one inside a nested def or lambda body, which may never run. A check's own why line, when it has one, is echoed into its result row for the screen to show under a failed rule. Version 1.4 (stage 5): the player's recursion limit is set only while the player's code runs (the program, each call into the player's function, and the repr, == and str the harness asks of the player's values and exceptions), with getrecursionlimit, setrecursionlimit and open captured when this file loads, so a missing base case is a normal RecursionError and the harness's own code always runs under the interpreter's limit; an exception message that can't be made reads as a stand-in instead of breaking the round. Each value test's files are written into the scratch folder just before that test (before the program, for a printed-output round), so a test can't lose its file to the test before it. Version 1.5 (stage 5): three tier 7 checks walk the tree the same way. usesRecursion follows callsFunction's rule with the function as both caller and callee, so a self call inside a nested def or lambda doesn't count; usesComprehension passes any list, set or dict comprehension or generator expression; usesWith passes any with statement, so a with that only wraps a file opened on the line before counts, since it still closes the file. Version 1.6 (stage 5 fix round 1): any with or async with counts as using with; the earlier rule that a with item must be a call failed a correct answer and then told the player the file was left open, which was untrue. Version 1.7 (stage 5 leftovers): usesRecursion follows the player's own top-level functions, so recursion through a helper (f calls g, which calls f) or inside a helper f hands the work to passes; it looks for a call cycle reachable from the named function, using the same reading of a body as callsFunction, so a nested def or lambda body still never counts and a recursive function the entry never calls lends it nothing.
 
 import ast
 import json
@@ -137,7 +137,7 @@ def check_behavior(tree, check):
     if kind == "callsFunction":
         return calls_function(tree, check["caller"], check["callee"])
     if kind == "usesRecursion":
-        return calls_function(tree, check["name"], check["name"])
+        return recurses(tree, check["name"])
     if kind == "usesComprehension":
         return any(isinstance(n, COMPREHENSION_NODES) for n in nodes)
     if kind == "usesWith":
@@ -165,6 +165,41 @@ def calls_function(tree, caller, callee):
         return False
     body = [n for stmt in defs[-1].body for n in same_scope_nodes(stmt)]
     return any(isinstance(n, ast.Name) and n.id == callee and isinstance(n.ctx, ast.Load) for n in body)
+
+
+# Returns the last top-level def of each name, the one Python keeps.
+def top_level_defs(tree):
+    defs = {}
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            defs[node.name] = node
+    return defs
+
+
+# Returns the names a def's own body loads, nested blocks included, nested def and lambda bodies left out.
+def names_loaded(fn):
+    return {n.id for stmt in fn.body for n in same_scope_nodes(stmt) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+
+
+# Says whether the top-level def named name recurses, directly or through the player's other top-level defs: some def it can reach leads back to itself.
+def recurses(tree, name):
+    defs = top_level_defs(tree)
+    if name not in defs:
+        return False
+    calls = {each: names_loaded(fn) & set(defs) for each, fn in defs.items()}
+
+    # Returns every def reachable from start by one or more calls.
+    def reach(start):
+        seen, todo = set(), list(calls[start])
+        while todo:
+            each = todo.pop()
+            if each not in seen:
+                seen.add(each)
+                todo.extend(calls[each])
+        return seen
+
+    path = {name} | reach(name)
+    return any(each in reach(each) for each in path)
 
 
 # Builds one behavior result row: the check's kind, whether it passed, and the check's why line when it has one.
