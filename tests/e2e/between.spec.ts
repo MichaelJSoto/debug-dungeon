@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-17
- * Version: 1.7
+ * Version: 1.8
  * Intent: Checks the screens between rooms in a real browser on laptop, tablet and phone sizes: each fits with no sideways scroll, shows at most one accent, passes an axe check in both themes, keeps every button and card big enough to tap, and a screenshot is kept of each. The between floors screen is also checked at 360 px wide with the largest text and high contrast, where the senior dev's longest line must wrap inside its note and the heal line must keep its HP pair on one row, and its heal line must be no wider than the note above it. The Repo's code examples are checked at 360 px with the largest text, where each line's code must start on that line's first row, a wrapped line must carry on right of its own code and never read as a dedent, no wrap may split a name, a number or a string or leave a comment's # alone at the end of a row, and no row may run past its example's edge.
- * Decision: The between rooms test page opens each screen from the same fixed-seed run, so every device sees the same state. Buying in the shop is checked here too, since it is the one screen where a press changes the page in place and the layout must still hold afterwards. Version 1.6 (stage 5, Task 8): the walk down after the Hydra gets the 360 px, largest text and high contrast checks with floor 3's note, keeps its heal line's HP pair on one row, and its one accent, Go down to floor 3, lands on the Floor 3 map; the map is a lazy screen, so the test waits for its own heading and first room before anything else. The Memory Leak's room with two misses is checked at 360 px and the largest text in all three looks: its words name the next cost, its sketch stays on screen, and with reduced motion its water has no transform transition, so the line stands still at its new level. Version 1.7 (stage 5 fix round 1): the leak line is found by its own class, so the screen reader live region, which can repeat the same words, never makes the match find two.
+ * Decision: The between rooms test page opens each screen from the same fixed-seed run, so every device sees the same state. Buying in the shop is checked here too, since it is the one screen where a press changes the page in place and the layout must still hold afterwards. Version 1.6 (stage 5, Task 8): the walk down after the Hydra gets the 360 px, largest text and high contrast checks with floor 3's note, keeps its heal line's HP pair on one row, and its one accent, Go down to floor 3, lands on the Floor 3 map; the map is a lazy screen, so the test waits for its own heading and first room before anything else. The Memory Leak's room with two misses is checked at 360 px and the largest text in all three looks: its words name the next cost, its sketch stays on screen, and with reduced motion its water has no transform transition, so the line stands still at its new level. Version 1.7 (stage 5 fix round 1): the leak line is found by its own class, so the screen reader live region, which can repeat the same words, never makes the match find two. Version 1.8 (stage 5, Task 10 fix round 3): the senior dev's note is found by its exact name, since a role search otherwise matches any part of a name and the Rubber Duck's gift note is a second note region in the tutorial.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -103,7 +103,7 @@ test('the between floors screen fits 360 px at the largest text in high contrast
   await open(page, 'betweenFloors&scale=1.5&contrast=high', 'Floor 1 cleared')
   await expectNoSidewaysScroll(page)
   await expectTappable(page)
-  const note = page.getByRole('complementary', { name: 'Note from the senior dev' })
+  const note = page.getByRole('complementary', { name: 'Note from the senior dev', exact: true })
   const box = (await note.boundingBox())!
   for (const line of await note.locator('p').all()) {
     const lineBox = (await line.boundingBox())!
@@ -129,7 +129,7 @@ test('the between floors heal line keeps its HP pair on one row at 360 px and th
 // Checks the walk down's heal line is no wider than the senior dev's note above it, so the column keeps one right edge at every size.
 test('the between floors heal line is no wider than the note above it', async ({ page }) => {
   await open(page, 'betweenFloors', 'Floor 1 cleared')
-  const note = (await page.getByRole('complementary', { name: 'Note from the senior dev' }).boundingBox())!
+  const note = (await page.getByRole('complementary', { name: 'Note from the senior dev', exact: true }).boundingBox())!
   const heal = (await page.locator('p', { hasText: "you'll start floor 2 with" }).boundingBox())!
   expect(heal.x + heal.width).toBeLessThanOrEqual(note.x + note.width + 0.5)
 })
@@ -197,7 +197,7 @@ test('the walk down to floor 3 fits 360 px at the largest text and goes down to 
   await page.setViewportSize({ width: 360, height: 740 })
   await open(page, 'betweenFloors&floor=2&hp=10&scale=1.5&contrast=high', 'Floor 2 cleared')
   await expect(page.getByText('The Spaghetti Code Hydra is untangled.', { exact: false })).toBeVisible()
-  await expect(page.getByRole('complementary', { name: 'Note from the senior dev' })).toContainText('the Memory Leak waits at the end')
+  await expect(page.getByRole('complementary', { name: 'Note from the senior dev', exact: true })).toContainText('the Memory Leak waits at the end')
   await expectNoSidewaysScroll(page)
   await expectTappable(page)
   const heal = page.locator('p', { hasText: "you'll start floor 3 with" })

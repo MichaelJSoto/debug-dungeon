@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks the Rubber Duck on screen: Ask the duck shows only after a failed run, as a plain button with the count beside it, is off with a reason in words when no ducks are left, and opens the Duck's note, which quotes the code that failed and stays until the next run; the shop sells ducks up to three; the tutorial's first typed room gives the gift note once.
- * Decision: A fake runner answers with results written for each test and the plain textarea stands in for CodeMirror, as in the typed screen's own tests, so every state is reached in jsdom without Pyodide; the browser test runs a real failed run and asks the real Duck. The note loads lazily, so tests wait for it with findBy. Version 1.1 (stage 5, Task 10 fix): a paid duck's note survives a reload, since the ask is logged with the code it was about, and an older ask with no code shows no note and breaks nothing; a press spends a duck only once the note's part has arrived, so a failed download then a retry costs one duck; Ask is off while a run is on its way; asking lowers the count the next failed run shows; and a failed load leaves focus on Try again. The download tests load a fresh copy of the app and the note's loader, as the lazy screen tests do, so the note's part hasn't arrived yet and its loader can be made to fail. Version 1.2 (stage 5, Task 10 fix round 2): typing after a reloaded, retried note keeps focus in the editor and leaves the note the same element, and a press whose load fails after a new run says nothing about it.
+ * Decision: A fake runner answers with results written for each test and the plain textarea stands in for CodeMirror, as in the typed screen's own tests, so every state is reached in jsdom without Pyodide; the browser test runs a real failed run and asks the real Duck. The note loads lazily, so tests wait for it with findBy. Version 1.1 (stage 5, Task 10 fix): a paid duck's note survives a reload, since the ask is logged with the code it was about, and an older ask with no code shows no note and breaks nothing; a press spends a duck only once the note's part has arrived, so a failed download then a retry costs one duck; Ask is off while a run is on its way; asking lowers the count the next failed run shows; and a failed load leaves focus on Try again. The download tests load a fresh copy of the app and the note's loader, as the lazy screen tests do, so the note's part hasn't arrived yet and its loader can be made to fail. Version 1.2 (stage 5, Task 10 fix round 2): typing after a reloaded, retried note keeps focus in the editor and leaves the note the same element, and a press whose load fails after a new run says nothing about it. Version 1.3 (stage 5, Task 10 fix round 3): the gift note is named "Senior dev's note about your rubber duck", and the first typed room's two notes are checked to have names that never contain each other, matched the way a browser test matches a name (any part, any case), so a search for one finds only that one.
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -37,7 +37,7 @@ const RUN_WAIT = { timeout: 4000 }
 const NOTE_NAME = "The duck's note"
 
 /** The gift note's accessible name, apart from the lesson note above it. */
-const GIFT_NAME = 'Note from the senior dev about your rubber duck'
+const GIFT_NAME = "Senior dev's note about your rubber duck"
 
 /** A fake runner, what it was asked to run, and a way to hold its next answer back. */
 interface FakeRunner {
@@ -256,6 +256,26 @@ test('tutorialGiftNoteShowsOnce: at the first typed room only', () => {
   unmount()
   renderAt(typedRoom('elite'))
   expect(screen.queryByRole('complementary', { name: GIFT_NAME })).toBeNull()
+})
+
+/** The first typed room's lesson note's accessible name. */
+const LESSON_NAME = 'Note from the senior dev'
+
+// Turns a name into a pattern that matches it as any part of a longer name in any case, the way a browser test's role search matches by default.
+function partOf(name: string): RegExp {
+  return new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+}
+
+// Checks the tutorial's first typed room has two senior dev notes with different names, and that a search for either name, matched on any part of a name, finds only its own note.
+test('the first typed room has two notes with different accessible names', () => {
+  renderAt(typedRoom('tut-t1'))
+  const lesson = screen.getByRole('complementary', { name: LESSON_NAME })
+  const gift = screen.getByRole('complementary', { name: GIFT_NAME })
+  expect(lesson).not.toBe(gift)
+  expect(lesson).toHaveTextContent(SENIOR_DEV_NOTES['tut-t1'].lesson)
+  expect(gift).toHaveTextContent(SENIOR_DEV_NOTES['tut-duck'].lesson)
+  expect(screen.getAllByRole('complementary', { name: partOf(LESSON_NAME) })).toEqual([lesson])
+  expect(screen.getAllByRole('complementary', { name: partOf(GIFT_NAME) })).toEqual([gift])
 })
 
 /** The code the reload tests' failed run was sent with: line 2 adds a number to text. */

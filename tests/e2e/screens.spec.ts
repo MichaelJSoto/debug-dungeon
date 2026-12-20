@@ -1,14 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-17
- * Version: 1.8
+ * Version: 1.6
  * Intent: Checks every screen on laptop, tablet and phone sizes: a screenshot of each in both themes, no sideways scroll at the device's own size or at 360 by 640, no clipped button at text size 1.5, and on touch devices the code keys and Run code still usable with the on-screen keyboard open, and Run code clear of the code keys with the editor focused on the Logic Bomb at the device's size and at 360 px with text size 1.5. A shot of the editor below the fold must show each line number beside its line, the Hydra's 15 check dots must wrap into even rows, and a short bank's full hint reason must sit on its own row under the hint.
- * Decision: The on-screen keyboard is stood in for by shrinking the window to 360 by 360, which is about what a phone leaves above its keyboard. A button counts as clipped when its content is wider or taller than its box, which is what a reader at the largest text size would see cut off. The Run code check runs where the phone's floor 2 tap once went to the code keys row: the Logic Bomb's typed page with the editor focused, unscrolled, so a Run code that sits even partly under the row fails here. Version 1.3 (stage 5, Task 7): the screen list now holds floor 3's Ogre fight with plates, its Memory Leak typed round and The Repo with tier 7 proved, so each gets the size checks and screenshots here. Version 1.4 (stage 5, Task 10): the screen list holds the shop with a full desk of Rubber Ducks; the shop's own entry shows the duck row with Buy, and the typed spec checks the Duck's note itself after a real failed run. Version 1.8 (stage 5, Task 11): on touch devices a stand-in on-screen keyboard (tests/e2e/support/keyboard.ts) shrinks the visual viewport the way Safari's does, and Run code must rise with the code keys and stay wholly above them, at the device's size and at 360 by 640 with text size 1.5; the typed screen loads lazily, so the check waits for the real editor first.
+ * Decision: The on-screen keyboard is stood in for by shrinking the window to 360 by 360, which is about what a phone leaves above its keyboard. A button counts as clipped when its content is wider or taller than its box, which is what a reader at the largest text size would see cut off. The Run code check runs where the phone's floor 2 tap once went to the code keys row: the Logic Bomb's typed page with the editor focused, unscrolled, so a Run code that sits even partly under the row fails here. Version 1.3 (stage 5, Task 7): the screen list now holds floor 3's Ogre fight with plates, its Memory Leak typed round and The Repo with tier 7 proved, so each gets the size checks and screenshots here. Version 1.4 (stage 5, Task 10): the screen list holds the shop with a full desk of Rubber Ducks; the shop's own entry shows the duck row with Buy, and the typed spec checks the Duck's note itself after a real failed run. Version 1.5 (stage 5, Task 11): on touch devices a stand-in on-screen keyboard (tests/e2e/support/keyboard.ts) shrinks the visual viewport the way Safari's does, and Run code must rise with the code keys and stay wholly above them, at the device's size and at 360 by 640 with text size 1.5; the typed screen loads lazily, so the check waits for the real editor first. Version 1.6 (stage 5, Task 11 fix): the check makes sure the stand-in keyboard went in as soon as each page opens, so a refused stand-in fails at once with a clear message instead of a measurement that times out.
  */
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { expectRunCodeClear } from './support/play.ts'
-import { expectRunCodeRisesWithKeyboard, fakeKeyboard } from './support/keyboard.ts'
+import { expectRunCodeRisesWithKeyboard, expectStandInKeyboard, fakeKeyboard } from './support/keyboard.ts'
 import { SCREENS, expectNoSidewaysScroll, openScreen } from './support/screens.ts'
 import { saveShot } from './support/shots.ts'
 
@@ -70,6 +70,7 @@ test('Run code rises with the code keys when the keyboard opens', async ({ page 
   for (const [size, look] of [[null, ''], [{ width: 360, height: 640 }, 'scale=1.5']] as const) {
     if (size !== null) await page.setViewportSize(size)
     await openScreen(page, typed, look)
+    await expectStandInKeyboard(page)
     await expect(page.locator('.cm-editor')).toBeVisible()
     await expectRunCodeRisesWithKeyboard(page)
   }
