@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.6
+ * Date: 2026-12-20
+ * Version: 1.7
  * Intent: The language-neutral shape of a typed challenge: what the player is asked, how an answer is tested, and the hints and wrong answers that go with it.
- * Decision: Types say nothing about Python; each language's runner decides how to call an entry and how to check a behavior, so later languages reuse this format unchanged. A behavior check may carry its own why line, which the runner echoes into its result row so the screen can say why a failed rule matters. Version 1.3 (stage 5): a value test may carry files, name to text, that the runner writes into the round's scratch folder (the working folder) just before that test, so args can name a file by its name. Version 1.4 (stage 5 fix round 1): the files comment says that a printed-output challenge writes every test's files before its one program run, so its tests' file names must not clash. Version 1.5 (stage 5): three tier 7 rules join the checks: usesRecursion (the named function calls itself), usesComprehension (any comprehension or generator expression) and usesWith (any with statement). Version 1.6 (stage 5 fix round 1): usesWith passes any with statement, including one around a file opened earlier, since that with still closes it.
+ * Decision: Types say nothing about Python; each language's runner decides how to call an entry and how to check a behavior, so later languages reuse this format unchanged. A behavior check may carry its own why line, which the runner echoes into its result row so the screen can say why a failed rule matters. Version 1.3 (stage 5): a value test may carry files, name to text, that the runner writes into the round's scratch folder (the working folder) just before that test, so args can name a file by its name. Version 1.4 (stage 5 fix round 1): the files comment says that a printed-output challenge writes every test's files before its one program run, so its tests' file names must not clash. Version 1.5 (stage 5): three tier 7 rules join the checks: usesRecursion (the named function calls itself), usesComprehension (any comprehension or generator expression) and usesWith (any with statement). Version 1.6 (stage 5 fix round 1): usesWith passes any with statement, including one around a file opened earlier, since that with still closes it. Version 1.7 (stage 5 leftovers): usesRecursion passes when the named function leads back to itself through calls, directly or through the player's other top-level functions, so recursion through a helper counts; a nested def or lambda body still doesn't.
  */
 
 /**
@@ -12,7 +12,7 @@
  */
 export type ValueTest = ({ args: unknown[]; expected: unknown } | { stdout: string }) & { files?: Record<string, string> }
 
-/** A rule about how the answer is written, checked per language by walking the code: callsFunction asks that caller's own body uses callee, and usesRecursion that name's own body uses name. Any rule may carry a why line shown under it when it fails. */
+/** A rule about how the answer is written, checked per language by walking the code: callsFunction asks that caller's own body uses callee, and usesRecursion that name leads back to itself through calls, directly or through the player's other top-level functions. Any rule may carry a why line shown under it when it fails. */
 export type BehaviorCheck =
   | { kind: 'usesLoop'; why?: string }
   | { kind: 'usesIf'; why?: string }

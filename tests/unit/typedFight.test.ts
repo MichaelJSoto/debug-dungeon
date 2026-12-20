@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.7
+ * Date: 2026-12-20
+ * Version: 1.8
  * Intent: Checks the typed round rules: moving through a room's challenges, the damage a wrong answer costs, the checks left, hints, clean-code bonuses and the code the editor starts with.
- * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser. Version 1.2 (stage 5): the typed fight rules read only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.3 (stage 5): floor 3's three behavior rules read in plain words too, the recursion rule naming the function from the challenge's own check. Version 1.4 (stage 5, Task 8): the Memory Leak's miss cost rises by 2 for every miss in the fight (5, 7, 9 across its three rounds), under the per-attempt rule and the per-failed-test rule alike, while every other typed fight keeps its flat cost and counts its misses only for the record. Version 1.5 (stage 5, Task 9): the Rubber Duck can be asked once about each failed run or error, never about a timeout, a blocked import or a pass, every new result clears the asked flag, and asking leaves the clean-code bonuses alone. Version 1.6 (stage 5, Task 10 fix): asking keeps the code the run was sent with beside the flag, an ask with no code keeps none, and every new result clears both. Version 1.7 (stage 5, Task 12 fix round 1): the Leak's tuned numbers, misses cost 4, 5, 6 (a rise of 1).
+ * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser. Version 1.2 (stage 5): the typed fight rules read only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.3 (stage 5): floor 3's three behavior rules read in plain words too, the recursion rule naming the function from the challenge's own check. Version 1.4 (stage 5, Task 8): the Memory Leak's miss cost rises by 2 for every miss in the fight (5, 7, 9 across its three rounds), under the per-attempt rule and the per-failed-test rule alike, while every other typed fight keeps its flat cost and counts its misses only for the record. Version 1.5 (stage 5, Task 9): the Rubber Duck can be asked once about each failed run or error, never about a timeout, a blocked import or a pass, every new result clears the asked flag, and asking leaves the clean-code bonuses alone. Version 1.6 (stage 5, Task 10 fix): asking keeps the code the run was sent with beside the flag, an ask with no code keeps none, and every new result clears both. Version 1.7 (stage 5, Task 12 fix round 1): the Leak's tuned numbers, misses cost 4, 5, 6 (a rise of 1). Version 1.8 (stage 5 leftovers): the recursion rule reads "copies() uses recursion", since a helper may now do the calling.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -244,8 +244,8 @@ test('behaviorText names the floor 2 rules', () => {
 
 // Checks the three floor 3 behavior rules read in plain words, the recursion rule naming the function that must call itself.
 test('behaviorText names the floor 3 rules', () => {
-  expect(behaviorText({ kind: 'usesRecursion' }, PYTHON_CHALLENGES['wraith-copies'])).toBe('copies() calls itself')
-  expect(behaviorText({ kind: 'usesRecursion' }, PYTHON_CHALLENGES['leak-3'])).toBe('count_leaks() calls itself')
+  expect(behaviorText({ kind: 'usesRecursion' }, PYTHON_CHALLENGES['wraith-copies'])).toBe('copies() uses recursion')
+  expect(behaviorText({ kind: 'usesRecursion' }, PYTHON_CHALLENGES['leak-3'])).toBe('count_leaks() uses recursion')
   expect(behaviorText({ kind: 'usesComprehension' }, PYTHON_CHALLENGES['golem-parts'])).toBe('Uses a comprehension')
   expect(behaviorText({ kind: 'usesWith' }, PYTHON_CHALLENGES['ghost-lines'])).toBe('Uses a with block')
 })

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.5
+ * Date: 2026-12-20
+ * Version: 1.6
  * Intent: Proves every Python challenge in real Python: its reference passes and every listed wrong answer fails or errors, and floor 2's wrong answers fail for the reason their why line names.
- * Decision: One Pyodide instance is loaded for the whole file and every challenge runs through runChallenge, the same path the game uses, so a weak test set shows up here and is fixed in the challenge data. The reasons live in this file, by challenge id and wrong answer position, so the challenge data stays the shape the game reads. Version 1.4 (stage 5): floor 3's wrong answers join the reasons table, and the three tier 7 checks are proved on the edges a player could slip through: a self call hidden in a nested def or lambda, a plain loop in place of a comprehension, and the word with in a comment or a string. Version 1.5 (stage 5 fix round 1): any with statement counts as using with, so a with around a file opened on the line before passes, since it still closes the file.
+ * Decision: One Pyodide instance is loaded for the whole file and every challenge runs through runChallenge, the same path the game uses, so a weak test set shows up here and is fixed in the challenge data. The reasons live in this file, by challenge id and wrong answer position, so the challenge data stays the shape the game reads. Version 1.4 (stage 5): floor 3's wrong answers join the reasons table, and the three tier 7 checks are proved on the edges a player could slip through: a self call hidden in a nested def or lambda, a plain loop in place of a comprehension, and the word with in a comment or a string. Version 1.5 (stage 5 fix round 1): any with statement counts as using with, so a with around a file opened on the line before passes, since it still closes the file. Version 1.6 (stage 5 leftovers): usesRecursion passes recursion through a helper (f calls g, which calls f) and a helper that calls itself, and still fails a looping helper and a recursive function the entry never calls; the Memory Leak's last round passes with a helper called from a generator expression.
  */
 import { beforeAll, describe, expect, test } from 'vitest'
 import { loadPyodide } from 'pyodide'
@@ -47,6 +47,65 @@ const COPIES_IN_NESTED_DEF = [
 
 /** A copies() that recurses for real, calling itself directly in its own body, to show that plain recursion passes the rule. */
 const COPIES_RECURSES = ['def copies(size):', '    if size <= 1:', '        return 1', '    return 1 + copies(size // 2)'].join('\n')
+
+/** A copies() that recurses through a helper: copies calls split, which calls copies again. */
+const COPIES_THROUGH_HELPER = [
+  'def copies(size):',
+  '    if size <= 1:',
+  '        return 1',
+  '    return split(size)',
+  '',
+  'def split(size):',
+  '    return 1 + copies(size // 2)',
+].join('\n')
+
+/** A copies() that hands the work to a helper which calls itself. */
+const COPIES_RECURSIVE_HELPER = [
+  'def copies(size):',
+  '    return count_from(size)',
+  '',
+  'def count_from(n):',
+  '    if n <= 1:',
+  '        return 1',
+  '    return 1 + count_from(n // 2)',
+].join('\n')
+
+/** A copies() whose helper only loops, so nothing recurses even though copies calls another function. */
+const COPIES_LOOPING_HELPER = [
+  'def copies(size):',
+  '    return 1 + halvings(size)',
+  '',
+  'def halvings(n):',
+  '    count = 0',
+  '    while n > 1:',
+  '        n //= 2',
+  '        count += 1',
+  '    return count',
+].join('\n')
+
+/** A looping copies() next to a recursive function it never calls, which must not lend copies its recursion. */
+const COPIES_BESIDE_UNUSED_RECURSION = [
+  'def deeper(n):',
+  '    return deeper(n - 1) if n > 0 else 0',
+  '',
+  'def copies(size):',
+  '    count = 1',
+  '    while size > 1:',
+  '        size //= 2',
+  '        count += 1',
+  '    return count',
+].join('\n')
+
+/** A count_leaks() that recurses through a helper called from a generator expression. */
+const LEAKS_THROUGH_HELPER = [
+  'def count_leaks(box):',
+  '    return sum(count_in(item) for item in box)',
+  '',
+  'def count_in(item):',
+  '    if isinstance(item, list):',
+  '        return count_leaks(item)',
+  '    return 1 if item == "leak" else 0',
+].join('\n')
 
 /** A loud_parts() that builds the list with a plain for loop and the word comprehension only in a comment and a string. */
 const PARTS_LOOP_NAMED = [
@@ -139,6 +198,19 @@ describe('tier 7 behavior checks', () => {
     expect(nested.behavior.map((b) => b.passed)).toEqual([false])
     expect(nested.status).toBe('failed')
     expect(await checks('wraith-copies', COPIES_RECURSES)).toEqual({ usesRecursion: true })
+  })
+
+  // Checks usesRecursion follows calls into the player's other top-level functions: recursion through a helper or inside a helper passes, while a looping helper or a recursive function the entry never calls does not.
+  test('usesRecursionFollowsTopLevelHelpers', async () => {
+    for (const code of [COPIES_THROUGH_HELPER, COPIES_RECURSIVE_HELPER]) {
+      const result = await runChallenge(py, PYTHON_CHALLENGES['wraith-copies'], code)
+      expect(result.tests.every((t) => t.passed), code).toBe(true)
+      expect(result.status, code).toBe('passed')
+    }
+    expect(await checks('wraith-copies', COPIES_LOOPING_HELPER)).toEqual({ usesRecursion: false })
+    expect(await checks('wraith-copies', COPIES_BESIDE_UNUSED_RECURSION)).toEqual({ usesRecursion: false })
+    const leaks = await runChallenge(py, PYTHON_CHALLENGES['leak-3'], LEAKS_THROUGH_HELPER)
+    expect(leaks.status).toBe('passed')
   })
 
   // Checks usesComprehension fails a plain loop even when a comment and a string spell out a comprehension, and passes a generator expression.
