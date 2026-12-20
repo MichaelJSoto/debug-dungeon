@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.1
+ * Version: 1.2
  * Intent: Gives every screen the sound: useSound plays an effect at the player's volume, or nothing when the sound switch is off; Settings passes a volume to play its sample. The player itself loads on the first press with sound on (or on the Settings press that turns it on), keeps waking its audio context inside each later press until it runs, and is suspended while the page is hidden.
- * Decision: Only this small provider sits in the first screen; the recipes and the Web Audio player are a lazy chunk fetched on the first pointerdown or keydown with sound on, so sound costs the first screen almost nothing, nothing can play on load, and a player who keeps sound off never gets an audio context at all. The audio context is still made and resumed inside that first press, before the chunk arrives, because some browsers only let audio start during a press. A touch's pointerdown grants no audio (a touch only counts as it lifts), and Safari only lets resume work inside the press itself, so the context made there can stay suspended: until it runs, every pointerup, touchend, click and keydown calls resume again, right inside that press, and the listeners go once it runs. A Settings sample asked for while the player is still loading plays once it arrives, so turning sound on is heard; any other sound asked for before then is dropped, never played late. The loader is passed in so tests can hand in a fake player. Any failure along the way (no AudioContext, a constructor that throws, a resume that rejects, a chunk that fails to load) leaves the game silent and never throws, since every sound has words beside it. Reduced motion does not touch sound; only the sound switch does. Arrival sounds are keyed by what arrived (a report, a run), so the bug report's flourish plays once even when the player comes back to it from The Repo.
+ * Decision: Only this small provider sits in the first screen; the recipes and the Web Audio player are a lazy chunk fetched on the first pointerdown or keydown with sound on, so sound costs the first screen almost nothing, nothing can play on load, and a player who keeps sound off never gets an audio context at all. The audio context is still made and resumed inside that first press, before the chunk arrives, because some browsers only let audio start during a press. A touch's pointerdown grants no audio (a touch only counts as it lifts), and Safari only lets resume work inside the press itself, so the context made there can stay suspended: until it runs, every pointerup, touchend, click and keydown calls resume again, right inside that press, and the listeners go once it runs. A Settings sample asked for while the player is still loading plays once it arrives, so turning sound on is heard; any other sound asked for before then is dropped, never played late. The loader is passed in so tests can hand in a fake player. Any failure along the way (no AudioContext, a constructor that throws, a resume that rejects, a chunk that fails to load) leaves the game silent and never throws, since every sound has words beside it. Reduced motion does not touch sound; only the sound switch does. Arrival sounds are keyed by what arrived (a report, a run), so the bug report's flourish plays once even when the player comes back to it from The Repo. Version 1.2 (stage 5, Task 11): an arrival with no effect (a won run's end, a report reached by Continue run) still counts as heard, so showing the same thing again never plays its sound late.
  */
 import { createContext, useCallback, useContext, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
@@ -62,13 +62,13 @@ export function useSound(): Play {
 /** What the last arrival sound played for, so a screen shown again for the same thing (back from The Repo, or StrictMode's second effect) stays quiet. */
 let heard: unknown
 
-// Plays an effect when a screen arrives for something new, keyed by that thing (a report, a run); none when given null.
+// Plays an effect when a screen arrives for something new, keyed by that thing (a report, a run); none when given null, though the arrival still counts, so the same thing shown again stays quiet.
 export function useSoundOnArrive(sfx: Sfx | null, key: object): void {
   const play = useSound()
   useEffect(() => {
-    if (!sfx || heard === key) return
+    if (heard === key) return
     heard = key
-    play(sfx)
+    if (sfx) play(sfx)
   }, [play, sfx, key])
 }
 

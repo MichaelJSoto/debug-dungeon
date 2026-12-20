@@ -1,15 +1,16 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.7
+ * Version: 1.8
  * Intent: Unit tests for the card fight engine: running the program, the bug's turn, Compute, drawing and fight end, that a fight replays the same against every kind of bug, that code inside def strike() keeps Python's local scope, and floor 3's Stack Overflow Ogre (plates and Topple) and Heisenbug (Vanish).
- * Decision: Most tests use a five-card deck so the opening hand is the whole deck and plays never depend on shuffle order, and every number is the exact value from the card and bug rules. Version 1.5 (stage 5): the replay test runs against the two floor 3 card bugs too, and the Vanish tests check a print saved in strike() misses while damage that doesn't print still lands (Review Focus 5); Task 6 adds the new floor 3 cards to the non-print test. Version 1.6 (stage 5, Task 6): a Topple lands one hit a plate, so one shield point blocks one plate; the with block's cleanup runs however its body ends (a NameError, a fizzle, a shove or a raise) and in strike() too; fall and the hand comprehension land through a Vanish; Vanish misses every repeat of a print, clears after a raise and waits when a raise skips the turn that would arm it. Version 1.7 (stage 5, Task 7): the hand comprehension run with an empty hand logs a fizzle that says the sum of an empty list is 0, so the player reads why nothing hit.
+ * Decision: Most tests use a five-card deck so the opening hand is the whole deck and plays never depend on shuffle order, and every number is the exact value from the card and bug rules. Version 1.5 (stage 5): the replay test runs against the two floor 3 card bugs too, and the Vanish tests check a print saved in strike() misses while damage that doesn't print still lands (Review Focus 5); Task 6 adds the new floor 3 cards to the non-print test. Version 1.6 (stage 5, Task 6): a Topple lands one hit a plate, so one shield point blocks one plate; the with block's cleanup runs however its body ends (a NameError, a fizzle, a shove or a raise) and in strike() too; fall and the hand comprehension land through a Vanish; Vanish misses every repeat of a print, clears after a raise and waits when a raise skips the turn that would arm it. Version 1.7 (stage 5, Task 7): the hand comprehension run with an empty hand logs a fizzle that says the sum of an empty list is 0, so the player reads why nothing hit. Version 1.8 (stage 5, Task 11): strike() reading its own x before setting it logs the nameError marked local, and its playback line calls it UnboundLocalError; the check that no NameError is logged matches any kind of one.
  */
 import { expect, test } from 'vitest'
 import { BUGS } from '../../src/core/bugs.ts'
 import type { BugDef } from '../../src/core/bugs.ts'
 import { STRIKE_UID, fallDamage, makeCard } from '../../src/core/cards.ts'
 import type { Card, CardId } from '../../src/core/cards.ts'
+import { stageScript } from '../../src/arena/stageScript.ts'
 import { endTurn, playCard, startFight, takeBack } from '../../src/core/fight.ts'
 import { programToPython } from '../../src/core/program.ts'
 import type { FightState } from '../../src/core/fight.ts'
@@ -292,9 +293,23 @@ test('strikeReadingXBeforeItsLocalAssignIsANameError', () => {
   const from = s.log.length
   s = end(s)
   const turn = s.log.slice(from)
-  expect(turn).toContainEqual({ kind: 'nameError' })
+  expect(turn).toContainEqual({ kind: 'nameError', local: true })
   expect(ranCount(turn, 'strike:c3')).toBe(0)
   expect(s.player.vars.x).toBe(5)
+})
+
+// Checks a local x read before strike() sets it is logged as the local kind of NameError, and its playback line calls it UnboundLocalError, as Python does, not print(x) doing nothing.
+test('localXReadBeforeSetSaysUnboundLocalError', () => {
+  const guard = makeCard('if', 'c1', { condition: { subject: 'x', op: 'is not None' } })
+  let s = end(play(fightWith(dummy(), cards(['assign', guard, 'defStrike', 'assign', 'print'])), 'c0', 'c2', 'c1', 'c3'))
+  const from = s.log.length
+  s = end(s)
+  const turn = s.log.slice(from)
+  expect(turn.filter((e) => e.kind === 'nameError')).toEqual([{ kind: 'nameError', local: true }])
+  const said = stageScript(turn, [], 'Test Bug', { reducedMotion: false }).find((step) => step.kind === 'nameError')!.say
+  expect(said).toMatch(/^UnboundLocalError: /)
+  expect(said).not.toContain('does nothing')
+  expect(said).not.toMatch(/\u2014/)
 })
 
 // Checks a def strike() run inside strike() defines a local strike() and changes nothing: the saved strike() stays as it was.
@@ -319,7 +334,7 @@ test('nestedDefsAssignIsNotStrikesOwn', () => {
   const from = s.log.length
   s = end(s)
   const turn = s.log.slice(from)
-  expect(turn).not.toContainEqual({ kind: 'nameError' })
+  expect(turn).not.toContainEqual(expect.objectContaining({ kind: 'nameError' }))
   expect(turn).toContainEqual(expect.objectContaining({ kind: 'fizzle', cardUid: 'strike:c3', reason: expect.stringContaining('stay inside it') }))
   expect(s.player.vars.x).toBe(5)
 })

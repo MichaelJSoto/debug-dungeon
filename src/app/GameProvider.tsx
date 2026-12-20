@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: Holds the game for every screen: loads the save and any saved run, runs the game flow, writes the save and the run log when they change, and puts the player's settings on the page.
- * Decision: The game flow stays pure, so everything that touches the browser lives here. The save is written only when the save object itself changes (a setting, or the end of a run), then the run log, so the bank is always stored before the run that paid it is cleared; a failed write goes back into the flow as saveResult, so the note shows and the run carries on. Tests may hand in a starting state, so a screen can be tested from the middle of a run; that state has no run log. runSaved tells The Repo a run is on the go, either kept in the log for Continue or open behind it (a report's concept link), since perks are bought only between runs.
+ * Decision: The game flow stays pure, so everything that touches the browser lives here. The save is written only when the save object itself changes (a setting, or the end of a run), then the run log, so the bank is always stored before the run that paid it is cleared; a failed write goes back into the flow as saveResult, so the note shows and the run carries on. Tests may hand in a starting state, so a screen can be tested from the middle of a run; that state has no run log. runSaved tells The Repo a run is on the go, either kept in the log for Continue or open behind it (a report's concept link), since perks are bought only between runs. Version 1.4 (stage 5, Task 11): screens also get resumedReport, the bug report Continue run landed on, so the report screen plays no second flourish after a reload.
  */
 import { createContext, useContext, useEffect, useReducer, useRef } from 'react'
 import type { ReactNode } from 'react'
@@ -24,6 +24,8 @@ export interface GameContextValue {
   canContinue: boolean
   /** True while a run is on the go: saved for Continue, or open behind The Repo. Perks can't be bought then. */
   runSaved: boolean
+  /** The bug report Continue run landed on, so its screen doesn't play the won fight's flourish a second time; null when it landed elsewhere. */
+  resumedReport: GameState['report']
 }
 
 const GameContext = createContext<GameContextValue | null>(null)
@@ -66,5 +68,6 @@ export function GameProvider({ storage, initial, children }: { storage: Storage 
 
   const canContinue = app.log !== null && state.screen === 'title'
   const runSaved = app.log !== null || (state.run !== null && state.screen !== 'runEnd')
-  return <GameContext.Provider value={{ state, dispatch, canContinue, runSaved }}>{children}</GameContext.Provider>
+  const resumedReport = app.resumedReport ?? null
+  return <GameContext.Provider value={{ state, dispatch, canContinue, runSaved, resumedReport }}>{children}</GameContext.Provider>
 }

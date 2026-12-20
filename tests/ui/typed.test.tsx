@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 2.0
+ * Version: 2.1
  * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, a failed behavior row's why line, the Logic Bomb played by touch from its first wire to Continue, and on touch screens the layout that keeps Run code above the code keys row.
  * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue. jsdom draws nothing, so the code keys layout is checked in two parts: the DOM shape its rules depend on (the run row and the keys row as children of the screen marked has-keys, only on a touch screen), and the stylesheet's rules themselves, read as text; the browser test measures the drawn boxes. Version 1.8 (stage 5, Task 7): each floor 3 typed bug opens its room in its own voice, with its name as the heading and its spec intro.
  Version 1.9 (stage 5, Task 8): the Memory Leak's room shows its sketch with a water line that rises one level with each miss and says beside the test list what the next miss costs (5, then 7, then 9); the miss cost by Run code follows the same number, and no other room shows the leak.
- Version 2.0 (stage 5): the sketch loads lazily, so the tests wait for it to appear while the words beside it never wait; a miss that loses the leak's fight leaves the next miss's cost out of the spoken summary.
+ Version 2.0 (stage 5): the sketch loads lazily, so the tests wait for it to appear while the words beside it never wait; a miss that loses the leak's fight leaves the next miss's cost out of the spoken summary. Version 2.1 (stage 5, Task 11): with a stand-in visual viewport, the screen carries the open keyboard's height as --keyboard-inset, and the stylesheet lifts both the sticky run row and the fixed code keys row by it, so Run code rises with the keys.
  */
 import { readFileSync } from 'node:fs'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -455,8 +455,40 @@ test('the typed stylesheet keeps the run row above the code keys row', () => {
   expect(typedRule('html:has(.typed.has-keys)')).toContain('scroll-padding-bottom: calc(var(--code-keys-height)')
   const run = typedRule('.typed.has-keys .run-row')
   expect(run).toContain('position: sticky;')
-  expect(run).toContain('bottom: var(--code-keys-height);')
+  expect(run).toContain('bottom: calc(var(--code-keys-height) + var(--keyboard-inset, 0px));')
   expect(run).toContain('background: var(--paper);')
+})
+
+// Makes a stand-in for the browser's visual viewport whose visible height leaves room for an on-screen keyboard of the given height, and lets a test change that height as a keyboard opens or closes.
+function fakeViewport(keyboard: number): { open(height: number): void } {
+  const viewport = new EventTarget() as EventTarget & { height: number; width: number; offsetTop: number; offsetLeft: number; scale: number }
+  Object.assign(viewport, { height: window.innerHeight - keyboard, width: window.innerWidth, offsetTop: 0, offsetLeft: 0, scale: 1 })
+  vi.stubGlobal('visualViewport', viewport)
+  return {
+    // Opens a keyboard of this height (0 closes it) and fires the resize a real keyboard fires.
+    open(height: number) {
+      act(() => {
+        viewport.height = window.innerHeight - height
+        viewport.dispatchEvent(new Event('resize'))
+      })
+    },
+  }
+}
+
+// Checks Run code rises with the code keys when an on-screen keyboard opens: the screen carries the keyboard's height for both rows, and the stylesheet lifts the sticky run row and the fixed keys row by it.
+test('runCodeRisesWithKeyboard', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener: () => {}, removeEventListener: () => {} }))
+  const keyboard = fakeViewport(300)
+  renderTyped(typedRoom('boss'), fakeRunner([]))
+  const typedScreen = screen.getByRole('button', { name: 'Run code' }).closest('.typed') as HTMLElement
+  expect(typedScreen.style.getPropertyValue('--keyboard-inset')).toBe('300px')
+  keyboard.open(0)
+  expect(typedScreen.style.getPropertyValue('--keyboard-inset')).toBe('0px')
+  keyboard.open(250)
+  expect(typedScreen.style.getPropertyValue('--keyboard-inset')).toBe('250px')
+  expect(typedRule('.typed.has-keys .run-row')).toContain('bottom: calc(var(--code-keys-height) + var(--keyboard-inset, 0px));')
+  expect(typedRule('.code-keys')).toContain('bottom: var(--keyboard-inset, 0px);')
+  expect(screen.getByRole('group', { name: 'Code keys' }).style.bottom).toBe('')
 })
 
 // Checks Tab in the plain editor indents, and Escape then Tab moves on to the next control.

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: A row of the Python keys a phone keyboard hides (colon, brackets, quotes, equals and Tab), shown on touch screens and kept just above the on-screen keyboard.
- * Decision: Shown only when the main pointer is coarse, since a laptop keyboard already has these keys. The row sits fixed at the bottom of the visual viewport, so it rides on top of the on-screen keyboard. A press never takes focus from the editor, so the keyboard stays open.
+ * Decision: Shown only when the main pointer is coarse, since a laptop keyboard already has these keys. The row sits fixed at the bottom of the visual viewport, so it rides on top of the on-screen keyboard. A press never takes focus from the editor, so the keyboard stays open. Version 1.1 (stage 5, Task 11): the keyboard's height is followed by the typed screen and handed to both rows as --keyboard-inset, since Run code's row has to rise with the keys; the row reads it from the stylesheet.
  */
 import { useEffect, useState } from 'react'
 import type { PointerEvent } from 'react'
@@ -36,12 +36,12 @@ export function useCoarsePointer(): boolean {
   return coarse
 }
 
-// Follows how far the on-screen keyboard pushes up from the bottom of the window.
-function useKeyboardInset(): number {
+// Follows how far the on-screen keyboard pushes up from the bottom of the window, while on is true (a touch screen); 0 otherwise.
+export function useKeyboardInset(on: boolean): number {
   const [inset, setInset] = useState(0)
   useEffect(() => {
     const viewport = window.visualViewport
-    if (!viewport) return
+    if (!on || !viewport) return
     // Measures the gap between the window's bottom and the visible area's bottom.
     const place = () => setInset(Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop))
     place()
@@ -51,8 +51,8 @@ function useKeyboardInset(): number {
       viewport.removeEventListener('resize', place)
       viewport.removeEventListener('scroll', place)
     }
-  }, [])
-  return inset
+  }, [on])
+  return on ? inset : 0
 }
 
 // Keeps a press from moving focus out of the editor.
@@ -60,11 +60,10 @@ function keepFocus(event: PointerEvent<HTMLButtonElement>) {
   event.preventDefault()
 }
 
-// Renders the code keys row.
+// Renders the code keys row; it sits on the keyboard through --keyboard-inset, which the typed screen sets from useKeyboardInset.
 export function CodeKeys({ onInsert }: { onInsert(text: string): void }) {
-  const inset = useKeyboardInset()
   return (
-    <div className="code-keys" role="group" aria-label="Code keys" style={{ bottom: inset }}>
+    <div className="code-keys" role="group" aria-label="Code keys">
       {KEYS.map((key) => (
         <button key={key.name} type="button" className="code-key" aria-label={key.name} onPointerDown={keepFocus} onMouseDown={(e) => e.preventDefault()} onClick={() => onInsert(key.text)}>
           <span aria-hidden="true">{key.face}</span>

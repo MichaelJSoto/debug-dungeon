@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.1
+ * Version: 1.2
  * Intent: Checks the Rubber Duck's note for a failed typed round: the quoted line, the longer hand-written words with Python's names and values filled in, the first failed test, and the known mistake matched on results alone.
- * Decision: duckNote is a pure function of a round's result, the player's code, the challenge and the fingerprints, so these tests build results by hand, shaped like the ones real Pyodide gave (tests/python/fingerprints.test.ts runs the real ones). Cases with no line number, a line past the end of the code and a custom exception are here because a note must never read "line null" or quote an empty line. Version 1.1 (stage 5 fix round 1): the fingerprint holds each failing test's got string and a shared fingerprint names no mistake, so the known mistake tests check a different wrong output and a shared entry; new tests hold the wording fixes (general line's first line and cap, float, KeyError without a dictionary, a or an, %, the usual indent, no-line words and a double-quoted file name).
+ * Decision: duckNote is a pure function of a round's result, the player's code, the challenge and the fingerprints, so these tests build results by hand, shaped like the ones real Pyodide gave (tests/python/fingerprints.test.ts runs the real ones). Cases with no line number, a line past the end of the code and a custom exception are here because a note must never read "line null" or quote an empty line. Version 1.1 (stage 5 fix round 1): the fingerprint holds each failing test's got string and a shared fingerprint names no mistake, so the known mistake tests check a different wrong output and a shared entry; new tests hold the wording fixes (general line's first line and cap, float, KeyError without a dictionary, a or an, %, the usual indent, no-line words and a double-quoted file name). Version 1.2 (stage 5, Task 11): a message that already trails off keeps exactly three dots, a cut after a period never shows four, and AttributeError says a value of type X, so a class name is never given a guessed a or an.
  */
 import { expect, test } from 'vitest'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
@@ -262,6 +262,30 @@ test('generalLineTrimsTheMessage', () => {
   expect(syntax).toContain('forgot a comma? Look')
 })
 
+// Checks a message that already trails off keeps its three dots, and a long message cut just after a period gets three dots, never four.
+test('messageDotsStayThree', () => {
+  const code = 'def add_bonus(p):\n    raise Exception("x")'
+  // Writes the Duck's general line for a custom message on line 2.
+  const explain = (message: string) => duckNote(errorResult('Exception', 2, message), code, T1, NONE)!.explain
+  expect(explain('Wait...')).toContain('Exception: Wait... When')
+  expect(explain('Wait...\nmore')).toContain('Exception: Wait... When')
+  const cutAfterPeriod = `${'x'.repeat(119)}.${'y'.repeat(50)}`
+  expect(explain(cutAfterPeriod)).toContain(`Exception: ${'x'.repeat(119)}... When`)
+  for (const message of ['Wait...', 'Wait...\nmore', cutAfterPeriod, 'Done.', `${'z'.repeat(118)}..${'w'.repeat(9)}`]) {
+    expect(explain(message), message).not.toMatch(/\.\.\.\.|[^.]\.\.[^.]/)
+  }
+})
+
+// Checks AttributeError names a player's own class without guessing a or an from its first letter, so a class called Unit never reads "An Unit".
+test('attributeErrorNeedsNoArticleGuess', () => {
+  const code = 'def add_bonus(p):\n    return p.hp'
+  for (const kind of ['Unit', 'User', 'Hour', 'Item', 'int']) {
+    const words = duckNote(errorResult('AttributeError', 2, `'${kind}' object has no attribute 'hp'`), code, T1, NONE)!.explain
+    expect(words, kind).toContain(`A value of type ${kind} has nothing called hp`)
+    expect(words, kind).not.toMatch(/\bAn? (Unit|User|Hour|Item|int)\b/)
+  }
+})
+
 // Checks the error lines say only what is true: float() takes 1.5, a KeyError may come from a set, the article fits the type, % counts as dividing, 4 spaces is the usual, and a double-quoted file name is filled in.
 test('errorLinesSayOnlyWhatIsTrue', () => {
   const code = 'def add_bonus(p):\n    return p'
@@ -276,8 +300,8 @@ test('errorLinesSayOnlyWhatIsTrue', () => {
     expect(words, quiet).toContain('a key')
   }
   expect(explain('KeyError', "'pop from an empty set'")).toContain('empty')
-  expect(explain('AttributeError', "'int' object has no attribute 'upper'")).toContain('An int value')
-  expect(explain('AttributeError', "'str' object has no attribute 'upper2'")).toContain('A str value')
+  expect(explain('AttributeError', "'int' object has no attribute 'upper'")).toContain('A value of type int has nothing called upper')
+  expect(explain('AttributeError', "'str' object has no attribute 'upper2'")).toContain('A value of type str has nothing called upper2')
   expect(explain('ZeroDivisionError', 'integer modulo by zero')).toContain('%')
   expect(explain('IndentationError', 'expected an indented block')).toContain('4 more spaces is the usual')
   expect(explain('FileNotFoundError', `[Errno 44] No such file or directory: "it's.txt"`)).toContain(`"it's.txt"`)

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.5
+ * Version: 1.6
  * Intent: Turns one turn's fight log into the playback steps the arena animates and the live region reads aloud, including a raise that stops the program and the bug turn it skips, floor 3's plates, Topple and Vanish misses, and a with block's end.
- * Decision: A pure function, so the playback is tested without a canvas. Each step says in plain words what happened, so a player who cannot see the arena gets the same story. The first 12 steps take 200 ms and later ones 80 ms, so a long program still plays back in a few seconds; reduced motion keeps the same timing and the arena swaps movement for fades. The cards a raise kept from running become one step, not one each, so the player hears once that the rest never ran. Version 1.3 (stage 5): a plate step says how many plates the player now carries, a Topple says its total (the hit itself follows as its own step, or a block), and a print that missed under Vanish lights its line, or the strike() line when strike() saved it, and reads the engine's reason. Version 1.4 (stage 5, Task 6): a Topple says how many plates fall and what each one hits for, since each plate is now its own hit and the hits and blocks follow as their own steps; a block says shield, because a with block's upgrade shields as well as try; and a with block's end lights its line (or the strike() line when strike() saved it, as a miss does) and says how many plates it cleared and any hits it will block. Version 1.5 (stage 5, Task 7): a print that misses under Vanish over and over in a loop reads the reason once: each repeat (its line lit again, then the same miss) folds into the first missed step, which then says how many times that print missed, the way a raise's unreached cards fold into one step; a print on another line that misses for a reason already read only says that its line missed too.
+ * Decision: A pure function, so the playback is tested without a canvas. Each step says in plain words what happened, so a player who cannot see the arena gets the same story. The first 12 steps take 200 ms and later ones 80 ms, so a long program still plays back in a few seconds; reduced motion keeps the same timing and the arena swaps movement for fades. The cards a raise kept from running become one step, not one each, so the player hears once that the rest never ran. Version 1.3 (stage 5): a plate step says how many plates the player now carries, a Topple says its total (the hit itself follows as its own step, or a block), and a print that missed under Vanish lights its line, or the strike() line when strike() saved it, and reads the engine's reason. Version 1.4 (stage 5, Task 6): a Topple says how many plates fall and what each one hits for, since each plate is now its own hit and the hits and blocks follow as their own steps; a block says shield, because a with block's upgrade shields as well as try; and a with block's end lights its line (or the strike() line when strike() saved it, as a miss does) and says how many plates it cleared and any hits it will block. Version 1.5 (stage 5, Task 7): a print that misses under Vanish over and over in a loop reads the reason once: each repeat (its line lit again, then the same miss) folds into the first missed step, which then says how many times that print missed, the way a raise's unreached cards fold into one step; a print on another line that misses for a reason already read only says that its line missed too. Version 1.6 (stage 5, Task 11): a local x read before strike() sets it says UnboundLocalError, as Python does, in place of print(x) doing nothing, and a print that misses twice in a loop says both times.
  */
 import type { FightEvent } from '../core/fight.ts'
 import type { ProgramLine } from '../core/program.ts'
@@ -15,6 +15,8 @@ const STEP_MS = 200
 const QUICK_STEP_MS = 80
 /** How many steps play at the full length before they speed up. */
 const FULL_STEPS = 12
+/** What the live region says when strike() reads its own x before setting it, in Python's words for it. */
+const LOCAL_X_SENTENCE = 'UnboundLocalError: strike() sets its own x later on, so x has no value yet when this line reads it.'
 
 // Builds the playback steps for a turn's events, given the program panel lines and the bug's name.
 export function stageScript(
@@ -45,7 +47,7 @@ export function stageScript(
         const fold = misses.get(again) ?? { said: again.say, times: 1 }
         fold.times += 1
         misses.set(again, fold)
-        again.say = `${fold.said} That print missed all ${fold.times} times.`
+        again.say = `${fold.said} That print missed ${fold.times === 2 ? 'both' : `all ${fold.times}`} times.`
         continue
       }
     }
@@ -81,7 +83,7 @@ function toBody(event: FightEvent, lines: readonly ProgramLine[], current: numbe
     case 'fizzle':
       return { kind: 'fizzle', line: lineOf(lines, event.cardUid), reason: event.reason }
     case 'nameError':
-      return { kind: 'nameError', line: current }
+      return event.local ? { kind: 'nameError', line: current, local: true } : { kind: 'nameError', line: current }
     case 'gnaw':
       return { kind: 'gnaw', removed: event.removed }
     case 'unreached': {
@@ -140,7 +142,7 @@ function sentence(body: StageStepBody, lines: readonly ProgramLine[], current: n
     case 'loopBroken':
       return `break stops the ${bug}'s loop.`
     case 'nameError':
-      return 'NameError: x is not defined, so print(x) does nothing.'
+      return body.local ? LOCAL_X_SENTENCE : 'NameError: x is not defined, so print(x) does nothing.'
     case 'interrupted':
       return `Interrupted: the ${bug} skips this move.`
     case 'unreached':

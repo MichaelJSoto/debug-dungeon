@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.5
+ * Version: 1.6
  * Intent: The bug report card shown after every fight: what the bug did, the one-line fix in real Python, and the concept it teaches.
- * Decision: The design doc calls this card "where the learning sticks", so each fix is a real line of Python a player would write, not a game term, and each concept names the idea in plain words. Tiers match the concept tiers in the design doc: 1 basics, 2 decisions, 3 loops on floor 1, then 4 collections, 5 functions, 6 errors on floor 2. The Race Condition Rats' report is played as a light joke, as the design asks, and its fix is the line real Python uses to make threads take turns. The floor 2 spider has its own list-version card at tier 4 (spec call 15). Like the Logic Bomb, the Hydra tests several tiers but its card names the one its joke is about: copied code is how spaghetti starts (head 2 copies bite's doubling instead of calling it), so its fix calls a function and its tier is 5. Version 1.4 (stage 5): floor 3's tier 7 (recursion, comprehensions and with) starts with its two card bugs. The Ogre's plates are a call stack with no base case, so its fix is the base case line, indented as it sits inside a recursive function. The Heisenbug is played as a light joke, as the design asks: it hides from print, so its fix checks a value with assert instead of printing it. Version 1.5 (stage 5, Task 7): floor 3's typed bugs get their cards, all at tier 7. The Wraith's fix is the base case its challenge needs, indented as it sits inside copies(); the Golem's is the one-line comprehension that replaces its five lines; the Ghost's is the with header that closes its file. The Memory Leak tests all three ideas, so its concept names all three, and its fix is the with line, since closing what you open is the leak's joke.
+ * Decision: The design doc calls this card "where the learning sticks", so each fix is a real line of Python a player would write, not a game term, and each concept names the idea in plain words. Tiers match the concept tiers in the design doc: 1 basics, 2 decisions, 3 loops on floor 1, then 4 collections, 5 functions, 6 errors on floor 2. The Race Condition Rats' report is played as a light joke, as the design asks, and its fix is the line real Python uses to make threads take turns. The floor 2 spider has its own list-version card at tier 4 (spec call 15). Like the Logic Bomb, the Hydra tests several tiers but its card names the one its joke is about: copied code is how spaghetti starts (head 2 copies bite's doubling instead of calling it), so its fix calls a function and its tier is 5. Version 1.4 (stage 5): floor 3's tier 7 (recursion, comprehensions and with) starts with its two card bugs. The Ogre's plates are a call stack with no base case, so its fix is the base case line, indented as it sits inside a recursive function. The Heisenbug is played as a light joke, as the design asks: it hides from print, so its fix checks a value with assert instead of printing it. Version 1.5 (stage 5, Task 7): floor 3's typed bugs get their cards, all at tier 7. The Wraith's fix is the base case its challenge needs, indented as it sits inside copies(); the Golem's is the one-line comprehension that replaces its five lines; the Ghost's is the with header that closes its file. The Memory Leak tests all three ideas, so its concept names all three, and its fix is the with line, since closing what you open is the leak's joke. Version 1.6 (stage 5, Task 11): the Golem's fix is the comprehension its room teaches, in the reference's names, and the Memory Leak's fix shows its recursive count (the line inside count_leaks's loop that reaches every box), so it no longer repeats the Dangling File Ghost's with line.
  */
 import type { AnyBugId } from '../core/bugs.ts'
 
@@ -113,7 +113,7 @@ export const BUG_REPORTS: Record<AnyBugId, BugReport> = {
   },
   boilerplateGolem: {
     whatItDid: 'It was five lines stacked up to say one thing: make a list, loop, check, add, hand it back. A list comprehension says all of that in one line, and the Golem has nothing left to stand on.',
-    fix: 'return [p.upper() for p in parts if p]',
+    fix: 'return [part.upper() for part in parts if part != ""]',
     concept: 'A list comprehension builds a new list from another one in one line',
     tier: 7,
   },
@@ -124,8 +124,8 @@ export const BUG_REPORTS: Record<AnyBugId, BugReport> = {
     tier: 7,
   },
   memoryLeak: {
-    whatItDid: 'It rose with everything left open: a file, a list of objects nobody used, a box inside a box. Closing with with, keeping only what you need, and a recursive count that reaches every level drained it.',
-    fix: 'with open(path) as f:  # it closes on its own',
+    whatItDid: 'It rose with everything left open: a file, a list of objects nobody used, a box inside a box. Closing files with with, keeping only what you need, and a recursive count that reaches every level drained it.',
+    fix: 'total += count_leaks(item)  # count the boxes inside too',
     concept: 'Cleaning up after your code: with blocks, comprehensions and recursion',
     tier: 7,
   },

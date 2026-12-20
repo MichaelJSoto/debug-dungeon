@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks Continue run on the title: it shows when a run is saved, it takes the player back to where they were, and a stale run is dropped with a reassuring note.
- * Decision: Runs are saved through the same pure reducer the page uses, then the app is mounted on that storage, which is what a reload does.
+ * Decision: Runs are saved through the same pure reducer the page uses, then the app is mounted on that storage, which is what a reload does. Version 1.1 (stage 5, Task 11): Continue run onto a saved bug report shows it without the won fight's flourish, before and after a trip to The Repo; the fake sound is loaded by a first press before Continue, so a flourish asked for would be heard.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import App from '../../src/App.tsx'
@@ -16,6 +16,7 @@ import { initialGame } from '../../src/game/flow.ts'
 import type { GameAction } from '../../src/game/actions.ts'
 import { RUN_LOG_KEY, writeRunLog } from '../../src/game/runLog.ts'
 import { greedyPlays } from '../support/greedyPlayer.ts'
+import type { SoundPlayer } from '../../src/sound/sfx.ts'
 import { memoryStorage } from './support/memoryStorage.ts'
 
 // Plays actions on a fresh title the way the page would and returns where it ends up.
@@ -34,6 +35,27 @@ function pastTheMoth(): AppState {
     s = appReducer(s, s.game.screen === 'reward' ? { type: 'chooseReward', pick: 'skip' } : { type: 'continue' })
   }
   return s
+}
+
+// Plays the tutorial's moth fight with the greedy player until it is won, leaving the player on its bug report.
+function onTheMothReport(): AppState {
+  let s = played({ type: 'startTutorial' }, { type: 'enterRoom', roomId: 'tut-moth' })
+  for (let turn = 0; turn < 40 && s.game.screen === 'fight'; turn++) {
+    const plays = greedyPlays(s.game.fight!).map((uid): GameAction => ({ type: 'playCard', uid }))
+    s = [...plays, { type: 'endTurn' } as GameAction].reduce(appReducer, s)
+  }
+  return s
+}
+
+// Makes a fake sound loader whose player records the name of each effect it plays.
+function fakeSound(): { load: () => Promise<SoundPlayer>; played: string[]; unlocked: Promise<void> } {
+  const played: string[] = []
+  let unlock = () => {}
+  const unlocked = new Promise<void>((resolve) => {
+    unlock = resolve
+  })
+  const player = { unlock, play: (sfx: string) => void played.push(sfx), suspend: () => undefined, resume: () => undefined }
+  return { load: () => Promise.resolve(player as unknown as SoundPlayer), played, unlocked }
 }
 
 // Lists the accent buttons on the page by their names.
@@ -103,4 +125,25 @@ test('refused storage shows the save note and no Continue run on the next visit'
   unmount()
   render(<App storage={storage} />)
   expect(screen.queryByRole('button', { name: 'Continue run' })).not.toBeInTheDocument()
+})
+
+// Checks Continue run onto a saved bug report shows the report without the won fight's flourish, which played when the fight was won, and that the report is the real one.
+test('resumeOnReportDoesNotPlayFlourish', async () => {
+  const run = onTheMothReport()
+  expect(run.game.screen).toBe('report')
+  const storage = memoryStorage()
+  writeRunLog(storage, run.log!)
+  const sound = fakeSound()
+  const user = userEvent.setup()
+  render(<App storage={storage} sound={sound.load} />)
+  await user.click(document.body)
+  await sound.unlocked
+  await user.click(screen.getByRole('button', { name: 'Continue run' }))
+  expect(await screen.findByRole('heading', { level: 2, name: 'What it did' })).toBeInTheDocument()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(sound.played).not.toContain('fightWon')
+  await user.click(screen.getByRole('button', { name: /card in The Repo/ }))
+  await user.click(await screen.findByRole('button', { name: 'Back to the bug report' }))
+  expect(await screen.findByRole('heading', { level: 2, name: 'What it did' })).toBeInTheDocument()
+  expect(sound.played).not.toContain('fightWon')
 })

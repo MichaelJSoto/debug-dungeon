@@ -1,13 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.6
+ * Version: 1.7
  * Intent: Checks the typed round screen in a real browser: real Pyodide boots under the site's Content Security Policy, a wrong answer shows its error and costs HP, the right answer passes every test, and Continue leaves the room.
- * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types. Text checks match whole elements exactly, since the screen reader's live region repeats the same words inside a longer sentence. Version 1.6 (stage 5, Task 10): a real failed run in Pyodide asks the Rubber Duck in Chrome, Safari's WebKit and Firefox, in the paper, after hours and high contrast looks: Ask the duck is plain beside its count, the note quotes the line that failed with its number and names the known mistake, axe passes, and at 360 px with text size 1.5 nothing scrolls sideways or clips. The note loads lazily, so every check waits for it explicitly.
+ * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types. Text checks match whole elements exactly, since the screen reader's live region repeats the same words inside a longer sentence. Version 1.6 (stage 5, Task 10): a real failed run in Pyodide asks the Rubber Duck in Chrome, Safari's WebKit and Firefox, in the paper, after hours and high contrast looks: Ask the duck is plain beside its count, the note quotes the line that failed with its number and names the known mistake, axe passes, and at 360 px with text size 1.5 nothing scrolls sideways or clips. The note loads lazily, so every check waits for it explicitly. Version 1.7 (stage 5, Task 11): on a touch phone (the iPhone project runs this file) a stand-in on-screen keyboard opens over the first senior dev note and Run code must rise with the code keys; the check waits for the loaded screen's own heading, since the stand-in for a lazy screen has another, and skips on projects without touch.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { expectRunCodeRisesWithKeyboard, fakeKeyboard } from './support/keyboard.ts'
 import { selectAllCode } from './support/play.ts'
 import { saveShot } from './support/shots.ts'
 
@@ -239,4 +240,15 @@ test('the Rubber Duck explains a failed run in every look', async ({ page }) => 
   expect(clipped).toBe(0)
   await saveShot(page, 'typed-duck-large-text')
   expect(csp).toEqual([])
+})
+
+// Checks Run code rises with the code keys when an on-screen keyboard opens over the first senior dev note, on a touch phone, the way Safari on an iPhone opens one.
+test('runCodeRisesWithKeyboard', async ({ page }, info) => {
+  test.skip(info.project.use.hasTouch !== true, 'The code keys show only for a finger')
+  await fakeKeyboard(page)
+  await page.goto('/tests/e2e/typed.html')
+  await expect(page.getByRole('heading', { level: 1, name: 'Note from the senior dev' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('group', { name: 'Code keys' })).toBeVisible()
+  await expectRunCodeRisesWithKeyboard(page)
+  await saveShot(page, 'typed-keyboard-rises')
 })

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: The shared types between the fight screen and the arena: one playback step, the commands the arena takes, and the handle a mounted arena gives back.
- * Decision: These live in their own file with no Phaser import, so the screens can name them without pulling Phaser into the first download. Version 1.3 (stage 5): steps for the Ogre's plates and Topple and for a print the Heisenbug's Vanish made miss. Version 1.4 (stage 5, Task 6): a Topple step carries the plates and the damage each, since each plate is its own hit, and a closed step says what a with block cleared when it ended.
+ * Decision: These live in their own file with no Phaser import, so the screens can name them without pulling Phaser into the first download. Version 1.3 (stage 5): steps for the Ogre's plates and Topple and for a print the Heisenbug's Vanish made miss. Version 1.4 (stage 5, Task 6): a Topple step carries the plates and the damage each, since each plate is its own hit, and a closed step says what a with block cleared when it ended. Version 1.5 (stage 5, Task 11): a nameError step may be marked local, when strike() read its own x before setting it, so the arena and the live region can name it UnboundLocalError.
  */
 import type { AnyBugId } from '../core/bugs.ts'
 import type { Palette } from '../ui/tokens.ts'
@@ -22,7 +22,7 @@ export type StageStepBody =
   | { kind: 'bugTurn' }
   | { kind: 'squashed' }
   | { kind: 'loopBroken' }
-  | { kind: 'nameError'; line: number | null }
+  | { kind: 'nameError'; line: number | null; local?: true }
   | { kind: 'gnaw'; removed: number }
   | { kind: 'interrupted' }
   | { kind: 'unreached'; lines: number[] }

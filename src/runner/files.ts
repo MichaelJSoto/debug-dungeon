@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-20
- * Version: 1.1
+ * Version: 1.2
  * Intent: The sandbox's file walls: a fresh scratch folder for every round, and a reset that puts Pyodide's in-memory file system back to how it was at boot.
- * Decision: Everything here goes through Emscripten's FS object from JavaScript, never through Python's os or shutil, so a round that rewrites Python modules can't change how the cleanup runs. Permission checks are switched off while it works, so a folder a round locked with chmod can still be emptied, and every walk uses lstat, so a link a round planted (even one standing in for /tmp or the home folder) is removed as a link and never followed into /lib. The reset keeps a snapshot of every path except under /proc taken at boot (folders, the device files in /dev, and outside /lib any file's bytes), deletes every path not in it, and puts back anything missing, its permissions and, outside /lib, its contents; /tmp and the home folder are empty at boot today, so in practice they are emptied. Under /lib only the names and kinds are kept, so a file a round adds there is deleted but a standard library file it rewrites keeps the new bytes (the known limit in docs/sandboxing.md); /proc is the process's own view. Version 1.1 (stage 5 fix round 1): /lib is swept too, against its boot listing. A round can replace JavaScript built-in methods in the worker through _pyodide_core.to_js, so the walk calls none a round could swap: index loops instead of for...of, filter, includes or Map, a prototype-free record for the snapshot, and the FS methods bound the first time fsOf sees an instance, which is at boot. Emscripten's own FS code still uses built-ins, so this narrows that route rather than closing it; docs/sandboxing.md says so.
+ * Decision: Everything here goes through Emscripten's FS object from JavaScript, never through Python's os or shutil, so a round that rewrites Python modules can't change how the cleanup runs. Permission checks are switched off while it works, so a folder a round locked with chmod can still be emptied, and every walk uses lstat, so a link a round planted (even one standing in for /tmp or the home folder) is removed as a link and never followed into /lib. The reset keeps a snapshot of every path except under /proc taken at boot (folders, the device files in /dev, and outside /lib any file's bytes), deletes every path not in it, and puts back anything missing, its permissions and, outside /lib, its contents; /tmp and the home folder are empty at boot today, so in practice they are emptied. Under /lib only the names, kinds and permissions (modes) are kept, so a file a round adds there is deleted but a standard library file it rewrites keeps the new bytes (the known limit in docs/sandboxing.md); /proc is the process's own view. Version 1.1 (stage 5 fix round 1): /lib is swept too, against its boot listing. A round can replace JavaScript built-in methods in the worker through _pyodide_core.to_js, so the walk calls none a round could swap: index loops instead of for...of, filter, includes or Map, a prototype-free record for the snapshot, and the FS methods bound the first time fsOf sees an instance, which is at boot. Emscripten's own FS code still uses built-ins, so this narrows that route rather than closing it; docs/sandboxing.md says so. Version 1.2 (stage 5, Task 11): each snapshot entry is built with no prototype, as the record holding them already was, so a round that sets data on Object.prototype can't make the reset write those bytes over a /lib file (whose entry keeps no bytes); the words above say the /lib snapshot keeps permissions too, as it always did.
  */
 import type { PyodideInterface } from 'pyodide'
 
@@ -43,7 +43,7 @@ export interface Fs {
   isLink(mode: number): boolean
 }
 
-/** One path as it was at boot: its kind and mode, plus a link's target, a device's number and, outside /lib, a file's bytes. */
+/** One path as it was at boot: its kind and mode, plus a link's target, a device's number and, outside /lib, a file's bytes. Built with no prototype, so a field it doesn't set reads as undefined whatever a round puts on Object.prototype. */
 interface BootEntry {
   kind: 'dir' | 'file' | 'link' | 'node'
   mode: number
@@ -199,7 +199,10 @@ export function snapshotFiles(fs: Fs): FileSnapshot {
   const record = (path: string): void => {
     const stat = fs.lstat(path)
     const kind = kindOf(fs, stat.mode)
-    const entry: BootEntry = { kind, mode: stat.mode, rdev: stat.rdev }
+    const entry = Object.create(null) as BootEntry
+    entry.kind = kind
+    entry.mode = stat.mode
+    entry.rdev = stat.rdev
     if (kind === 'file' && !inLib(path)) entry.data = fs.readFile(path, { encoding: 'binary' })
     if (kind === 'link') entry.target = fs.readlink(path)
     paths.push(path)
