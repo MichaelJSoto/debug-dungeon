@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.6
+ * Version: 1.7
  * Intent: Checks The Repo: the perk shelf (name, words, price and Buy, or Owned), buying and the refusal note (shown and read out), Buy off with the fixed note while a run is saved (Review Focus 3), the reference cards in tier order with each example line holding its own indent (its spaces apart from its code, so the example rebuilds from each line's --indent and code) and unproved ones dashed and pointing at their bug, the empty state, the one accent, where focus goes, and the ways in from the title, a bug report and the end of a run.
- * Decision: The Repo is a lazy part of the app, so every test waits for its Perks heading before looking, the way a player waits for it to draw. Saves and run logs are made through the same pure reducers the page uses and handed to the app as stored data, which is what a reload does. Version 1.3 (stage 5): a bug report's tier can now be 7 before The Repo has a tier 7 card (Task 7 adds it), so the concept link test names this report's tier as a Repo tier; the report it opens is a floor 1 one. Version 1.4 (stage 5, Task 7): The Repo holds seven reference cards now; a proved tier 7 card is rebuilt line by line like the others, its blank lines between the three examples included. Version 1.5 (stage 5, Task 11): a refusal is read out once: the app's live region says the note and the note beside the perk is not a second live region, for each press. Version 1.6 (stage 6, Task 11): a Buy the bank can't cover is off, dashed and says how much more it needs, a press still says why, the mid-run empty note says to finish the run, and the report's link reads See how to prove while the tier isn't proved.
+ * Decision: The Repo is a lazy part of the app, so every test waits for its Perks heading before looking, the way a player waits for it to draw. Saves and run logs are made through the same pure reducers the page uses and handed to the app as stored data, which is what a reload does. Version 1.3 (stage 5): a bug report's tier can now be 7 before The Repo has a tier 7 card (Task 7 adds it), so the concept link test names this report's tier as a Repo tier; the report it opens is a floor 1 one. Version 1.4 (stage 5, Task 7): The Repo holds seven reference cards now; a proved tier 7 card is rebuilt line by line like the others, its blank lines between the three examples included. Version 1.5 (stage 5, Task 11): a refusal is read out once: the app's live region says the note and the note beside the perk is not a second live region, for each press. Version 1.6 (stage 6, Task 11): a Buy the bank can't cover is off, dashed and says how much more it needs, a press still says why, the mid-run empty note says to finish the run, and the report's link reads See how to prove while the tier isn't proved. Version 1.7 (stage 6, Task 11 fix round 1): opened mid-run from a report, a card whose tier this run has proved says it joins your cards when the run ends in place of how to prove it, the first day's tiers included from its last report; a tier neither proved keeps how to prove it, a banked one keeps its card, and from the title no card says it.
  */
 import { readFileSync } from 'node:fs'
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -282,6 +282,50 @@ test('a Buy the bank cannot cover looks off and says how much more it needs', as
 test('a short Buy is drawn dashed and soft', () => {
   const css = readFileSync('src/screens/repo/repo.css', 'utf8')
   expect(css).toMatch(/\.repo-perk \.btn\[aria-disabled='true'\][^{]*\{[^}]*border-style: dashed;/)
+})
+
+/** The line on a card the run in hand has proved but the save hasn't banked yet. */
+const THIS_RUN_LINE = 'You proved this on this run. It joins your cards when the run ends.'
+
+// Checks The Repo opened mid-run from a report says a tier this run has proved joins the cards when the run ends, in place of how to prove it; a tier neither proved keeps how to prove it, and a banked tier keeps its card.
+test('mid-run, a tier this run proved says it joins your cards when the run ends', async () => {
+  const user = userEvent.setup()
+  const s = onReport(0)
+  const tier = BUG_REPORTS[s.report!.bugId].tier as keyof typeof REFERENCE_CARDS
+  const banked = tier === 1 ? 2 : 1
+  const state = { ...s, save: { ...s.save, provedTiers: [banked] }, run: { ...s.run!, provedTiers: [tier] }, report: { ...s.report!, provedTiers: [tier] } }
+  render(<App storage={memoryStorage()} initial={state} arena={arena} />)
+  await user.click(screen.getByRole('button', { name: `See the ${TIER_NAMES[tier]} card, yours when this run ends` }))
+  await screen.findByRole('heading', { level: 2, name: 'Perks' })
+  const card = referenceCard(tier)
+  expect(within(card).getByText(THIS_RUN_LINE)).toBeInTheDocument()
+  expect(within(card).queryByText(/^Prove this by beating/)).toBeNull()
+  await waitFor(() => expect(within(card).getByRole('heading', { level: 3 })).toHaveFocus())
+  expect(within(referenceCard(banked)).queryByText(THIS_RUN_LINE)).toBeNull()
+  expect(within(referenceCard(banked)).queryByText(/^Prove this by beating/)).toBeNull()
+  const other = ([1, 2, 3, 4, 5, 6, 7] as const).find((t) => t !== tier && t !== banked)!
+  expect(within(referenceCard(other)).getByText(`Prove this by beating ${TIER_PROVER[other]}.`)).toBeInTheDocument()
+  expect(within(referenceCard(other)).queryByText(THIS_RUN_LINE)).toBeNull()
+})
+
+// Checks The Repo opened from the first day's Logic Bomb report says Basics, Decisions and Loops join the cards when the run ends, as the report's Concepts proved line says.
+test("from the first day's boss report, the first day's tiers say they join your cards when the run ends", async () => {
+  const user = userEvent.setup()
+  const s = gameReducer(initialGame({ ...structuredClone(DEFAULT_SAVE), provedTiers: [] }, false), { type: 'startTutorial' })
+  const state: GameState = { ...s, roomId: 'boss', screen: 'report', report: { bugId: 'logicBomb', bounty: 30, provedTiers: [2, 3], bonuses: [] } }
+  render(<App storage={memoryStorage()} initial={state} arena={arena} />)
+  await user.click(screen.getByRole('button', { name: `See the ${TIER_NAMES[2]} card, yours when this run ends` }))
+  await screen.findByRole('heading', { level: 2, name: 'Perks' })
+  for (const tier of [1, 2, 3] as const) expect(within(referenceCard(tier)).getByText(THIS_RUN_LINE)).toBeInTheDocument()
+  expect(within(referenceCard(4)).getByText(`Prove this by beating ${TIER_PROVER[4]}.`)).toBeInTheDocument()
+})
+
+// Checks The Repo opened from the title, with no run in hand, never says a card joins at the run's end.
+test('from the title no card says it joins when the run ends', async () => {
+  const user = userEvent.setup()
+  render(<App storage={memoryStorage({ initial: stored([1, 2], 0) })} />)
+  await openFromTitle(user)
+  expect(screen.queryByText(THIS_RUN_LINE)).toBeNull()
 })
 
 // Checks The Repo opened in the middle of a run with nothing proved points at finishing the run, not at a first day the player may be in.

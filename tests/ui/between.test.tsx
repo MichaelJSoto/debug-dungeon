@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.11
+ * Version: 1.12
  * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run, whose New run starts with the owned perks and whose bank line says Warm cache's starting Bug Bounty isn't banked. The rest and walk down heal lines keep their HP pair joined so a wrap can't split it.
- * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring. Version 1.7 (stage 5, Task 8): the walk down after the Hydra has its own floor 3 note, heading, lede and "Go down to floor 3", and lands on "Floor 3 map"; a passed Hydra says it was passed; a run won at the Memory Leak names it and banks 30% for three floors. Version 1.8 (stage 6, Task 1): New run from the run end starts with the rules marker in the run log. Version 1.9 (stage 6, Task 11): picking an offered card with the upgrade list open closes the list, so Add to deck sits under the offers; picking an upgrade keeps it open. Version 1.10 (stage 6, Task 11): the first day's boss report names Basics, Decisions and Loops, a shuffled run's report only its room's, and the concept link says how to prove a tier not yet proved or names its card once proved. Version 1.11 (stage 6, Task 11): the upgrade list has a visible heading, the shop's deck changes name their price in words and say what they need when short, and a duck the player can't afford looks off.
+ * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring. Version 1.7 (stage 5, Task 8): the walk down after the Hydra has its own floor 3 note, heading, lede and "Go down to floor 3", and lands on "Floor 3 map"; a passed Hydra says it was passed; a run won at the Memory Leak names it and banks 30% for three floors. Version 1.8 (stage 6, Task 1): New run from the run end starts with the rules marker in the run log. Version 1.9 (stage 6, Task 11): picking an offered card with the upgrade list open closes the list, so Add to deck sits under the offers; picking an upgrade keeps it open. Version 1.10 (stage 6, Task 11): the first day's boss report names Basics, Decisions and Loops, a shuffled run's report only its room's, and the concept link says how to prove a tier not yet proved or names its card once proved. Version 1.11 (stage 6, Task 11): the upgrade list has a visible heading, the shop's deck changes name their price in words and say what they need when short, and a duck the player can't afford looks off. Version 1.12 (stage 6, Task 11 fix round 1): the concept link reads See the Loops card, yours when this run ends for a tier this run has proved and the save hasn't banked, the first day's Logic Bomb report included, alongside its other two wordings.
  */
 import { readFileSync } from 'node:fs'
 import { cleanup, render, screen, within } from '@testing-library/react'
@@ -466,8 +466,8 @@ test('a shuffled run report names only its room concepts', () => {
   expect(screen.getByText('Concepts proved: Decisions and Loops', { ignore: NOT_SHOWN })).toBeInTheDocument()
 })
 
-// Checks the concept link names what it opens: how to prove a concept not proved yet, or its card once it is.
-test('the concept link says how to prove a concept not yet proved', () => {
+// Checks the concept link names what it opens: how to prove a concept neither the run nor the save has proved, its card once the save has it, and the card the run end will add when this run has proved it but the save hasn't banked it yet.
+test('the concept link says how to prove a concept, names its card, or says the card is yours when the run ends', () => {
   const state = onReport()
   const tier = BUG_REPORTS[state.report!.bugId].tier
   renderAt(state)
@@ -475,6 +475,18 @@ test('the concept link says how to prove a concept not yet proved', () => {
   cleanup()
   renderAt({ ...state, save: { ...state.save, provedTiers: [tier] } })
   expect(screen.getByRole('button', { name: `See the ${TIER_NAMES[tier]} card in The Repo` })).toBeInTheDocument()
+  cleanup()
+  renderAt({ ...state, run: { ...state.run!, provedTiers: [tier] }, report: { ...state.report!, provedTiers: [tier] } })
+  expect(screen.getByRole('button', { name: `See the ${TIER_NAMES[tier]} card, yours when this run ends` })).toBeInTheDocument()
+  expect(screen.getByText(`Concept proved: ${TIER_NAMES[tier]}`, { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Checks the first day's Logic Bomb report, which names its concept among those proved, never then offers to say how to prove it.
+test("the first day's boss report says its concept's card is yours when the run ends", () => {
+  renderAt(onFirstDayBossReport())
+  const tier = BUG_REPORTS.logicBomb.tier
+  expect(screen.getByRole('button', { name: `See the ${TIER_NAMES[tier]} card, yours when this run ends` })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^See how to prove / })).toBeNull()
 })
 
 // Checks the open upgrade list has a visible heading of its own, so its cards don't read as more offers.

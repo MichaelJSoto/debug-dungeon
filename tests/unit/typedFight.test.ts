@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.9
+ * Version: 1.10
  * Intent: Checks the typed round rules: moving through a room's challenges, the damage a wrong answer costs, the checks left, hints, clean-code bonuses and the code the editor starts with.
- * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser. Version 1.2 (stage 5): the typed fight rules read only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.3 (stage 5): floor 3's three behavior rules read in plain words too, the recursion rule naming the function from the challenge's own check. Version 1.4 (stage 5, Task 8): the Memory Leak's miss cost rises by 2 for every miss in the fight (5, 7, 9 across its three rounds), under the per-attempt rule and the per-failed-test rule alike, while every other typed fight keeps its flat cost and counts its misses only for the record. Version 1.5 (stage 5, Task 9): the Rubber Duck can be asked once about each failed run or error, never about a timeout, a blocked import or a pass, every new result clears the asked flag, and asking leaves the clean-code bonuses alone. Version 1.6 (stage 5, Task 10 fix): asking keeps the code the run was sent with beside the flag, an ask with no code keeps none, and every new result clears both. Version 1.7 (stage 5, Task 12 fix round 1): the Leak's tuned numbers, misses cost 4, 5, 6 (a rise of 1). Version 1.8 (stage 5 leftovers): the recursion rule reads "copies() uses recursion", since a helper may now do the calling. Version 1.9 (stage 6, Task 6): the comprehension rule reads "loud_parts() uses a comprehension" and "still_used() uses a comprehension", and one with no name still reads "Uses a comprehension".
+ * Decision: Round results are built by hand here, so these rules are tested in Node with no Python and no browser. Version 1.2 (stage 5): the typed fight rules read only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.3 (stage 5): floor 3's three behavior rules read in plain words too, the recursion rule naming the function from the challenge's own check. Version 1.4 (stage 5, Task 8): the Memory Leak's miss cost rises by 2 for every miss in the fight (5, 7, 9 across its three rounds), under the per-attempt rule and the per-failed-test rule alike, while every other typed fight keeps its flat cost and counts its misses only for the record. Version 1.5 (stage 5, Task 9): the Rubber Duck can be asked once about each failed run or error, never about a timeout, a blocked import or a pass, every new result clears the asked flag, and asking leaves the clean-code bonuses alone. Version 1.6 (stage 5, Task 10 fix): asking keeps the code the run was sent with beside the flag, an ask with no code keeps none, and every new result clears both. Version 1.7 (stage 5, Task 12 fix round 1): the Leak's tuned numbers, misses cost 4, 5, 6 (a rise of 1). Version 1.8 (stage 5 leftovers): the recursion rule reads "copies() uses recursion", since a helper may now do the calling. Version 1.9 (stage 6, Task 6): the comprehension rule reads "loud_parts() uses a comprehension" and "still_used() uses a comprehension", and one with no name still reads "Uses a comprehension". Version 1.10 (stage 6, Task 11 fix round 1): a round keeps hpLost, a miss's cost floored at the HP that was left, and 0 for a pass.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -349,4 +349,15 @@ test('askDuckKeepsTheCodeUntilTheNextResult', () => {
   expect(again.duckCode).toBeUndefined()
   const cleared = applyRound(askDuck(again, 'print(2)'), result([true, true, true], [true]), 3000).state
   expect(cleared.duckCode).toBeUndefined()
+})
+
+// Checks a round's HP lost is the miss's cost, or the HP left when that was less, so the screen says what a losing miss really took; a pass takes none.
+test('hpLost is the miss cost, floored at the HP that was left', () => {
+  const missed = applyRound(startTypedFight(LEAK, { hp: 8, maxHp: 40 }, 0), stopped('timeout'), 1000).state
+  expect(missed.hpLost).toBe(4)
+  const last = applyRound(missed, stopped('timeout'), 2000).state
+  expect(missCost(missed)).toBe(5)
+  expect(last.hpLost).toBe(4)
+  expect(last.playerHp).toBe(0)
+  expect(applyRound(boss(), result([true, true, true, true, true]), 1000).state.hpLost).toBe(0)
 })
