@@ -1,13 +1,15 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks the demo recorder turns the recorded fight into a README clip of at most 12 seconds, 800 px wide, with no metadata, and that the clip in docs/media is that clip.
- * Decision: Only the clip settings are tested here; the recording itself needs a browser, so it runs where Playwright's browsers are installed. Version 1.2 (stage 6, Task 12): the recorder has a second clip, a typed round, picked by the typed argument; it is held to 15 seconds and the same 3 MB, the moth clip's ffmpeg arguments are checked to be exactly what they were, and the typed clip's GIF gets the same width, size and metadata check as soon as it is in docs/media.
+ * Decision: Only the clip settings are tested here; the recording itself needs a browser, so it runs where Playwright's browsers are installed. Version 1.2 (stage 6, Task 12): the recorder has a second clip, a typed round, picked by the typed argument; it is held to 15 seconds and the same 3 MB, the moth clip's ffmpeg arguments are checked to be exactly what they were, and the typed clip's GIF gets the same width, size and metadata check as soon as it is in docs/media. Version 1.3 (stage 6, Task 12 fix round 1): the typed clip is cut from beats, each marked reading or action; reading beats are checked to play at normal speed and action beats to share the smallest speed-up that fits the clip in 15 seconds, with reading cut back in step only when it would crowd out the action. Vite is checked to start through node itself, never through npx, which Windows can't start without a shell. The typed clip's GIF check shows as skipped, not passed, until that GIF has been recorded.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { CLIP_SECONDS, CLIPS, clipFor, gifArgs, speedFor, TYPED_CLIP_SECONDS } from '../../scripts/record-demo.ts'
+import { fileURLToPath } from 'node:url'
+import { CLIP_SECONDS, CLIPS, clipFor, gifArgs, segmentGifArgs, speedFor, TYPED_CLIP_SECONDS, typedPlan, viteCommand } from '../../scripts/record-demo.ts'
+import type { Beat } from '../../scripts/record-demo.ts'
 
 // Checks a fight that already fits in the clip plays at normal speed.
 test('a short fight plays at normal speed', () => {
@@ -74,6 +76,82 @@ test('the typed argument picks the typed clip; anything else keeps the moth figh
   expect(clipFor(['--typed'])).toBe('moth')
 })
 
+// Checks vite is started through node itself with the repo's own vite.js, never through npx, so the recorder starts on Windows too.
+test('vite runs through node, never npx', () => {
+  const vite = fileURLToPath(new URL('../../node_modules/vite/bin/vite.js', import.meta.url))
+  const { command, args } = viteCommand(['build', '--mode', 'test'])
+  expect(command).toBe(process.execPath)
+  expect(args).toEqual([vite, 'build', '--mode', 'test'])
+  expect(existsSync(args[0])).toBe(true)
+  expect([command, ...args]).not.toContain('npx')
+})
+
+/** A typed round's beats as the recorder marks them, in ms since the recording started: three walkthrough steps, the typing and runs, the Duck's note, the fix, and the passing list. */
+const BEATS: Beat[] = [
+  { start: 2_000, end: 3_800, kind: 'reading' },
+  { start: 3_800, end: 5_600, kind: 'reading' },
+  { start: 5_600, end: 7_400, kind: 'reading' },
+  { start: 7_400, end: 19_000, kind: 'action' },
+  { start: 19_000, end: 22_000, kind: 'reading' },
+  { start: 22_000, end: 30_000, kind: 'action' },
+  { start: 30_000, end: 31_200, kind: 'reading' },
+]
+
+// Checks reading beats keep their length, action beats share one speed-up, and the clip fits in 15 seconds without being sped up more than it needs.
+test('reading beats play at normal speed and action beats share the smallest speed-up that fits 15 seconds', () => {
+  const plan = typedPlan(BEATS, TYPED_CLIP_SECONDS)
+  const reading = plan.segments.filter((s) => s.kind === 'reading')
+  for (const s of reading) expect(s.outMs).toBe(s.end - s.start)
+  for (const s of plan.segments.filter((s) => s.kind === 'action')) expect(s.outMs).toBeCloseTo((s.end - s.start) / plan.factor, 6)
+  expect(plan.factor).toBeGreaterThan(1)
+  expect(plan.totalMs).toBeLessThanOrEqual(15_000)
+  const slower = plan.segments.reduce((sum, s) => sum + (s.kind === 'action' ? (s.end - s.start) / (plan.factor - 0.1) : s.outMs), 0)
+  expect(slower).toBeGreaterThan(14_500)
+  expect(plan.totalMs).toBeGreaterThan(14_000)
+})
+
+// Checks a recording that already fits plays every beat at normal speed.
+test('a typed recording that fits plays at normal speed', () => {
+  const plan = typedPlan([{ start: 0, end: 4_000, kind: 'reading' }, { start: 4_000, end: 10_000, kind: 'action' }], TYPED_CLIP_SECONDS)
+  expect(plan.factor).toBe(1)
+  expect(plan.totalMs).toBe(10_000)
+})
+
+// Checks reading that would crowd out the action is cut back in step, so the clip still fits in 15 seconds.
+test('reading that would fill the clip is shortened in step', () => {
+  const beats: Beat[] = [
+    { start: 0, end: 9_000, kind: 'reading' },
+    { start: 9_000, end: 20_000, kind: 'action' },
+    { start: 20_000, end: 29_000, kind: 'reading' },
+  ]
+  const plan = typedPlan(beats, TYPED_CLIP_SECONDS)
+  const [first, , last] = plan.segments
+  expect(first.outMs).toBeLessThan(9_000)
+  expect(first.outMs).toBeCloseTo(last.outMs, 6)
+  expect(first.end - first.start).toBe(first.outMs)
+  expect(plan.totalMs).toBeLessThanOrEqual(15_000)
+})
+
+// Checks the typed clip's ffmpeg arguments cut each beat, play reading at normal speed, speed up action, join them, and keep the width, palette and metadata strip.
+test("the typed clip's ffmpeg arguments cut and join the beats", () => {
+  const plan = typedPlan(BEATS, TYPED_CLIP_SECONDS)
+  const args = segmentGifArgs({ input: 'typed.webm', output: 'typed.gif', beats: BEATS, seconds: TYPED_CLIP_SECONDS })
+  expect(args.slice(0, 3)).toEqual(['-y', '-i', 'typed.webm'])
+  expect(args).not.toContain('-ss')
+  expect(args).not.toContain('-t')
+  const filter = args[args.indexOf('-filter_complex') + 1]
+  expect(filter).toContain('[0:v]setpts=PTS-STARTPTS,split=7[s0][s1][s2][s3][s4][s5][s6];')
+  expect(filter).toContain('[s0]trim=start=2:end=3.8,setpts=PTS-STARTPTS[v0];')
+  expect(filter).toContain('[s4]trim=start=19:end=22,setpts=PTS-STARTPTS[v4];')
+  expect(filter).toContain(`[s3]trim=start=7.4:end=19,setpts=PTS-STARTPTS,setpts=PTS/${plan.factor}[v3];`)
+  expect(filter).toContain(`[s5]trim=start=22:end=30,setpts=PTS-STARTPTS,setpts=PTS/${plan.factor}[v5];`)
+  expect(filter).toContain('[v0][v1][v2][v3][v4][v5][v6]concat=n=7:v=1:a=0,fps=10,scale=800:-1:flags=lanczos,split[a][b];')
+  expect(filter).toContain('[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle')
+  expect(args.slice(args.indexOf('-map_metadata'), args.indexOf('-map_metadata') + 2)).toEqual(['-map_metadata', '-1'])
+  expect(args.slice(args.indexOf('-loop'), args.indexOf('-loop') + 2)).toEqual(['-loop', '0'])
+  expect(args.at(-1)).toBe('typed.gif')
+})
+
 // Lists the extension blocks in a GIF: comment blocks (0xFE) and the names of application blocks (0xFF).
 function gifExtensions(gif: Buffer): { comments: number; apps: string[] } {
   const found = { comments: 0, apps: [] as string[] }
@@ -103,13 +181,14 @@ const GIFS = [
   { name: 'typed', url: new URL('../../docs/media/demo-typed.gif', import.meta.url) },
 ] as const
 
-// Checks each README clip is 800 px wide, under 3 MB, and carries only the standard loop block, with no comments or tool names.
-test.each(GIFS)('the README $name clip is 800 px wide, under 3 MB and has no metadata', ({ name, url }) => {
-  if (name === 'typed' && !existsSync(url)) return
-  const gif = readFileSync(url)
-  expect(gif.subarray(0, 6).toString('latin1')).toBe('GIF89a')
-  expect(gif.readUInt16LE(6)).toBe(800)
-  expect(gif.length).toBeLessThan(3 * 1024 * 1024)
-  expect(gifExtensions(gif)).toEqual({ comments: 0, apps: ['NETSCAPE2.0'] })
-  expect(gif.toString('latin1')).not.toMatch(/Lavf|ffmpeg/i)
-})
+// Checks each README clip is 800 px wide, under 3 MB, and carries only the standard loop block, with no comments or tool names; a clip not yet recorded shows as skipped.
+for (const { name, url } of GIFS) {
+  test.skipIf(!existsSync(url))(`the README ${name} clip is 800 px wide, under 3 MB and has no metadata`, () => {
+    const gif = readFileSync(url)
+    expect(gif.subarray(0, 6).toString('latin1')).toBe('GIF89a')
+    expect(gif.readUInt16LE(6)).toBe(800)
+    expect(gif.length).toBeLessThan(3 * 1024 * 1024)
+    expect(gifExtensions(gif)).toEqual({ comments: 0, apps: ['NETSCAPE2.0'] })
+    expect(gif.toString('latin1')).not.toMatch(/Lavf|ffmpeg/i)
+  })
+}
