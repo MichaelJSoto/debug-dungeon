@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.9
+ * Version: 1.10
  * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run, whose New run starts with the owned perks and whose bank line says Warm cache's starting Bug Bounty isn't banked. The rest and walk down heal lines keep their HP pair joined so a wrap can't split it.
- * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring. Version 1.7 (stage 5, Task 8): the walk down after the Hydra has its own floor 3 note, heading, lede and "Go down to floor 3", and lands on "Floor 3 map"; a passed Hydra says it was passed; a run won at the Memory Leak names it and banks 30% for three floors. Version 1.8 (stage 6, Task 1): New run from the run end starts with the rules marker in the run log. Version 1.9 (stage 6, Task 11): picking an offered card with the upgrade list open closes the list, so Add to deck sits under the offers; picking an upgrade keeps it open.
+ * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring. Version 1.7 (stage 5, Task 8): the walk down after the Hydra has its own floor 3 note, heading, lede and "Go down to floor 3", and lands on "Floor 3 map"; a passed Hydra says it was passed; a run won at the Memory Leak names it and banks 30% for three floors. Version 1.8 (stage 6, Task 1): New run from the run end starts with the rules marker in the run log. Version 1.9 (stage 6, Task 11): picking an offered card with the upgrade list open closes the list, so Add to deck sits under the offers; picking an upgrade keeps it open. Version 1.10 (stage 6, Task 11): the first day's boss report names Basics, Decisions and Loops, a shuffled run's report only its room's, and the concept link says how to prove a tier not yet proved or names its card once proved.
  */
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import App from '../../src/App.tsx'
@@ -445,4 +445,33 @@ test('a run won at the Memory Leak names it and banks 30% for three floors', () 
   renderAt({ ...lost, outcome: 'won', run, floor, banked: 55 })
   expect(screen.getByText('The Memory Leak is plugged.')).toBeInTheDocument()
   expect(screen.getByText('You banked 55 Bug Bounty: 25% on Student, plus 30% for 3 floors cleared.', { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Stands the player on the first day's last bug report, the Logic Bomb's, as the first day leaves it.
+function onFirstDayBossReport(): GameState {
+  const s = gameReducer(initialGame(structuredClone(DEFAULT_SAVE), false), { type: 'startTutorial' })
+  return { ...s, roomId: 'boss', screen: 'report', report: { bugId: 'logicBomb', bounty: 30, provedTiers: [2, 3], bonuses: [] } }
+}
+
+// Checks the first day's Logic Bomb report names every concept the first day proves, Basics included, as the run end right after it does.
+test("the first day's boss report counts Basics as the run end does", () => {
+  renderAt(onFirstDayBossReport())
+  expect(screen.getByText('Concepts proved: Basics, Decisions and Loops', { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Checks a report in a shuffled run names only the room's own concepts.
+test('a shuffled run report names only its room concepts', () => {
+  renderAt(onReport({ provedTiers: [2, 3] }))
+  expect(screen.getByText('Concepts proved: Decisions and Loops', { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Checks the concept link names what it opens: how to prove a concept not proved yet, or its card once it is.
+test('the concept link says how to prove a concept not yet proved', () => {
+  const state = onReport()
+  const tier = BUG_REPORTS[state.report!.bugId].tier
+  renderAt(state)
+  expect(screen.getByRole('button', { name: `See how to prove ${TIER_NAMES[tier]}` })).toBeInTheDocument()
+  cleanup()
+  renderAt({ ...state, save: { ...state.save, provedTiers: [tier] } })
+  expect(screen.getByRole('button', { name: `See the ${TIER_NAMES[tier]} card in The Repo` })).toBeInTheDocument()
 })
