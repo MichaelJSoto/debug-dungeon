@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.2
+ * Date: 2026-12-21
+ * Version: 1.3
  * Intent: A simple scripted card player shared by the balance tests and the game flow tests, so both drive fights the same way, plus a whole three-floor run played by it for the run balance tests.
- * Decision: It plays break first against a looping bug, the guard first after a null pointer, then the strongest cards it can afford, and gives a header its best print as the body; it is a test stand-in for a sensible player, not game AI. A whole run walks the first room ahead, rests, takes the first card offered and walks past the shop, and answers every typed round with the challenge's stored reference, which the runner tests prove passes in real Python, so here a reference answer is a passing result on the first try; that keeps the run balance about the card fights and HP the run carries, not about typing. Version 1.2 (stage 5, Task 12): a run is three floors long. Floors 1 and 2 are played exactly as before (first room ahead, first card offered), so their numbers stay comparable with stage 4's. On floor 3 the player picks each next room from a fork of the floor's seed, takes the offered card it plays best (or skips offers it would never play, rather than thin its deck), and sends one failing run on each typed challenge before its reference, so the elites and the Memory Leak's rising miss cost show in the numbers. It plays the floor 3 cards too: fall and the hand comprehension for damage, with open only while plates are on it, and no print or for while a Vanish is armed, since those would miss.
+ * Decision: It plays break first against a looping bug, the guard first after a null pointer, then the strongest cards it can afford, and gives a header its best print as the body; it is a test stand-in for a sensible player, not game AI. A whole run walks the first room ahead, rests, takes the first card offered and walks past the shop, and answers every typed round with the challenge's stored reference, which the runner tests prove passes in real Python, so here a reference answer is a passing result on the first try; that keeps the run balance about the card fights and HP the run carries, not about typing. Version 1.2 (stage 5, Task 12): a run is three floors long. Floors 1 and 2 are played exactly as before (first room ahead, first card offered), so their numbers stay comparable with stage 4's. On floor 3 the player picks each next room from a fork of the floor's seed, takes the offered card it plays best (or skips offers it would never play, rather than thin its deck), and sends one failing run on each typed challenge before its reference, so the elites and the Memory Leak's rising miss cost show in the numbers. It plays the floor 3 cards too: fall and the hand comprehension for damage, with open only while plates are on it, and no print or for while a Vanish is armed, since those would miss. Version 1.3 (stage 6, Task 10): the player picks each next room from a fork of the floor's seed on every floor, not just floor 3 (the same fork names: floor:N, then route: and the room it stands in), so floors 1 and 2 no longer always take the first room ahead and the balance numbers come from runs that take different routes. Its other habits stay as they were. A run's result lists every room it picked (the floor, its place among the rooms ahead and how many there were), so a test can see the routes vary.
  */
 import type { Challenge } from '../../src/challenges/types.ts'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
@@ -92,6 +92,15 @@ export interface GreedyRunResult {
   outcome: 'won' | 'lost' | 'stuck'
   /** HP left when the run ended. */
   hp: number
+  /** Every room it picked on the map, in order: the floor, the place of its pick among the rooms ahead (0 is the first), and how many there were. */
+  choices: RouteChoice[]
+}
+
+/** One room picked on the map: which floor, which of the rooms ahead (0 is the first) and how many were ahead. */
+export interface RouteChoice {
+  floor: number
+  index: number
+  of: number
 }
 
 // Builds the result the challenge's stored reference earns: every value test and behavior check passed.
@@ -145,24 +154,27 @@ function pickReward(offers: readonly Card[]): GameAction {
   return { type: 'chooseReward', pick: best && (REWARD_WANT[best.id] ?? 0) > 0 ? { card: best.uid } : 'skip' }
 }
 
-// Picks the room the run player enters next: the first one ahead on floors 1 and 2, so their numbers stay what stage 4 measured, and one drawn from a fork of the floor's seed by the room it stands in on floor 3.
+// Picks the room the run player enters next on any floor: one drawn from a fork of the floor's seed by the room it stands in, so the balance numbers come from runs that take different routes.
 function pickRoom(state: GameState): string {
   const ahead = reachable(state)
-  if (state.run!.floor < 3 || ahead.length === 1) return ahead[0]
+  if (ahead.length === 1) return ahead[0]
   const rng = createRng(state.run!.seed).fork(`floor:${state.run!.floor}`).fork(`route:${state.roomId ?? 'start'}`)
   return ahead[rng.int(0, ahead.length - 1)]
 }
 
-// Plays one whole seeded run with the greedy player from the title to its end, and says how far it got. Floors 1 and 2 are played exactly as in stage 4; on floor 3 it picks its route by the floor's seed, takes the reward it plays best and misses each typed challenge once before solving it.
+// Plays one whole seeded run with the greedy player from the title to its end, and says how far it got. On every floor it picks its route by the floor's seed; on floors 1 and 2 it takes the first card offered and solves each typed challenge first time, and on floor 3 it takes the reward it plays best and misses each typed challenge once before solving it.
 export function greedyRun(seed: string, difficulty: Difficulty): GreedyRunResult {
   const save: SaveData = structuredClone({ ...DEFAULT_SAVE, provedTiers: [...DEFAULT_SAVE.provedTiers], settings: { ...DEFAULT_SAVE.settings } })
   let s = send(initialGame(save, false), { type: 'startRun', seed, difficulty })
   const result = { clearedFloor1: false, reachedHydra: false, clearedFloor2: false, reachedLeak: false }
+  const choices: RouteChoice[] = []
   for (let step = 0; step < RUN_STEP_LIMIT && s.screen !== 'runEnd'; step++) {
     const before = s
     const floor = s.run?.floor ?? 1
     if (s.screen === 'map') {
       const next = pickRoom(s)
+      const ahead = reachable(s)
+      choices.push({ floor, index: ahead.indexOf(next), of: ahead.length })
       if (next === 'f2-boss') result.reachedHydra = true
       if (next === 'f3-boss') result.reachedLeak = true
       s = send(s, { type: 'enterRoom', roomId: next })
@@ -180,5 +192,5 @@ export function greedyRun(seed: string, difficulty: Difficulty): GreedyRunResult
     if (s === before) break
   }
   const outcome = s.screen === 'runEnd' && s.outcome !== null ? s.outcome : 'stuck'
-  return { ...result, clearedFloor3: outcome === 'won' && s.run!.floor === 3, outcome, hp: s.run?.hp ?? 0 }
+  return { ...result, clearedFloor3: outcome === 'won' && s.run!.floor === 3, outcome, hp: s.run?.hp ?? 0, choices }
 }

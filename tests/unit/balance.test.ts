@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.4
- * Intent: Checks every card fight is winnable with the starter deck but not free, and that a whole three-floor run is fair: floors 1 and 2 keep the numbers stage 4 measured, a Beginner usually reaches the Spaghetti Code Hydra and, from floor 3, the Memory Leak, a Student usually beats floor 3, and each floor is harder than the one before.
- * Decision: A simple greedy player (break first against a looping bug, the guard first after a null pointer, then the strongest cards it can afford) plays 200 seeded fights per bug, so a balance change that makes a bug unbeatable or harmless shows up here. The player lives in tests/support/greedyPlayer.ts so the game flow tests drive fights the same way. The run checks play 200 seeded whole runs per difficulty with that player, answering typed rounds with their references, so they measure what the card fights and the HP a run carries do to it (spec: floor 2 must not become a wall). Version 1.3 (stage 5, Task 12): runs are three floors long. The scripted player plays floors 1 and 2 exactly as in stage 4, so floor1And2NumbersUnchanged holds them to stage 4's measured counts for these seeds (the seeds are fixed, so the counts are exact), and eachFloorHarderThanTheLast adds floor 3: fewer runs finish it than floor 2, and a run that starts it finishes it less often than a run that starts floor 2 finishes that. Version 1.4 (stage 5, Task 12 fix round 1): the two floor 3 bars join the suite (spec section 7): a Beginner who reaches floor 3 reaches the Memory Leak in at least 60% of those runs, and a Student who reaches floor 3 beats it in at least 50%. They pass once floor 3 fights floor 2 strength Imp and Rats with lighter Ogre, Heisenbug, elite and Leak numbers.
+ * Date: 2026-12-21
+ * Version: 1.5
+ * Intent: Checks every card fight is winnable with the starter deck but not free, and that a whole three-floor run is fair whatever route it takes: a Beginner usually reaches the Spaghetti Code Hydra and, from floor 3, the Memory Leak, a Student usually beats floor 3, and each floor is harder than the one before.
+ * Decision: A simple greedy player (break first against a looping bug, the guard first after a null pointer, then the strongest cards it can afford) plays 200 seeded fights per bug, so a balance change that makes a bug unbeatable or harmless shows up here. The player lives in tests/support/greedyPlayer.ts so the game flow tests drive fights the same way. The run checks play 200 seeded whole runs per difficulty with that player, answering typed rounds with their references, so they measure what the card fights and the HP a run carries do to it (spec: floor 2 must not become a wall). Version 1.3 (stage 5, Task 12): runs are three floors long. The scripted player plays floors 1 and 2 exactly as in stage 4, so floor1And2NumbersUnchanged holds them to stage 4's measured counts for these seeds (the seeds are fixed, so the counts are exact), and eachFloorHarderThanTheLast adds floor 3: fewer runs finish it than floor 2, and a run that starts it finishes it less often than a run that starts floor 2 finishes that. Version 1.4 (stage 5, Task 12 fix round 1): the two floor 3 bars join the suite (spec section 7): a Beginner who reaches floor 3 reaches the Memory Leak in at least 60% of those runs, and a Student who reaches floor 3 beats it in at least 50%. They pass once floor 3 fights floor 2 strength Imp and Rats with lighter Ogre, Heisenbug, elite and Leak numbers. Version 1.5 (stage 6, Task 10): the scripted player now picks its route by the floor's seed on every floor, so floors 1 and 2 no longer play stage 4's first route and floor1And2NumbersUnchanged is gone; a new test holds that it takes both the first room ahead and a later one on floors 1 and 2, and the bars above hold the balance instead. No game number changed. With mixed routes, for these 200 seeds per difficulty: a Beginner reaches the Hydra in 127 (63.5%, bar 60%), finishes floor 1 in 199 and floor 2 in 127, and of the 127 that reach floor 3, 97 reach the Memory Leak (76.4%, bar 60%) and 62 beat it; a Student finishes floor 1 in 198 (99%), floor 2 in 123 (62.1% of those that started it) and floor 3 in 69 (56.1% of the 123 that reached it, bar 50%), so each floor is harder than the last; every run ends.
  */
 import { describe, expect, test } from 'vitest'
 import { BUGS } from '../../src/core/bugs.ts'
@@ -57,13 +57,6 @@ describe('a whole three-floor run', () => {
     expect(reached / SEEDS).toBeGreaterThanOrEqual(HYDRA_REACH_RATE)
   })
 
-  // Checks floors 1 and 2 play exactly as stage 4 measured for these seeds: Beginner reaches the Hydra in 130 of 200 (65%), Student finishes floor 1 in all 200 and floor 2 in 135 (67.5%).
-  test('floor1And2NumbersUnchanged', () => {
-    expect(beginner.filter((r) => r.reachedHydra).length).toBe(130)
-    expect(student.filter((r) => r.clearedFloor1).length).toBe(200)
-    expect(student.filter((r) => r.clearedFloor2).length).toBe(135)
-  })
-
   // Checks each floor is harder than the one before for a Student: fewer runs finish it, and a run that starts it finishes it less often than a run that starts the floor before finishes that one.
   test('eachFloorHarderThanTheLast', () => {
     const floor1 = student.filter((r) => r.clearedFloor1).length
@@ -90,6 +83,17 @@ describe('a whole three-floor run', () => {
   test('studentBeatsFloor3', () => {
     const onFloor3 = student.filter((r) => r.clearedFloor2)
     expect(onFloor3.filter((r) => r.clearedFloor3).length / onFloor3.length).toBeGreaterThanOrEqual(FLOOR_3_WIN_RATE)
+  })
+
+  // Checks the balance player picks its route by the seed on floors 1 and 2 as well as floor 3: across the 200 seeds of each difficulty it takes both the first room ahead and a later one where a floor offers a choice.
+  test('the balance player takes more than one route on floors 1 and 2 across the 200 seeds', () => {
+    for (const runs of [beginner, student]) {
+      for (const floor of [1, 2]) {
+        const picks = runs.flatMap((r) => r.choices.filter((c) => c.floor === floor && c.of > 1).map((c) => c.index))
+        expect(picks).toContain(0)
+        expect(picks.some((i) => i > 0)).toBe(true)
+      }
+    }
   })
 
   // Checks no run gets stuck: every one of the 400 ends won or lost.

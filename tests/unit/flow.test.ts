@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 2.3
+ * Version: 2.4
  * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, floor 3 and the Memory Leak, banking, settings, the perks a run starts with and buying them, and passing a typed room in a browser that can't run Python.
- * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts. Version 1.9 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one and a shuffled run with none, the shop sells them up to three, askDuck spends one only after a failed run that isn't a timeout or a blocked import and only once per run, never touching the no-hints bonus, and ducks never reach the bank or the save. Version 2.0 (stage 5, Task 10 fix): an ask carries the code its run was sent with and the typed fight keeps it, an ask with no code (an older log's) still spends its duck and keeps no code, and the next result clears it. Version 2.1 (stage 5, Task 12 fix round 1): floor 3's tuned numbers: the Leak's misses cost 4, 5, 6, and floor 3's Imp and Rats are fought at floor 2 strength. Version 2.2 (stage 6, Task 1): a new Beginner run (started with the rules marker) opens the full hint for nothing, even with no Bug Bounty, and still loses the no-hints bonus; Student pays 10; a start with no marker, as an older log holds, pays 10 on Beginner; and the first day's full hint is free with rules 2 and costs 10 without. Version 2.3 (stage 6, Task 2): walkthroughSeen adds a concept tier to the save's walkthroughsSeen once, kept sorted, on any screen and mid-run without touching the run; a tier outside 1 to 7 or one already seen returns the same state, and the list outlives the run's end.
+ * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts. Version 1.9 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one and a shuffled run with none, the shop sells them up to three, askDuck spends one only after a failed run that isn't a timeout or a blocked import and only once per run, never touching the no-hints bonus, and ducks never reach the bank or the save. Version 2.0 (stage 5, Task 10 fix): an ask carries the code its run was sent with and the typed fight keeps it, an ask with no code (an older log's) still spends its duck and keeps no code, and the next result clears it. Version 2.1 (stage 5, Task 12 fix round 1): floor 3's tuned numbers: the Leak's misses cost 4, 5, 6, and floor 3's Imp and Rats are fought at floor 2 strength. Version 2.2 (stage 6, Task 1): a new Beginner run (started with the rules marker) opens the full hint for nothing, even with no Bug Bounty, and still loses the no-hints bonus; Student pays 10; a start with no marker, as an older log holds, pays 10 on Beginner; and the first day's full hint is free with rules 2 and costs 10 without. Version 2.3 (stage 6, Task 2): walkthroughSeen adds a concept tier to the save's walkthroughsSeen once, kept sorted, on any screen and mid-run without touching the run; a tier outside 1 to 7 or one already seen returns the same state, and the list outlives the run's end. Version 2.4 (stage 6, Task 10): every floor 3 typed room, its elite as well as the Memory Leak, charges a miss its missCost in HP, the guard the balance player's floor 3 misses lean on.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -23,6 +23,7 @@ import { RULES_VERSION } from '../../src/game/actions.ts'
 import type { GameAction } from '../../src/game/actions.ts'
 import { greedyPlays } from '../support/greedyPlayer.ts'
 import { cardFace } from '../../src/core/cardText.ts'
+import { missCost } from '../../src/core/typedFight.ts'
 
 const TURN_LIMIT = 40
 
@@ -572,6 +573,23 @@ test('the leak fight charges its rising miss cost', () => {
   s = send(s, { type: 'typedResult', result: fail, nowMs: 1000 }, { type: 'typedResult', result: fail, nowMs: 2000 }, { type: 'typedResult', result: fail, nowMs: 3000 })
   expect(s.run!.hp).toBe(40 - 4 - 5 - 6)
   expect(s.typed!.misses).toBe(3)
+})
+
+// Checks every floor 3 typed room charges a miss: its elite and the Memory Leak each lower the run's HP by the fight's missCost, the guard the balance player's floor 3 misses lean on.
+test('floor 3 typed misses cost HP', () => {
+  const floor3 = onFloor3('flow-floor3-miss', { hp: 40 })
+  const typedIds = floor3.floor!.rooms.filter((r) => r.kind === 'elite' || r.kind === 'boss').map((r) => r.id)
+  expect(typedIds).toContain('f3-boss')
+  expect(typedIds.length).toBeGreaterThan(1)
+  for (const roomId of typedIds) {
+    const rooms = floor3.floor!.rooms.map((r) => (r.id === 'f3-start' ? { ...r, next: [roomId] } : r))
+    let s = send({ ...floor3, floor: { ...floor3.floor!, rooms }, roomId: 'f3-start', visited: ['f3-start'] }, { type: 'enterRoom', roomId }, { type: 'typedStart', nowMs: 0 })
+    expect(s.screen).toBe('typed')
+    const cost = missCost(s.typed!)
+    expect(cost).toBeGreaterThan(0)
+    s = send(s, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES[s.typed!.challengeIds[0]]), nowMs: 1000 })
+    expect(s.run!.hp).toBe(40 - cost)
+  }
 })
 
 // Checks floor 3 fights the plan's bugs as they are: floor 2's Imp and Rats at floor 2 strength, and the Ogre and the Heisenbug unchanged.
