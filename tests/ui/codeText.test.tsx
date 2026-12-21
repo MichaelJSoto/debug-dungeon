@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks that code marked in the game's words (hints, a bug's next move, the senior dev's notes) is drawn in the code font as code, and that every such string marks its code in pairs.
- * Decision: Version 1.0 (stage 6, Task 11): the screen audit found code set as prose, wrapping in the middle of an expression. The words mark code with backticks, which never show; a short piece of code never wraps, and a long one wraps only between its words. The content checks read the strings themselves, so a later edit that leaves a backtick open fails here.
+ * Decision: Version 1.0 (stage 6, Task 11): the screen audit found code set as prose, wrapping in the middle of an expression. The words mark code with backticks, which never show; a short piece of code never wraps, and a long one wraps only between its words. The content checks read the strings themselves, so a later edit that leaves a backtick open fails here. Version 1.1 (stage 6, Task 11 fix round 1): the length mark is gone, and the style sheet's rule for inline code is read here: a box no wider than its line that moves to the next line whole, wrapping between its words only when wider than a line.
  */
+import { readFileSync } from 'node:fs'
 import { render } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
@@ -28,12 +29,22 @@ test('CodeText draws marked code as code and drops the backticks', () => {
   expect(container.querySelector('code')).toHaveClass('inline-code')
 })
 
-// Checks a long piece of code is marked so it may wrap between its words, while a short one keeps on one line.
-test('a long piece of code may wrap between its words', () => {
+// Checks every piece of code is drawn the same way, whatever its length: the rule in the style sheet decides where it may wrap, not a count of characters.
+test('no piece of code carries a length mark', () => {
   const { container } = render(<CodeText text="Return `[part.upper() for part in parts if part != &quot;&quot;]` or `x`." />)
-  const [long, short] = container.querySelectorAll('code')
-  expect(long).toHaveAttribute('data-long')
-  expect(short).not.toHaveAttribute('data-long')
+  for (const code of container.querySelectorAll('code')) expect(code).not.toHaveAttribute('data-long')
+})
+
+// Checks inline code is a box that moves to the next line whole, may never be wider than its line, wraps between its words only when wider than a line, and breaks a single word only as the last resort, so at 360 px and text size 1.5 it never pushes a hint, a note or the page sideways.
+test('inline code moves to the next line whole and never runs past its box', () => {
+  const css = readFileSync('src/ui/components.css', 'utf8')
+  const rule = css.match(/\n\.inline-code \{[^}]*\}/)?.[0] ?? ''
+  expect(rule).toContain('display: inline-block;')
+  expect(rule).toContain('max-width: 100%;')
+  expect(rule).toContain('white-space: normal;')
+  expect(rule).toContain('overflow-wrap: anywhere;')
+  expect(rule).not.toContain('nowrap')
+  expect(css).not.toContain('.inline-code[data-long]')
 })
 
 // Checks plainWords gives the words with the backticks taken out, for anything read aloud.
