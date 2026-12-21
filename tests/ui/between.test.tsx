@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.8
+ * Version: 1.9
  * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run, whose New run starts with the owned perks and whose bank line says Warm cache's starting Bug Bounty isn't banked. The rest and walk down heal lines keep their HP pair joined so a wrap can't split it.
- * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring. Version 1.7 (stage 5, Task 8): the walk down after the Hydra has its own floor 3 note, heading, lede and "Go down to floor 3", and lands on "Floor 3 map"; a passed Hydra says it was passed; a run won at the Memory Leak names it and banks 30% for three floors. Version 1.8 (stage 6, Task 1): New run from the run end starts with the rules marker in the run log.
+ * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring. Version 1.7 (stage 5, Task 8): the walk down after the Hydra has its own floor 3 note, heading, lede and "Go down to floor 3", and lands on "Floor 3 map"; a passed Hydra says it was passed; a run won at the Memory Leak names it and banks 30% for three floors. Version 1.8 (stage 6, Task 1): New run from the run end starts with the rules marker in the run log. Version 1.9 (stage 6, Task 11): picking an offered card with the upgrade list open closes the list, so Add to deck sits under the offers; picking an upgrade keeps it open.
  */
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -157,6 +157,25 @@ test('upgrading a card from the reward marks it upgraded', async () => {
   await user.click(screen.getByRole('button', { name: 'Upgrade card' }))
   await user.click(await screen.findByRole('button', { name: 'Deck, 10 cards' }))
   expect(within(screen.getByRole('list', { name: 'Your deck' })).getByText(/upgraded/)).toBeInTheDocument()
+})
+
+// Checks that picking an offered card with the upgrade list open closes the list, so Add to deck sits right under the offers instead of below the whole upgrade grid; picking an upgrade keeps the list open, so Upgrade card sits right under it.
+test('picking an offer closes the upgrade list so Add to deck sits under the offers', async () => {
+  renderAt(onReward())
+  const user = userEvent.setup()
+  const toggle = screen.getByRole('button', { name: 'Upgrade a card instead' })
+  await user.click(toggle)
+  const upgrade = within(screen.getByRole('group', { name: 'Cards you can upgrade' })).getAllByRole('button')[0]
+  await user.click(upgrade)
+  expect(screen.getByRole('group', { name: 'Cards you can upgrade' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Upgrade card' })).toBeInTheDocument()
+  const offer = within(screen.getByRole('group', { name: 'Cards on offer' })).getAllByRole('button')[0]
+  await user.click(offer)
+  expect(offer).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByRole('group', { name: 'Cards you can upgrade' })).toBeNull()
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.getByRole('button', { name: 'Add to deck' })).toBeInTheDocument()
+  expect(offer).toHaveFocus()
 })
 
 // Checks every card in an upgrade list says what it does now and what it will do, in the reward and the shop, even when the player is short.
