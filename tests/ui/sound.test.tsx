@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-17
- * Version: 1.2
+ * Date: 2026-12-21
+ * Version: 1.3
  * Intent: Checks sound through the real screens: nothing loads before the first press, the sound switch silences everything and makes no audio context until it is turned on, a hidden page suspends, Settings shows Sound and Volume as native controls and plays one sample on a change, a skipped fight playback plays none of its queued sounds, the tests ticking in, a purchase and a won fight each play their effect, resting and the walk down to floor 2 play the heal chirp only when they heal, a won fight plays its flourish once on the bug report and never again on the screens after it, a context a touch phone keeps suspended is resumed again inside every later press until it runs, and a browser with no audio or one that refuses to resume stays silent and keeps its controls.
- * Decision: The app is given a fake sound loader whose player records every call, so each test reads exactly which effects were asked for and when. The tests for a browser without audio, and for a phone whose context stays suspended, use the real loader and the real player over a stubbed AudioContext instead, since the presses that wake the context sit in the real loader. Presses there are fired with fireEvent, one at a time, so a resume counted right after a press is one the press made itself, as Safari needs.
+ * Decision: The app is given a fake sound loader whose player records every call, so each test reads exactly which effects were asked for and when. The tests for a browser without audio, and for a phone whose context stays suspended, use the real loader and the real player over a stubbed AudioContext instead, since the presses that wake the context sit in the real loader. Presses there are fired with fireEvent, one at a time, so a resume counted right after a press is one the press made itself, as Safari needs. Version 1.3 (stage 6, Task 8): a context that has run and is then interrupted or suspended while the page shows, as a phone call does on an iPhone, is resumed inside the next press and the presses are let go once it runs; one that stops while the page is hidden adds no listeners, and showing the page resumes it through the visibility path. A fake context that fires statechange stands in for the real one.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -338,6 +338,85 @@ test('a context a touch phone keeps suspended is resumed inside every later pres
   fireEvent.keyDown(document.body)
   expect(ctx.resumes).toBe(after)
   expect(SleepyContext.made).toHaveLength(1)
+})
+
+/** A fake audio context that runs on its first resume and that a test can knock out of running, as a phone call, Siri or another app's audio does on an iPhone, telling its listeners as a real one does. */
+class CallContext extends EventTarget {
+  static made: CallContext[] = []
+  state = 'suspended'
+  resumes = 0
+  currentTime = 0
+  // Keeps every context made, so the test can read it.
+  constructor() {
+    super()
+    CallContext.made.push(this)
+  }
+  // Counts the resume and runs, telling the listeners when the state changes.
+  resume() {
+    this.resumes++
+    this.moveTo('running')
+    return Promise.resolve()
+  }
+  // Suspends the context.
+  suspend() {
+    this.moveTo('suspended')
+    return Promise.resolve()
+  }
+  // Moves to a state and fires statechange when it changed, as the browser does.
+  moveTo(state: string) {
+    if (this.state === state) return
+    this.state = state
+    this.dispatchEvent(new Event('statechange'))
+  }
+}
+
+// Counts the resumes a list of presses makes, one press at a time.
+function resumesFrom(ctx: CallContext, presses: ((el: HTMLElement) => boolean)[]): number {
+  const before = ctx.resumes
+  for (const press of presses) press(document.body)
+  return ctx.resumes - before
+}
+
+// Checks a context that has run and is then interrupted while the page shows is resumed inside the next press, and the presses are let go again once it runs.
+test('a context a call interrupts is resumed inside the next press, then left alone', async () => {
+  CallContext.made = []
+  vi.stubGlobal('AudioContext', CallContext)
+  render(<App storage={memoryStorage()} arena={arena} />)
+  fireEvent.pointerDown(document.body)
+  expect(CallContext.made).toHaveLength(1)
+  const ctx = CallContext.made[0]
+  await act(() => new Promise((r) => setTimeout(r, 50)))
+  expect(ctx.state).toBe('running')
+  resumesFrom(ctx, [fireEvent.pointerUp])
+  expect(resumesFrom(ctx, [fireEvent.pointerUp, fireEvent.click, fireEvent.keyDown])).toBe(0)
+  for (const state of ['interrupted', 'suspended']) {
+    ctx.moveTo(state)
+    expect(resumesFrom(ctx, [fireEvent.pointerUp])).toBe(1)
+    expect(ctx.state).toBe('running')
+    expect(resumesFrom(ctx, [fireEvent.pointerUp, fireEvent.touchEnd, fireEvent.click, fireEvent.keyDown])).toBe(0)
+  }
+  expect(CallContext.made).toHaveLength(1)
+})
+
+// Checks a context that stops running while the page is hidden adds no press listeners, since showing the page again resumes it through the visibility path.
+test('a context that stops while the page is hidden waits for the page to show', async () => {
+  CallContext.made = []
+  vi.stubGlobal('AudioContext', CallContext)
+  render(<App storage={memoryStorage()} arena={arena} />)
+  fireEvent.pointerDown(document.body)
+  const ctx = CallContext.made[0]
+  await act(() => new Promise((r) => setTimeout(r, 50)))
+  resumesFrom(ctx, [fireEvent.pointerUp])
+  Object.defineProperty(document, 'hidden', { value: true, configurable: true })
+  act(() => void document.dispatchEvent(new Event('visibilitychange')))
+  expect(ctx.state).toBe('suspended')
+  ctx.moveTo('interrupted')
+  expect(resumesFrom(ctx, [fireEvent.pointerUp, fireEvent.click, fireEvent.keyDown])).toBe(0)
+  Object.defineProperty(document, 'hidden', { value: false, configurable: true })
+  act(() => void document.dispatchEvent(new Event('visibilitychange')))
+  expect(ctx.resumes).toBeGreaterThan(1)
+  expect(ctx.state).toBe('running')
+  expect(resumesFrom(ctx, [fireEvent.pointerUp, fireEvent.click, fireEvent.keyDown])).toBe(0)
 })
 
 // Checks a game with sound off makes no audio context on a press, and the Settings press that turns sound on makes one and resumes it.

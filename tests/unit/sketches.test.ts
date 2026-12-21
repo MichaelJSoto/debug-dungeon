@@ -1,14 +1,18 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.4
+ * Date: 2026-12-21
+ * Version: 1.5
  * Intent: Checks that every bug and the senior dev have a sketch that fits the 256 by 256 drawing box and has googly eyes, two to a face, and that the floor 2 and floor 3 card bug sketches keep to their briefs.
- * Decision: The box check works out each shape's real edges (an ellipse's width, a circle's radius), so a shape that pokes out of the box fails even when its center is inside. The eye rule counts two to a face, so the Hydra's three heads have six eyes and every other bug has two. Version 1.2 (stage 5): the Ogre holds a pile of plates and the Heisenbug is dashed and faint everywhere but its eyes. Version 1.3 (stage 5, Task 7): floor 3's typed bugs keep to spec section 3: the Recursion Wraith is three ghosts, each smaller than the last, with a face each; the Boilerplate Golem is a stack of five rectangles; the Dangling File Ghost is a page with a folded corner under a sheet; the Memory Leak is a blob with drips and a water line across it. Version 1.4 (stage 5, Task 10): the Rubber Duck's small sketch fits the same box, in profile with one googly eye, and never uses the accent.
+ * Decision: The box check works out each shape's real edges (an ellipse's width, a circle's radius), so a shape that pokes out of the box fails even when its center is inside. The eye rule counts two to a face, so the Hydra's three heads have six eyes and every other bug has two. Version 1.2 (stage 5): the Ogre holds a pile of plates and the Heisenbug is dashed and faint everywhere but its eyes. Version 1.3 (stage 5, Task 7): floor 3's typed bugs keep to spec section 3: the Recursion Wraith is three ghosts, each smaller than the last, with a face each; the Boilerplate Golem is a stack of five rectangles; the Dangling File Ghost is a page with a folded corner under a sheet; the Memory Leak is a blob with drips and a water line across it. Version 1.4 (stage 5, Task 10): the Rubber Duck's small sketch fits the same box, in profile with one googly eye, and never uses the accent. Version 1.5 (stage 6, Task 8): the shared pencil, SKETCH_OPTIONS, is the arena's own, the arena's canvas drawing starts from it, and the shape drawing still draws the Duck to the byte as it did before it took the shared settings.
  */
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { DUCK_SKETCH, SKETCHES, SKETCH_SIZE, sketchBounds } from '../../src/arena/sketches.ts'
 import type { SketchShape } from '../../src/arena/sketches.ts'
 import { BUGS, TYPED_BUGS } from '../../src/core/bugs.ts'
+import { SKETCH_OPTIONS, drawShape, sketchGenerator } from '../../src/screens/typed/sketchPaths.ts'
 
 const SUBJECTS = [...Object.keys(BUGS), ...Object.keys(TYPED_BUGS), 'seniorDev'] as (keyof typeof SKETCHES)[]
 
@@ -165,4 +169,19 @@ test('the Rubber Duck sketch fits the box with one eye and no accent', () => {
   }
   const eye = DUCK_SKETCH.find((s) => s.kind === 'eye')!
   expect(eye.kind === 'eye' && eye.x).toBeGreaterThan(SKETCH_SIZE / 2)
+})
+
+// Checks the shared sketch settings are the arena's pencil: the wobble, the bow and the line weight every sketch draws with.
+test("SKETCH_OPTIONS holds the arena's pencil", () => {
+  expect(SKETCH_OPTIONS).toEqual({ roughness: 1.4, bowing: 1.2, strokeWidth: 2.5 })
+  const arena = readFileSync(join(import.meta.dirname, '../../src/arena/drawSketch.ts'), 'utf8')
+  expect(arena).toContain('...SKETCH_OPTIONS')
+})
+
+// Checks the shape drawing still draws the Duck exactly as it did before it took the shared settings: the fingerprint is of the paths as they stood on Dec 21, before the change.
+test('drawShape draws the Duck with the same paths as before', () => {
+  const generator = sketchGenerator()
+  const paths = DUCK_SKETCH.flatMap((shape, place) => drawShape(generator, shape, place))
+  const text = paths.map((path) => `${path.kind} ${path.d}`).join('\n')
+  expect(`${paths.length} ${createHash('sha256').update(text).digest('hex')}`).toBe('13 a2231456b19381730becb48debed451d2aefcfeb9b380a2ed7450d4d9d857a90')
 })

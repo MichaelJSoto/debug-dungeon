@@ -1,14 +1,15 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.1
+ * Date: 2026-12-21
+ * Version: 1.2
  * Intent: Draws a sketch onto a canvas as wobbly pencil lines with Rough.js, in the current palette.
- * Decision: The seed fixes the wobble, so the same seed draws the same picture and a new seed redraws it slightly differently; the arena uses that as the hit wobble. The sketch box is scaled to the canvas, so the arena can draw at twice the size for sharp lines on high density screens. Version 1.1 (stage 5): a dashed shape draws in the softer ink with a dashed outline and a sparser dashed hatch, which is how the Heisenbug looks half there; eyes are never dashed.
+ * Decision: The seed fixes the wobble, so the same seed draws the same picture and a new seed redraws it slightly differently; the arena uses that as the hit wobble. The sketch box is scaled to the canvas, so the arena can draw at twice the size for sharp lines on high density screens. Version 1.1 (stage 5): a dashed shape draws in the softer ink with a dashed outline and a sparser dashed hatch, which is how the Heisenbug looks half there; eyes are never dashed. Version 1.2 (stage 6, Task 8): the pencil's wobble, bow and line weight come from SKETCH_OPTIONS, the one copy the screens' small sketches use too, so the arena and those sketches can't drift apart.
  */
 import * as roughModule from 'roughjs'
 import type { RoughCanvas } from 'roughjs/bin/canvas.js'
 import type { Config } from 'roughjs/bin/core.js'
 import type { Palette } from '../ui/tokens.ts'
+import { SKETCH_OPTIONS } from '../screens/typed/sketchPaths.ts'
 import { SKETCH_SIZE } from './sketches.ts'
 import type { SketchShape } from './sketches.ts'
 
@@ -54,7 +55,7 @@ export function drawSketch(canvas: HTMLCanvasElement, shapes: SketchShape[], pal
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
   const rc = rough.canvas(canvas)
   shapes.forEach((shape, i) => {
-    const base = { seed: seed + i + 1, stroke: palette.ink, strokeWidth: 2.5, roughness: 1.4, bowing: 1.2 }
+    const base = { ...SKETCH_OPTIONS, seed: seed + i + 1, stroke: palette.ink }
     if (shape.kind === 'eye') {
       rc.circle(shape.x, shape.y, shape.r * 2, { ...base, fill: palette.paper, fillStyle: 'solid' })
       rc.circle(shape.x + shape.r * 0.3, shape.y + shape.r * 0.2, shape.r, { ...base, roughness: 0.6, fill: palette.ink, fillStyle: 'solid' })

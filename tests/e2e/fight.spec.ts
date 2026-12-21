@@ -1,13 +1,24 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.3
- * Intent: Checks the card fight screen in a real browser on laptop, tablet and phone sizes: the layout fits, the arena draws, a turn plays out, and a screenshot is kept of each; with the Linter perk, the taller bug header still leaves a card and End turn on screen.
- * Decision: The fight test page opens the real app on the tutorial's moth fight, so these checks run through the real game flow, the real Phaser arena and the site's Content Security Policy. The fight screen now loads on its own after the page, so a key press waits for the moth's note and a playable card first; a player can't press before the screen is there, and a press sent earlier would be lost.
+ * Date: 2026-12-21
+ * Version: 1.4
+ * Intent: Checks the card fight screen in a real browser on laptop, tablet and phone sizes: the layout fits, the arena draws, a turn plays out, and a screenshot is kept of each; with the Linter perk, the taller bug header still leaves a card and End turn on screen; and the UnboundLocalError word that floats over the bug fits the arena on a 360 px phone.
+ * Decision: The fight test page opens the real app on the tutorial's moth fight, so these checks run through the real game flow, the real Phaser arena and the site's Content Security Policy. The fight screen now loads on its own after the page, so a key press waits for the moth's note and a playable card first; a player can't press before the screen is there, and a press sent earlier would be lost. Version 1.4 (stage 6, Task 8): the UnboundLocalError word is drawn on the arena's canvas, which clips anything past its edges, so it is measured from the box the arena writes on its canvas in a test build, turned into page pixels by the canvas's own place on the page. It runs on the two phone projects, Chrome and Safari's WebKit, at 360 by 640, where the arena is smallest, plain and with the Linter's taller header, at text size 1 and 1.5. The iPhone project runs only that check from this file; the rest of the fight is checked in Chrome at every size.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { saveShot } from './support/shots.ts'
+
+/** The error word's check, the one test in this file the iPhone project runs. */
+const ERROR_WORD_TEST = 'the UnboundLocalError line fits at 360 px'
+
+/** The phone projects, one in Chrome and one in Safari's WebKit, which measure the error word. */
+const PHONE_PROJECTS = ['phone', 'webkit-phone']
+
+// Leaves every test but the error word's check to the Chrome projects; the iPhone project is here for that one measurement.
+test.beforeEach(async ({ browserName }, testInfo) => {
+  test.skip(browserName === 'webkit' && testInfo.title !== ERROR_WORD_TEST, 'The iPhone project only measures the error word in this file.')
+})
 
 // Checks the fight fits the screen, draws the arena, shows at most one accent and passes an axe check.
 test('the moth fight fits the screen and passes an axe check', async ({ page }) => {
@@ -126,4 +137,45 @@ test('the fight in the after hours theme passes an axe check', async ({ page }) 
   const results = await new AxeBuilder({ page }).analyze()
   expect(results.violations.map((v) => v.id)).toEqual([])
   await saveShot(page, 'fight-after-hours')
+})
+
+/** The fights the error word is measured in: plain and with the Linter's taller header, at text size 1 and 1.5. */
+const ERROR_WORD_LOOKS = ['', 'scale=1.5', 'linter', 'linter&scale=1.5']
+
+// Checks the UnboundLocalError word floats wholly inside the arena's canvas, which would clip it, and inside the page, with no sideways scroll, on a 360 by 640 phone.
+test(ERROR_WORD_TEST, async ({ page }) => {
+  test.skip(!PHONE_PROJECTS.includes(test.info().project.name), 'The phone in Chrome and the iPhone in WebKit cover both engines a phone uses.')
+  await page.setViewportSize({ width: 360, height: 640 })
+  for (const look of ERROR_WORD_LOOKS) {
+    const name = `at 360 by 640${look === '' ? '' : ` with ${look}`}`
+    await page.goto(`/tests/e2e/fight.html?${look}`)
+    const canvas = page.locator('.arena canvas')
+    await expect(canvas).toHaveCount(1)
+    await page.evaluate(() => document.fonts.load('34px "Patrick Hand"').then(() => undefined))
+    await page.waitForFunction(() => window.fightArenas.length > 0)
+    await page.evaluate(() => {
+      for (const arena of window.fightArenas) arena.send({ kind: 'step', step: { kind: 'nameError', line: null, local: true, ms: 200, say: '' } })
+    })
+    await expect(canvas, `the error word's box ${name}`).toHaveAttribute('data-float', /UnboundLocalError/)
+    // Turns the box the arena wrote, in game pixels, into page pixels by the canvas's place and size on the page.
+    const seen = await canvas.evaluate((el: HTMLCanvasElement) => {
+      const box = JSON.parse(el.dataset.float!) as { x: number; y: number; width: number; height: number }
+      const rect = el.getBoundingClientRect()
+      const across = rect.width / el.width
+      const down = rect.height / el.height
+      return {
+        canvas: { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom },
+        word: { left: rect.left + box.x * across, right: rect.left + (box.x + box.width) * across, top: rect.top + box.y * down, bottom: rect.top + (box.y + box.height) * down },
+        width: innerWidth,
+        scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      }
+    })
+    expect(seen.word.left, `the error word's left edge inside the arena ${name}`).toBeGreaterThanOrEqual(seen.canvas.left)
+    expect(seen.word.right, `the error word's right edge inside the arena ${name}`).toBeLessThanOrEqual(seen.canvas.right)
+    expect(seen.word.top, `the error word's top inside the arena ${name}`).toBeGreaterThanOrEqual(seen.canvas.top)
+    expect(seen.word.bottom, `the error word's bottom inside the arena ${name}`).toBeLessThanOrEqual(seen.canvas.bottom)
+    expect(seen.word.left, `the error word on the page ${name}`).toBeGreaterThanOrEqual(0)
+    expect(seen.word.right, `the error word on the page ${name}`).toBeLessThanOrEqual(seen.width)
+    expect(seen.scroll, `no sideways scroll ${name}`).toBeLessThanOrEqual(0)
+  }
 })
