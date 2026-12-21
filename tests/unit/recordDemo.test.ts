@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.3
+ * Version: 1.4
  * Intent: Checks the demo recorder turns the recorded fight into a README clip of at most 12 seconds, 800 px wide, with no metadata, and that the clip in docs/media is that clip.
- * Decision: Only the clip settings are tested here; the recording itself needs a browser, so it runs where Playwright's browsers are installed. Version 1.2 (stage 6, Task 12): the recorder has a second clip, a typed round, picked by the typed argument; it is held to 15 seconds and the same 3 MB, the moth clip's ffmpeg arguments are checked to be exactly what they were, and the typed clip's GIF gets the same width, size and metadata check as soon as it is in docs/media. Version 1.3 (stage 6, Task 12 fix round 1): the typed clip is cut from beats, each marked reading or action; reading beats are checked to play at normal speed and action beats to share the smallest speed-up that fits the clip in 15 seconds, with reading cut back in step only when it would crowd out the action. Vite is checked to start through node itself, never through npx, which Windows can't start without a shell. The typed clip's GIF check shows as skipped, not passed, until that GIF has been recorded.
+ * Decision: Only the clip settings are tested here; the recording itself needs a browser, so it runs where Playwright's browsers are installed. Version 1.2 (stage 6, Task 12): the recorder has a second clip, a typed round, picked by the typed argument; it is held to 15 seconds and the same 3 MB, the moth clip's ffmpeg arguments are checked to be exactly what they were, and the typed clip's GIF gets the same width, size and metadata check as soon as it is in docs/media. Version 1.3 (stage 6, Task 12 fix round 1): the typed clip is cut from beats, each marked reading or action; reading beats are checked to play at normal speed and action beats to share the smallest speed-up that fits the clip in 15 seconds, with reading cut back in step only when it would crowd out the action. Vite is checked to start through node itself, never through npx, which Windows can't start without a shell. The typed clip's GIF check shows as skipped, not passed, until that GIF has been recorded. Version 1.4 (stage 6, Task 12 fix round 2): only the typed clip's check may skip; the moth clip is in the repo already, so a missing demo.gif fails.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -177,13 +177,13 @@ function gifExtensions(gif: Buffer): { comments: number; apps: string[] } {
 
 /** Each README clip's GIF; the typed clip is checked once it has been recorded into docs/media. */
 const GIFS = [
-  { name: 'moth', url: new URL('../../docs/media/demo.gif', import.meta.url) },
-  { name: 'typed', url: new URL('../../docs/media/demo-typed.gif', import.meta.url) },
+  { name: 'moth', url: new URL('../../docs/media/demo.gif', import.meta.url), optional: false },
+  { name: 'typed', url: new URL('../../docs/media/demo-typed.gif', import.meta.url), optional: true },
 ] as const
 
-// Checks each README clip is 800 px wide, under 3 MB, and carries only the standard loop block, with no comments or tool names; a clip not yet recorded shows as skipped.
-for (const { name, url } of GIFS) {
-  test.skipIf(!existsSync(url))(`the README ${name} clip is 800 px wide, under 3 MB and has no metadata`, () => {
+// Checks each README clip is 800 px wide, under 3 MB, and carries only the standard loop block, with no comments or tool names; the typed clip, until it has been recorded, shows as skipped.
+for (const { name, url, optional } of GIFS) {
+  test.skipIf(optional && !existsSync(url))(`the README ${name} clip is 800 px wide, under 3 MB and has no metadata`, () => {
     const gif = readFileSync(url)
     expect(gif.subarray(0, 6).toString('latin1')).toBe('GIF89a')
     expect(gif.readUInt16LE(6)).toBe(800)
