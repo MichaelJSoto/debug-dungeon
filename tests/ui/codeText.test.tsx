@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks that code marked in the game's words (hints, a bug's next move, the senior dev's notes) is drawn in the code font as code, and that every such string marks its code in pairs.
- * Decision: Version 1.0 (stage 6, Task 11): the screen audit found code set as prose, wrapping in the middle of an expression. The words mark code with backticks, which never show; a short piece of code never wraps, and a long one wraps only between its words. The content checks read the strings themselves, so a later edit that leaves a backtick open fails here. Version 1.1 (stage 6, Task 11 fix round 1): the length mark is gone, and the style sheet's rule for inline code is read here: a box no wider than its line that moves to the next line whole, wrapping between its words only when wider than a line. Version 1.2 (stage 6, Task 11 fix round 2): a long piece offers a break after a call's opening bracket and after a dot before a name, through the helper The Repo's examples use, and the punctuation straight after a piece stays on its line; both are checked on the markup, with the text read aloud unchanged.
+ * Decision: Version 1.0 (stage 6, Task 11): the screen audit found code set as prose, wrapping in the middle of an expression. The words mark code with backticks, which never show; a short piece of code never wraps, and a long one wraps only between its words. The content checks read the strings themselves, so a later edit that leaves a backtick open fails here. Version 1.1 (stage 6, Task 11 fix round 1): the length mark is gone, and the style sheet's rule for inline code is read here: a box no wider than its line that moves to the next line whole, wrapping between its words only when wider than a line. Version 1.2 (stage 6, Task 11 fix round 2): a long piece offers a break after a call's opening bracket and after a dot before a name, through the helper The Repo's examples use, and the punctuation straight after a piece stays on its line; both are checked on the markup, with the text read aloud unchanged. Version 1.3 (stage 6, Task 11 fix round 3): the span that kept punctuation on its code piece's line is gone, since it pushed the punctuation past the line's edge when the piece filled a line, so the check now makes sure punctuation after a piece is plain text beside it.
  */
 import { readFileSync } from 'node:fs'
 import { render } from '@testing-library/react'
@@ -61,16 +61,13 @@ test('long code offers a break after a call opens and after a dot before a name'
   expect(container.textContent).toBe('Use kept.append(head) and int() and round(3.5) and print("a.b(c").')
 })
 
-// Checks a code piece and the punctuation straight after it share a span that never wraps, so a full stop or comma never starts a line alone; the code inside still wraps on its own, and the span adds no character.
-test('punctuation after code stays on its line', () => {
+// Checks punctuation after a piece of code is plain text beside it, with no span that never wraps: a piece that fills a whole line at 360 px and text size 1.5 would push a full stop held to it past the line's edge, which is worse than the full stop wrapping to the next line.
+test('punctuation after code is plain text that may wrap', () => {
   const { container } = render(<CodeText text="Try `x`. Then `y`), `z` and `w`" />)
-  const runs = [...container.querySelectorAll('.code-run')]
-  expect(runs.map((r) => r.textContent)).toEqual(['x.', 'y),'])
-  for (const run of runs) expect(run.firstElementChild).toHaveClass('inline-code')
-  expect([...container.querySelectorAll('code')].map((c) => c.parentElement!.classList.contains('code-run'))).toEqual([true, true, false, false])
+  expect(container.querySelector('.code-run')).toBeNull()
+  for (const code of container.querySelectorAll('code')) expect(code.parentElement).toBe(container)
   expect(container.textContent).toBe('Try x. Then y), z and w')
-  const css = readFileSync('src/ui/components.css', 'utf8')
-  expect(css.match(/\n\.code-run \{[^}]*\}/)?.[0] ?? '').toContain('white-space: nowrap;')
+  expect(readFileSync('src/ui/components.css', 'utf8')).not.toMatch(/\.code-run \{/)
 })
 
 // Checks plainWords gives the words with the backticks taken out, for anything read aloud.

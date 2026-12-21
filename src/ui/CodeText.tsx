@@ -1,15 +1,12 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.2
+ * Version: 1.3
  * Intent: Draws the game's words with the code in them set as code: a hint, a bug's next move or a senior dev note whose code is marked with backticks.
- * Decision: Version 1.0 (stage 6, Task 11): the screen audit found code set as prose, running into sentences and wrapping in the middle of an expression ("10 / < 10"). The words mark their code with a pair of backticks, which never show; each marked piece is a code element in the code font at the text's own size, so code is never smaller than the words around it. A piece of up to 24 characters (a reference card's line) never wraps; a longer one wraps only between its words, so it can't push the page sideways on a phone. Anything read aloud takes plainWords, the same words with the backticks taken out. Version 1.1 (stage 6, Task 11 fix round 1): a piece of 16 to 24 characters kept on one line still ran past its box at 360 px and text size 1.5, where a line holds about 15 characters of code, so the count is gone; every piece is drawn the same and the style sheet decides: a piece moves to the next line whole, and wraps between its words only when it is wider than a whole line. Version 1.2 (stage 6, Task 11 fix round 2): a piece wider than a line, such as kept.append(head) at 360 px and text size 1.5, broke at whatever character filled the line, so the pieces now offer the break points The Repo's examples use, from one shared helper, withBreaks: a <wbr> after a call's opening bracket and after a dot before a name, never inside a string; the style sheet's anywhere break stays as the last resort. A <wbr> adds no character, so a screen reader still reads the piece as one. A full stop, comma or closing bracket straight after a piece shares a span with it that never wraps, so it never starts a line alone; the piece inside still wraps on its own.
+ * Decision: Version 1.0 (stage 6, Task 11): the screen audit found code set as prose, running into sentences and wrapping in the middle of an expression ("10 / < 10"). The words mark their code with a pair of backticks, which never show; each marked piece is a code element in the code font at the text's own size, so code is never smaller than the words around it. A piece of up to 24 characters (a reference card's line) never wraps; a longer one wraps only between its words, so it can't push the page sideways on a phone. Anything read aloud takes plainWords, the same words with the backticks taken out. Version 1.1 (stage 6, Task 11 fix round 1): a piece of 16 to 24 characters kept on one line still ran past its box at 360 px and text size 1.5, where a line holds about 15 characters of code, so the count is gone; every piece is drawn the same and the style sheet decides: a piece moves to the next line whole, and wraps between its words only when it is wider than a whole line. Version 1.2 (stage 6, Task 11 fix round 2): a piece wider than a line, such as kept.append(head) at 360 px and text size 1.5, broke at whatever character filled the line, so the pieces now offer the break points The Repo's examples use, from one shared helper, withBreaks: a <wbr> after a call's opening bracket and after a dot before a name, never inside a string; the style sheet's anywhere break stays as the last resort. A <wbr> adds no character, so a screen reader still reads the piece as one. A full stop, comma or closing bracket straight after a piece shares a span with it that never wraps, so it never starts a line alone; the piece inside still wraps on its own. Version 1.3 (stage 6, Task 11 fix round 3): that span is gone. A piece that fills a whole line at 360 px and text size 1.5, as in the Ghost's, the Wraith's, the Toad's and the Memory Leak's full hints, pushed the full stop or comma held to it past the line's edge, which is worse than the punctuation now and then starting the next line; punctuation after a piece is plain text again.
  */
 import { Fragment } from 'react'
 import type { ReactNode } from 'react'
-
-/** The punctuation that stays on the line of the code piece it follows. */
-const TRAILING = /^[.,:;!?)]+/
 
 // Gives the words with their code marks taken out, for anything read aloud or compared as plain text.
 export function plainWords(text: string): string {
@@ -41,32 +38,19 @@ export function withBreaks(code: string): ReactNode[] {
   return parts
 }
 
-// Renders words with each backticked piece as code; the odd pieces of a split on backticks are the code. Any punctuation that opens the words after a piece joins it in a span that never wraps.
+// Renders words with each backticked piece as code; the odd pieces of a split on backticks are the code.
 export function CodeText({ text }: { text: string }) {
-  const pieces = text.split('`')
-  const out: ReactNode[] = []
-  let carried = 0
-  pieces.forEach((piece, i) => {
-    if (i % 2 === 0) {
-      out.push(<Fragment key={i}>{piece.slice(carried)}</Fragment>)
-      carried = 0
-      return
-    }
-    const code = (
-      <code key={i} className="inline-code">
-        {withBreaks(piece)}
-      </code>
-    )
-    const trailing = TRAILING.exec(pieces[i + 1] ?? '')?.[0] ?? ''
-    carried = trailing.length
-    out.push(
-      trailing === '' ? code : (
-        <span key={i} className="code-run">
-          {code}
-          {trailing}
-        </span>
-      ),
-    )
-  })
-  return <>{out}</>
+  return (
+    <>
+      {text.split('`').map((piece, i) =>
+        i % 2 === 0 ? (
+          <Fragment key={i}>{piece}</Fragment>
+        ) : (
+          <code key={i} className="inline-code">
+            {withBreaks(piece)}
+          </code>
+        ),
+      )}
+    </>
+  )
 }
