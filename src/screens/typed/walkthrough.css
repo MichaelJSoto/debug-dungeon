@@ -1,0 +1,152 @@
+/*
+ * Programmer: Michael Soto
+ * Date: 2026-12-21
+ * Version: 1.0
+ * Intent: The walkthrough panel's look: the heading and step count, tier 7's part tabs, the code so far with its new lines marked, the step's words, what the code prints, the moves and the quiet row of other walkthroughs.
+ * Decision: Loads only with the panel, so none of it counts toward the first screen's CSS. The panel is a sticky note like the first day's notes and reuses their signature row, so the two read as one family. Every color is a palette variable, so the paper, after hours and high contrast looks need nothing extra. A new line is marked three ways: a pencil bar down its left edge, a faint ink wash and the word "new" in the soft ink, so the mark never rests on color; the word sits in a gutter of its own so the code never shifts as a line turns new or old, and it is left out of a copy. Code is the code font at the size The Repo's reference cards use, and a line never wraps: 24 characters plus the gutter fit the note at 360 pixels at the base text size, and at larger sizes the block scrolls sideways rather than break a line, which in Python could read as a new indent. Tier 7's tabs are marked by a thick ink bar and bold words, not color. A step fades in over the base time, opacity only, so nothing moves; the global reduced motion rule stops the fade, and the panel leaves its class off there too.
+ */
+
+.walkthrough {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.walkthrough p,
+.walkthrough figure {
+  margin: 0;
+}
+
+.walkthrough-heading {
+  margin: 0;
+  font-size: 1.222rem;
+}
+
+/* One step's count, code, words and output, faded in as a whole. */
+.walkthrough-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.walkthrough-step-in {
+  animation: walkthrough-in var(--base) var(--ease);
+}
+
+@keyframes walkthrough-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.walkthrough-count {
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+/* The code so far: a gutter for the "new" word, then the line exactly as typed. */
+.walkthrough-block {
+  margin: 0;
+  overflow-x: auto;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.walkthrough-line {
+  display: grid;
+  grid-template-columns: 2.1rem max-content;
+  align-items: baseline;
+  min-height: 1.5em;
+}
+
+.walkthrough-line[data-new] {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+
+.walkthrough-new {
+  grid-column: 1;
+  padding-left: 0.4rem;
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  color: var(--ink-soft);
+  user-select: none;
+}
+
+.walkthrough-code {
+  grid-column: 2;
+  font-size: inherit;
+  white-space: pre;
+}
+
+/* What the final code prints, quoted with a pencil rule like the Duck's quote. */
+.walkthrough-output figcaption {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+.walkthrough-output pre {
+  margin: 0.25rem 0 0;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  border-left: 3px solid var(--line);
+  font-size: 0.95rem;
+  white-space: pre-wrap;
+}
+
+/* Tier 7's parts: underlined words, the picked one bold over a thick ink bar. */
+.walkthrough-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.walkthrough-tab {
+  min-height: var(--target);
+  min-width: var(--target);
+  margin-bottom: -1px;
+  padding: 0.45rem 0.25rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color var(--fast) var(--ease);
+}
+
+.walkthrough-tab:hover {
+  border-bottom-color: var(--line);
+}
+
+.walkthrough-tab[aria-selected='true'] {
+  border-bottom-color: var(--ink);
+  font-weight: 700;
+}
+
+.walkthrough-moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+/* The quiet row of other tiers, set off by a dashed rule. */
+.walkthrough-others {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  padding-top: 0.25rem;
+  border-top: 1px dashed var(--line);
+}
+
+.walkthrough-others p {
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.walkthrough-others .btn-quiet {
+  align-self: center;
+}
