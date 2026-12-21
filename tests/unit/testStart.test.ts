@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.4
+ * Version: 1.5
  * Intent: Checks the test-only start helper: a test build opens the screen the address asks for, with any perks it names and on floor 2 or floor 3 when it asks, and any other build ignores the address.
- * Decision: The production check runs the helper with the production mode string, the same value Vite puts in the game players get, so a player's address can never skip ahead. Version 1.3 (stage 5, Task 8): ?floor=3 takes the seeded run down the stairs twice, so the browser checks can open floor 3's map and the Memory Leak; any other value still leaves the run on floor 1. Version 1.4 (stage 6, Task 1): a test build starts its seeded run and its first day with the rules marker, so the first day's full hint is free and the seeded Student run's costs 10.
+ * Decision: The production check runs the helper with the production mode string, the same value Vite puts in the game players get, so a player's address can never skip ahead. Version 1.3 (stage 5, Task 8): ?floor=3 takes the seeded run down the stairs twice, so the browser checks can open floor 3's map and the Memory Leak; any other value still leaves the run on floor 1. Version 1.4 (stage 6, Task 1): a test build starts its seeded run and its first day with the rules marker, so the first day's full hint is free and the seeded Student run's costs 10. Version 1.5 (stage 6, Task 5): ?difficulty=beginner starts the seeded run on Beginner, so the browser checks can open a typed round with its walkthrough; any other value leaves it on Student.
  */
 import { expect, test } from 'vitest'
 import { testStart } from '../../src/app/testStart.ts'
@@ -82,4 +82,13 @@ test('a floor parameter other than 2 or 3 leaves the run on floor 1', () => {
 test('a test build starts runs with the rules marker', () => {
   expect(testStart('?seed=e2e-screens', 'test', structuredClone(DEFAULT_SAVE))!.run!.fullHintCost).toBe(10)
   expect(testStart('?tutorial', 'test', structuredClone(DEFAULT_SAVE))!.run!.fullHintCost).toBe(0)
+})
+
+// Checks a difficulty parameter of beginner starts the seeded run on Beginner, with its free full hint, so the browser checks can open the Hydra with its walkthrough; any other value keeps Student.
+test('a difficulty parameter of beginner starts the seeded run on Beginner', () => {
+  const hydra = testStart('?seed=e2e-screens&floor=2&room=f2-boss&difficulty=beginner', 'test', structuredClone(DEFAULT_SAVE))!
+  expect(hydra.screen).toBe('typed')
+  expect(hydra.run!.difficulty).toBe('beginner')
+  expect(hydra.run!.fullHintCost).toBe(0)
+  expect(testStart('?seed=e2e-screens&difficulty=expert', 'test', structuredClone(DEFAULT_SAVE))!.run!.difficulty).toBe('student')
 })

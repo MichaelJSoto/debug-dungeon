@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-20
- * Version: 1.9
+ * Date: 2026-12-21
+ * Version: 2.0
  * Intent: Checks the typed round screen in a real browser: real Pyodide boots under the site's Content Security Policy, a wrong answer shows its error and costs HP, the right answer passes every test, and Continue leaves the room.
- * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types. Text checks match whole elements exactly, since the screen reader's live region repeats the same words inside a longer sentence. Version 1.6 (stage 5, Task 10): a real failed run in Pyodide asks the Rubber Duck in Chrome, Safari's WebKit and Firefox, in the paper, after hours and high contrast looks: Ask the duck is plain beside its count, the note quotes the line that failed with its number and names the known mistake, axe passes, and at 360 px with text size 1.5 nothing scrolls sideways or clips. The note loads lazily, so every check waits for it explicitly. Version 1.7 (stage 5, Task 11): on a touch phone (the iPhone project runs this file) a stand-in on-screen keyboard opens over the first senior dev note and Run code must rise with the code keys; the check waits for the loaded screen's own heading, since the stand-in for a lazy screen has another, and skips on projects without touch. Version 1.8 (stage 5, Task 10 fix round 3): the gift note is named "Senior dev's note about your rubber duck", which never contains the lesson note's name, and is found by that exact name. The keyboard check makes sure the stand-in keyboard went in right after the page opens, so a refused stand-in fails at once with a clear message. Version 1.9 (stage 5): a second duck check spends the only duck, fails again and reads the drawn style of the off Ask the duck (dashed, soft ink, no hover fill; full ink in high contrast), since jsdom only sees the class; its screenshots show the off button beside its reason.
+ * Decision: Runs on the desktop project only, since booting Pyodide three times would triple the slowest check; the screen's tablet and phone layout is covered by the axe and overflow checks here plus the jsdom tests of the code keys. Code is put in with insertText so CodeMirror's auto indent cannot change what the test types. Text checks match whole elements exactly, since the screen reader's live region repeats the same words inside a longer sentence. Version 1.6 (stage 5, Task 10): a real failed run in Pyodide asks the Rubber Duck in Chrome, Safari's WebKit and Firefox, in the paper, after hours and high contrast looks: Ask the duck is plain beside its count, the note quotes the line that failed with its number and names the known mistake, axe passes, and at 360 px with text size 1.5 nothing scrolls sideways or clips. The note loads lazily, so every check waits for it explicitly. Version 1.7 (stage 5, Task 11): on a touch phone (the iPhone project runs this file) a stand-in on-screen keyboard opens over the first senior dev note and Run code must rise with the code keys; the check waits for the loaded screen's own heading, since the stand-in for a lazy screen has another, and skips on projects without touch. Version 1.8 (stage 5, Task 10 fix round 3): the gift note is named "Senior dev's note about your rubber duck", which never contains the lesson note's name, and is found by that exact name. The keyboard check makes sure the stand-in keyboard went in right after the page opens, so a refused stand-in fails at once with a clear message. Version 1.9 (stage 5): a second duck check spends the only duck, fails again and reads the drawn style of the off Ask the duck (dashed, soft ink, no hover fill; full ink in high contrast), since jsdom only sees the class; its screenshots show the off button beside its reason. Version 2.0 (stage 6, Task 5): a seeded Beginner run on a fresh browser stands in the Hydra's first head, its first tier 4 round, and meets the senior dev's walkthrough: Basics first, since this browser never played the first day, leading on to Lists, which is stepped through and put away with focus back on Walk me through it, and then the round's code runs in real Pyodide. The panel passes axe and the page keeps the site's Content Security Policy.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -11,6 +11,7 @@ import type { Page } from '@playwright/test'
 import { expectRunCodeRisesWithKeyboard, expectStandInKeyboard, fakeKeyboard } from './support/keyboard.ts'
 import { selectAllCode } from './support/play.ts'
 import { saveShot } from './support/shots.ts'
+import { openWalkthroughLastStep, walkthroughPanel } from './support/walkthrough.ts'
 
 /** How long Pyodide may take to boot and run on a CI machine. */
 const BOOT_WAIT = { timeout: 60_000 }
@@ -284,4 +285,35 @@ test('runCodeRisesWithKeyboard', async ({ page }, info) => {
   await expect(page.getByRole('group', { name: 'Code keys' })).toBeVisible()
   await expectRunCodeRisesWithKeyboard(page)
   await saveShot(page, 'typed-keyboard-rises')
+})
+
+// Plays a seeded Beginner run's first tier 4 round on a fresh browser: the walkthrough opens by itself on Basics, leads on to Lists, is stepped through and put away, and the round's code then runs.
+test('a Beginner meets the walkthrough on the first tier 4 round, steps through it and runs code', async ({ page }) => {
+  test.setTimeout(120_000)
+  const csp = cspMessages(page)
+  await page.goto('/?seed=e2e-screens&floor=2&room=f2-boss&difficulty=beginner')
+  await expect(page.getByRole('heading', { level: 1, name: 'Spaghetti Code Hydra' })).toBeVisible({ timeout: 20_000 })
+  const panel = walkthroughPanel(page)
+  await expect(panel.getByRole('heading', { name: 'Walkthrough: Basics' })).toBeVisible()
+  await expect(panel.getByRole('heading', { name: 'Walkthrough: Basics' })).not.toBeFocused()
+  const results = await new AxeBuilder({ page }).analyze()
+  expect(results.violations.map((v) => v.id)).toEqual([])
+  await saveShot(page, 'typed-walkthrough-basics')
+
+  await panel.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(panel.getByText(/^Step 2 of \d$/)).toBeVisible()
+  await openWalkthroughLastStep(page)
+  await panel.getByRole('button', { name: 'On to Lists' }).click()
+  await expect(panel.getByRole('heading', { name: 'Walkthrough: Lists' })).toBeFocused()
+  await openWalkthroughLastStep(page)
+  await saveShot(page, 'typed-walkthrough-lists-last-step')
+  await panel.getByRole('button', { name: 'Got it', exact: true }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Walk me through it' })).toBeFocused()
+
+  await typeCode(page, 'def untangle(heads):\n    return heads')
+  await page.getByRole('button', { name: 'Run code' }).click()
+  await expect(page.getByRole('list', { name: 'Tests' })).toBeVisible(BOOT_WAIT)
+  await expect(page.getByRole('list', { name: 'Tests' }).getByText('Passed', { exact: true }).first()).toBeVisible(BOOT_WAIT)
+  expect(csp).toEqual([])
 })

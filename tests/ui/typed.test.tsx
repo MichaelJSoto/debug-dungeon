@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 2.4
+ * Version: 2.5
  * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, a failed behavior row's why line, the Logic Bomb played by touch from its first wire to Continue, and on touch screens the layout that keeps Run code above the code keys row.
  * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue. jsdom draws nothing, so the code keys layout is checked in two parts: the DOM shape its rules depend on (the run row and the keys row as children of the screen marked has-keys, only on a touch screen), and the stylesheet's rules themselves, read as text; the browser test measures the drawn boxes. Version 1.8 (stage 5, Task 7): each floor 3 typed bug opens its room in its own voice, with its name as the heading and its spec intro.
  Version 1.9 (stage 5, Task 8): the Memory Leak's room shows its sketch with a water line that rises one level with each miss and says beside the test list what the next miss costs (4, then 5, then 6); the miss cost by Run code follows the same number, and no other room shows the leak.
- Version 2.0 (stage 5): the sketch loads lazily, so the tests wait for it to appear while the words beside it never wait; a miss that loses the leak's fight leaves the next miss's cost out of the spoken summary. Version 2.1 (stage 5, Task 11): with a stand-in visual viewport, the screen carries the open keyboard's height as --keyboard-inset, and the stylesheet lifts both the sticky run row and the fixed code keys row by it, so Run code rises with the keys. Version 2.2 (stage 5, Task 11 fix): with a mouse the screen sets no --keyboard-inset at all, even when the visual viewport reports a keyboard's worth of lost height. Version 2.3 (stage 5, Task 12 fix round 1): the Leak's tuned numbers: a miss costs 4 and each miss adds 1, and the fight a miss loses starts at 4 HP. Version 2.4 (stage 6, Task 1): rooms are built with today's rules marker, as the app starts them; a Beginner run's button reads Full hint (free on Beginner) and opens with no Bug Bounty, and Student's reads Full hint (10 Bug Bounty).
+ Version 2.0 (stage 5): the sketch loads lazily, so the tests wait for it to appear while the words beside it never wait; a miss that loses the leak's fight leaves the next miss's cost out of the spoken summary. Version 2.1 (stage 5, Task 11): with a stand-in visual viewport, the screen carries the open keyboard's height as --keyboard-inset, and the stylesheet lifts both the sticky run row and the fixed code keys row by it, so Run code rises with the keys. Version 2.2 (stage 5, Task 11 fix): with a mouse the screen sets no --keyboard-inset at all, even when the visual viewport reports a keyboard's worth of lost height. Version 2.3 (stage 5, Task 12 fix round 1): the Leak's tuned numbers: a miss costs 4 and each miss adds 1, and the fight a miss loses starts at 4 HP. Version 2.4 (stage 6, Task 1): rooms are built with today's rules marker, as the app starts them; a Beginner run's button reads Full hint (free on Beginner) and opens with no Bug Bounty, and Student's reads Full hint (10 Bug Bounty). Version 2.5 (stage 6, Task 5): the senior dev's walkthroughs. A room built on a difficulty other than the run's gets that difficulty's full hint price too, as a run started on it would. On Beginner after the first day, a round of an untaught tier opens its walkthrough by itself under the header without moving focus, and the save remembers the tier (read back from the stored save, since seeing one is not a run move); a taught tier stays shut behind Walk me through it, whose press opens the round's tier with focus on the heading, again on every press, and Got it hands focus back to the button. A new round re-runs the rule, so the Hydra's second head opens Functions after Got it on Lists, while the Memory Leak's later rounds stay shut, its button opening at each round's own part and every part counting as tier 7. A player with no Basics meets Basics first, leading on to the round's tier, and opening a walkthrough keeps the no-hints bonus. Student has no panel and no button.
  */
 import { readFileSync } from 'node:fs'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -14,8 +14,9 @@ import { afterEach, expect, test, vi } from 'vitest'
 import App from '../../src/App.tsx'
 import type { ArenaHandle } from '../../src/arena/types.ts'
 import { TYPED_BUGS } from '../../src/core/bugs.ts'
+import type { AnyBugId } from '../../src/core/bugs.ts'
 import type { Room } from '../../src/core/floor.ts'
-import { startTypedFight } from '../../src/core/typedFight.ts'
+import { fullHintCost, startTypedFight } from '../../src/core/typedFight.ts'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
 import { RULES_VERSION } from '../../src/game/actions.ts'
 import { gameReducer, initialGame } from '../../src/game/flow.ts'
@@ -69,16 +70,18 @@ function typedRoom(where: 'tut-t1' | 'boss' | 'elite', opts: { difficulty?: 'beg
       : gameReducer(state, { type: 'startRun', seed: 'typed-ui', difficulty: opts.difficulty ?? 'student', rules: RULES_VERSION })
   const room = where === 'tut-t1' ? state.floor!.rooms.find((r) => r.id === 'tut-t1')! : state.floor!.rooms.find((r) => r.kind === where)!
   const run = { ...state.run!, bounty: opts.bounty ?? state.run!.bounty, hp: opts.hp ?? state.run!.hp }
-  if (opts.difficulty !== undefined) run.difficulty = opts.difficulty
+  if (opts.difficulty !== undefined) Object.assign(run, { difficulty: opts.difficulty, fullHintCost: fullHintCost(opts.difficulty, RULES_VERSION) })
   const typed = startTypedFight(room, { hp: run.hp, maxHp: run.maxHp }, 0)
   return { ...state, run, screen: 'typed', roomId: room.id, visited: [...state.visited, room.id], typed }
 }
 
-// Renders the app on a typed room with the plain editor, the fake runner and a fake arena.
-function renderTyped(state: GameState, fake: FakeRunner): void {
+// Renders the app on a typed room with the plain editor, the fake runner and a fake arena, and returns the storage the app writes the save to.
+function renderTyped(state: GameState, fake: FakeRunner): Storage {
   // Stands in for the Phaser arena, which a typed round never mounts.
   const arena = async (): Promise<ArenaHandle> => ({ send: () => undefined, destroy: () => undefined })
-  render(<App storage={memoryStorage()} initial={state} arena={arena} runner={() => fake.runner} editor="plain" />)
+  const storage = memoryStorage()
+  render(<App storage={storage} initial={state} arena={arena} runner={() => fake.runner} editor="plain" />)
+  return storage
 }
 
 // Returns the code box.
@@ -659,4 +662,144 @@ test('only the Memory Leak shows the leak', async () => {
   expect(document.querySelector('.leak-sketch')).toBeNull()
   expect(screen.queryByText(/The leak rises/)).toBeNull()
   expect(screen.getByText('A miss costs 6 HP.')).toBeInTheDocument()
+})
+
+/** The button that opens the round's walkthrough on Beginner. */
+const WALK_ME = 'Walk me through it'
+
+// Builds a game standing in a shuffled run's typed room of the given challenges, with the save's proved tiers (the first day's by default) and walkthroughs seen.
+function walkRoom(challengeIds: string[], opts: { difficulty?: 'beginner' | 'student'; bugId?: AnyBugId; proved?: number[]; seen?: number[] } = {}): GameState {
+  const base = typedRoom('boss', { difficulty: opts.difficulty ?? 'beginner' })
+  const room: Room = { id: 'f2-boss', kind: 'boss', bugId: opts.bugId ?? 'spaghettiHydra', next: [], challengeIds }
+  const typed = startTypedFight(room, { hp: base.run!.hp, maxHp: base.run!.maxHp }, 0)
+  const save = { ...base.save, provedTiers: opts.proved ?? [1, 2, 3], walkthroughsSeen: opts.seen ?? [] }
+  return { ...base, save, roomId: room.id, typed }
+}
+
+// Returns the walkthrough panel, or null when it is shut.
+function walkPanel(): HTMLElement | null {
+  return screen.queryByRole('complementary', { name: 'Walkthrough' })
+}
+
+// Reads the walkthroughs the stored save remembers.
+function seenInSave(storage: Storage): number[] | undefined {
+  const raw = storage.getItem('debug-dungeon:save:v2')
+  return raw === null ? undefined : (JSON.parse(raw) as { walkthroughsSeen?: number[] }).walkthroughsSeen
+}
+
+// Checks a Beginner past the first day meets an untaught tier 4 round with its walkthrough open under the header, focus left where the screen put it, and the tier remembered.
+test('an untaught tier opens its walkthrough by itself on Beginner without taking focus', async () => {
+  const storage = renderTyped(walkRoom(['hydra-1']), fakeRunner([]))
+  const panel = walkPanel()!
+  expect(within(panel).getByRole('heading', { level: 2, name: 'Walkthrough: Lists' })).not.toHaveFocus()
+  expect(panel.contains(document.activeElement)).toBe(false)
+  const header = document.querySelector('.typed-header')!
+  const challenge = screen.getByRole('heading', { level: 2, name: 'Challenge 1 of 1' })
+  expect(header.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(panel.compareDocumentPosition(challenge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  await waitFor(() => expect(seenInSave(storage)).toEqual([4]))
+})
+
+// Checks Student has neither the panel nor the button, even on a tier it has never seen.
+test('Student has no walkthrough and no Walk me through it', () => {
+  renderTyped(walkRoom(['hydra-1'], { difficulty: 'student' }), fakeRunner([]))
+  expect(walkPanel()).toBeNull()
+  expect(screen.queryByRole('button', { name: WALK_ME })).toBeNull()
+})
+
+// Checks a taught tier stays shut behind a plain Walk me through it among the hints, which opens the round's tier with focus on its heading, and Got it puts it away with focus back on the button.
+test('Walk me through it opens a taught tier with focus on the heading, and Got it hands focus back', async () => {
+  const user = userEvent.setup()
+  renderTyped(walkRoom(['hydra-1'], { seen: [4] }), fakeRunner([]))
+  expect(walkPanel()).toBeNull()
+  const walk = screen.getByRole('button', { name: WALK_ME })
+  expect(walk).toHaveAttribute('data-variant', 'plain')
+  expect(walk.closest('.hints')).not.toBeNull()
+  await user.click(walk)
+  expect(within(walkPanel()!).getByRole('heading', { name: 'Walkthrough: Lists' })).toHaveFocus()
+  await user.click(within(walkPanel()!).getByRole('button', { name: 'Got it' }))
+  expect(walkPanel()).toBeNull()
+  expect(walk).toHaveFocus()
+})
+
+// Checks a second press of Walk me through it while the panel shows takes focus back to its heading.
+test('pressing Walk me through it again moves focus to the heading again', async () => {
+  const user = userEvent.setup()
+  renderTyped(walkRoom(['hydra-1'], { seen: [4] }), fakeRunner([]))
+  const walk = screen.getByRole('button', { name: WALK_ME })
+  await user.click(walk)
+  const heading = () => within(walkPanel()!).getByRole('heading', { name: 'Walkthrough: Lists' })
+  expect(heading()).toHaveFocus()
+  await user.click(within(walkPanel()!).getByRole('button', { name: 'Next' }))
+  await user.click(walk)
+  expect(heading()).toHaveFocus()
+})
+
+// Checks Got it on the first head's Lists doesn't keep the second head's untaught Functions shut: the new round opens it by itself.
+test('a new round with an untaught tier opens its walkthrough even after Got it', async () => {
+  const user = userEvent.setup()
+  const storage = renderTyped(walkRoom(['hydra-1', 'hydra-2']), fakeRunner([passedRows('hydra-1')]))
+  await user.click(within(walkPanel()!).getByRole('button', { name: 'Got it' }))
+  expect(walkPanel()).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await user.click(await screen.findByRole('button', { name: 'Next challenge' }, RUN_WAIT))
+  expect(within(walkPanel()!).getByRole('heading', { name: 'Walkthrough: Functions' })).not.toHaveFocus()
+  await waitFor(() => expect(seenInSave(storage)).toEqual([4, 5]))
+})
+
+// Checks a round whose tier is already taught leaves the panel as the player left it: open on the earlier tier, or shut.
+test('a new round with a taught tier leaves the panel as it was', async () => {
+  const user = userEvent.setup()
+  renderTyped(walkRoom(['hydra-1', 'hydra-2'], { seen: [5] }), fakeRunner([passedRows('hydra-1')]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await user.click(await screen.findByRole('button', { name: 'Next challenge' }, RUN_WAIT))
+  expect(within(walkPanel()!).getByRole('heading', { name: 'Walkthrough: Lists' })).toBeInTheDocument()
+})
+
+// Checks the Memory Leak opens Deeper at its first round's part (with blocks) and remembers tier 7, its second round leaves it shut after Got it, and the button opens at the second round's part (comprehensions).
+test('the Memory Leak counts every part as tier 7 and its button opens at each round part', async () => {
+  const user = userEvent.setup()
+  const storage = renderTyped(walkRoom(['leak-1', 'leak-2'], { bugId: 'memoryLeak' }), fakeRunner([passedRows('leak-1')]))
+  expect(within(walkPanel()!).getByRole('tab', { name: 'with blocks' })).toHaveAttribute('aria-selected', 'true')
+  await waitFor(() => expect(seenInSave(storage)).toEqual([7]))
+  await user.click(within(walkPanel()!).getByRole('button', { name: 'Got it' }))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await user.click(await screen.findByRole('button', { name: 'Next challenge' }, RUN_WAIT))
+  expect(screen.getByRole('heading', { level: 2, name: 'Challenge 2 of 2' })).toBeInTheDocument()
+  expect(walkPanel()).toBeNull()
+  await user.click(screen.getByRole('button', { name: WALK_ME }))
+  expect(within(walkPanel()!).getByRole('tab', { name: 'Comprehensions' })).toHaveAttribute('aria-selected', 'true')
+  expect(seenInSave(storage)).toEqual([7])
+})
+
+// Checks a player who skipped the first day meets Basics first, which leads on to the round's own tier, and both are remembered.
+test('with no Basics the round opens Basics first and leads on to its own tier', async () => {
+  const user = userEvent.setup()
+  const storage = renderTyped(walkRoom(['hydra-1'], { proved: [] }), fakeRunner([]))
+  expect(within(walkPanel()!).getByRole('heading', { name: 'Walkthrough: Basics' })).toBeInTheDocument()
+  await waitFor(() => expect(seenInSave(storage)).toEqual([1]))
+  while (within(walkPanel()!).queryByRole('button', { name: 'Next' })) await user.click(within(walkPanel()!).getByRole('button', { name: 'Next' }))
+  await user.click(within(walkPanel()!).getByRole('button', { name: 'On to Lists' }))
+  expect(within(walkPanel()!).getByRole('heading', { name: 'Walkthrough: Lists' })).toHaveFocus()
+  await waitFor(() => expect(seenInSave(storage)).toEqual([1, 4]))
+})
+
+// Checks the Other walkthroughs row offers every tier up to the round's own and no higher.
+test('the Other walkthroughs row stops at the round tier', () => {
+  renderTyped(walkRoom(['hydra-1']), fakeRunner([]))
+  const row = within(walkPanel()!).getByRole('group', { name: 'Other walkthroughs' })
+  expect(within(row).getAllByRole('button').map((b) => b.textContent)).toEqual(['Basics', 'Decisions', 'Loops'])
+})
+
+// Checks a Beginner who opens a walkthrough and then passes still earns the no-hints bonus on the bug report.
+test('opening a walkthrough keeps the no-hints bonus', async () => {
+  const user = userEvent.setup()
+  const passed: RoundResult = { status: 'passed', tests: [{ label: 'output', passed: true, expected: '1\n2', got: '1\n2' }], behavior: [], stdout: '1\n2\n' }
+  renderTyped(typedRoom('elite', { difficulty: 'beginner' }), fakeRunner([passed]))
+  await user.click(screen.getByRole('button', { name: WALK_ME }))
+  await user.click(within(walkPanel()!).getByRole('button', { name: 'Next' }))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await user.click(await screen.findByRole('button', { name: 'Continue' }, RUN_WAIT))
+  expect(screen.getByRole('heading', { level: 2, name: 'What it did' })).toBeInTheDocument()
+  expect(screen.getByText('+5 no hints')).toBeInTheDocument()
 })

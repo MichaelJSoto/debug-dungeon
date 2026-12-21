@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-17
- * Version: 1.6
+ * Date: 2026-12-21
+ * Version: 1.7
  * Intent: Checks every screen on laptop, tablet and phone sizes: a screenshot of each in both themes, no sideways scroll at the device's own size or at 360 by 640, no clipped button at text size 1.5, and on touch devices the code keys and Run code still usable with the on-screen keyboard open, and Run code clear of the code keys with the editor focused on the Logic Bomb at the device's size and at 360 px with text size 1.5. A shot of the editor below the fold must show each line number beside its line, the Hydra's 15 check dots must wrap into even rows, and a short bank's full hint reason must sit on its own row under the hint.
- * Decision: The on-screen keyboard is stood in for by shrinking the window to 360 by 360, which is about what a phone leaves above its keyboard. A button counts as clipped when its content is wider or taller than its box, which is what a reader at the largest text size would see cut off. The Run code check runs where the phone's floor 2 tap once went to the code keys row: the Logic Bomb's typed page with the editor focused, unscrolled, so a Run code that sits even partly under the row fails here. Version 1.3 (stage 5, Task 7): the screen list now holds floor 3's Ogre fight with plates, its Memory Leak typed round and The Repo with tier 7 proved, so each gets the size checks and screenshots here. Version 1.4 (stage 5, Task 10): the screen list holds the shop with a full desk of Rubber Ducks; the shop's own entry shows the duck row with Buy, and the typed spec checks the Duck's note itself after a real failed run. Version 1.5 (stage 5, Task 11): on touch devices a stand-in on-screen keyboard (tests/e2e/support/keyboard.ts) shrinks the visual viewport the way Safari's does, and Run code must rise with the code keys and stay wholly above them, at the device's size and at 360 by 640 with text size 1.5; the typed screen loads lazily, so the check waits for the real editor first. Version 1.6 (stage 5, Task 11 fix): the check makes sure the stand-in keyboard went in as soon as each page opens, so a refused stand-in fails at once with a clear message instead of a measurement that times out.
+ * Decision: The on-screen keyboard is stood in for by shrinking the window to 360 by 360, which is about what a phone leaves above its keyboard. A button counts as clipped when its content is wider or taller than its box, which is what a reader at the largest text size would see cut off. The Run code check runs where the phone's floor 2 tap once went to the code keys row: the Logic Bomb's typed page with the editor focused, unscrolled, so a Run code that sits even partly under the row fails here. Version 1.3 (stage 5, Task 7): the screen list now holds floor 3's Ogre fight with plates, its Memory Leak typed round and The Repo with tier 7 proved, so each gets the size checks and screenshots here. Version 1.4 (stage 5, Task 10): the screen list holds the shop with a full desk of Rubber Ducks; the shop's own entry shows the duck row with Buy, and the typed spec checks the Duck's note itself after a real failed run. Version 1.5 (stage 5, Task 11): on touch devices a stand-in on-screen keyboard (tests/e2e/support/keyboard.ts) shrinks the visual viewport the way Safari's does, and Run code must rise with the code keys and stay wholly above them, at the device's size and at 360 by 640 with text size 1.5; the typed screen loads lazily, so the check waits for the real editor first. Version 1.6 (stage 5, Task 11 fix): the check makes sure the stand-in keyboard went in as soon as each page opens, so a refused stand-in fails at once with a clear message instead of a measurement that times out. Version 1.7 (stage 6, Task 5): the senior dev's walkthrough on a Beginner typed round is shot at 360, 768 and 1280 px wide, plain and at text size 1.5, with no sideways scroll. At 360 px and text size 1.5, where the panel is tallest, one scroll brings Next and Got it into view together, Tab reaches both before the code editor, and Escape then Tab goes on from the editor to Run code; on a touch screen Run code shows on the round's first view, since its row sticks above the code keys however tall the panel above it is.
  */
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -11,6 +11,7 @@ import { expectRunCodeClear } from './support/play.ts'
 import { expectRunCodeRisesWithKeyboard, expectStandInKeyboard, fakeKeyboard } from './support/keyboard.ts'
 import { SCREENS, expectNoSidewaysScroll, openScreen } from './support/screens.ts'
 import { saveShot } from './support/shots.ts'
+import { tabStopsBeforeEditor, walkthroughPanel } from './support/walkthrough.ts'
 
 // Lists every button on the page whose content does not fit its box.
 async function clippedButtons(page: Page): Promise<string[]> {
@@ -154,4 +155,45 @@ test('Run code stays clear of the code keys with the editor focused', async ({ p
     await expectRunCodeClear(page)
   }
   await saveShot(page, 'screen-typed-keys-large-text')
+})
+
+// Shoots the walkthrough at 360, 768 and 1280 px wide, plain and at text size 1.5, each with no sideways scroll.
+test('the walkthrough is shot at 360, 768 and 1280 px wide', async ({ page }) => {
+  test.setTimeout(90_000)
+  const walkthrough = SCREENS.find((s) => s.name === 'typed-walkthrough')!
+  for (const width of [360, 768, 1280]) {
+    for (const [look, suffix] of [['', ''], ['scale=1.5', '-large-text']] as const) {
+      await page.setViewportSize({ width, height: 800 })
+      await openScreen(page, walkthrough, look)
+      await expect(walkthroughPanel(page)).toBeVisible()
+      await expectNoSidewaysScroll(page)
+      await saveShot(page, `typed-walkthrough-${width}${suffix}`)
+    }
+  }
+})
+
+// Checks that at 360 px and text size 1.5 the walkthrough never stands between the player and Run code: one scroll shows Next and Got it together, Tab reaches both before the editor, Escape then Tab reaches Run code, and on a touch screen Run code shows on the first view.
+test('at 360 px and text size 1.5 the walkthrough moves and Run code stay in reach', async ({ page }, info) => {
+  const walkthrough = SCREENS.find((s) => s.name === 'typed-walkthrough')!
+  await page.setViewportSize({ width: 360, height: 640 })
+  await openScreen(page, walkthrough, 'scale=1.5')
+  await expect(page.locator('.cm-editor')).toBeVisible()
+  const run = page.getByRole('button', { name: 'Run code' })
+  if (info.project.use.hasTouch === true) await expect(run).toBeInViewport()
+
+  const panel = walkthroughPanel(page)
+  const next = panel.getByRole('button', { name: 'Next', exact: true })
+  const gotIt = panel.getByRole('button', { name: 'Got it', exact: true })
+  await next.scrollIntoViewIfNeeded()
+  await expect(next).toBeInViewport()
+  await expect(gotIt).toBeInViewport()
+  await saveShot(page, 'typed-walkthrough-moves-large-text')
+
+  const stops = await tabStopsBeforeEditor(page)
+  expect(stops).toContain('Next')
+  expect(stops).toContain('Got it')
+  expect(stops.indexOf('Got it')).toBeLessThan(stops.indexOf('Walk me through it'))
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Tab')
+  await expect(run).toBeFocused()
 })
