@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.1
+ * Version: 1.2
  * Intent: Checks that code marked in the game's words (hints, a bug's next move, the senior dev's notes) is drawn in the code font as code, and that every such string marks its code in pairs.
- * Decision: Version 1.0 (stage 6, Task 11): the screen audit found code set as prose, wrapping in the middle of an expression. The words mark code with backticks, which never show; a short piece of code never wraps, and a long one wraps only between its words. The content checks read the strings themselves, so a later edit that leaves a backtick open fails here. Version 1.1 (stage 6, Task 11 fix round 1): the length mark is gone, and the style sheet's rule for inline code is read here: a box no wider than its line that moves to the next line whole, wrapping between its words only when wider than a line.
+ * Decision: Version 1.0 (stage 6, Task 11): the screen audit found code set as prose, wrapping in the middle of an expression. The words mark code with backticks, which never show; a short piece of code never wraps, and a long one wraps only between its words. The content checks read the strings themselves, so a later edit that leaves a backtick open fails here. Version 1.1 (stage 6, Task 11 fix round 1): the length mark is gone, and the style sheet's rule for inline code is read here: a box no wider than its line that moves to the next line whole, wrapping between its words only when wider than a line. Version 1.2 (stage 6, Task 11 fix round 2): a long piece offers a break after a call's opening bracket and after a dot before a name, through the helper The Repo's examples use, and the punctuation straight after a piece stays on its line; both are checked on the markup, with the text read aloud unchanged.
  */
 import { readFileSync } from 'node:fs'
 import { render } from '@testing-library/react'
@@ -45,6 +45,32 @@ test('inline code moves to the next line whole and never runs past its box', () 
   expect(rule).toContain('overflow-wrap: anywhere;')
   expect(rule).not.toContain('nowrap')
   expect(css).not.toContain('.inline-code[data-long]')
+})
+
+// Checks a long piece of code offers a break after a call's opening bracket and after a dot before a name, the way The Repo's examples do, and nowhere inside a string, a number or an empty call; a <wbr> adds no character, so the code reads as one piece.
+test('long code offers a break after a call opens and after a dot before a name', () => {
+  const { container } = render(<CodeText text="Use `kept.append(head)` and `int()` and `round(3.5)` and `print(&quot;a.b(c&quot;)`." />)
+  const codes = [...container.querySelectorAll('code')]
+  expect(codes.map((c) => c.innerHTML)).toEqual([
+    'kept.<wbr>append(<wbr>head)',
+    'int()',
+    'round(<wbr>3.5)',
+    'print(<wbr>"a.b(c")',
+  ])
+  expect(codes.map((c) => c.textContent)).toEqual(['kept.append(head)', 'int()', 'round(3.5)', 'print("a.b(c")'])
+  expect(container.textContent).toBe('Use kept.append(head) and int() and round(3.5) and print("a.b(c").')
+})
+
+// Checks a code piece and the punctuation straight after it share a span that never wraps, so a full stop or comma never starts a line alone; the code inside still wraps on its own, and the span adds no character.
+test('punctuation after code stays on its line', () => {
+  const { container } = render(<CodeText text="Try `x`. Then `y`), `z` and `w`" />)
+  const runs = [...container.querySelectorAll('.code-run')]
+  expect(runs.map((r) => r.textContent)).toEqual(['x.', 'y),'])
+  for (const run of runs) expect(run.firstElementChild).toHaveClass('inline-code')
+  expect([...container.querySelectorAll('code')].map((c) => c.parentElement!.classList.contains('code-run'))).toEqual([true, true, false, false])
+  expect(container.textContent).toBe('Try x. Then y), z and w')
+  const css = readFileSync('src/ui/components.css', 'utf8')
+  expect(css.match(/\n\.code-run \{[^}]*\}/)?.[0] ?? '').toContain('white-space: nowrap;')
 })
 
 // Checks plainWords gives the words with the backticks taken out, for anything read aloud.
