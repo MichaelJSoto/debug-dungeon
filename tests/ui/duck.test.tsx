@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.7
+ * Version: 1.8
  * Intent: Checks the Rubber Duck on screen: Ask the duck shows only after a failed run, as a plain button with the count beside it, is off and looks off with a reason in words when no ducks are left, and opens the Duck's note, which quotes the code that failed and stays until the next run; the shop sells ducks up to three; the tutorial's first typed room gives the gift note once.
- * Decision: A fake runner answers with results written for each test and the plain textarea stands in for CodeMirror, as in the typed screen's own tests, so every state is reached in jsdom without Pyodide; the browser test runs a real failed run and asks the real Duck. The note loads lazily, so tests wait for it with findBy. Version 1.1 (stage 5, Task 10 fix): a paid duck's note survives a reload, since the ask is logged with the code it was about, and an older ask with no code shows no note and breaks nothing; a press spends a duck only once the note's part has arrived, so a failed download then a retry costs one duck; Ask is off while a run is on its way; asking lowers the count the next failed run shows; and a failed load leaves focus on Try again. The download tests load a fresh copy of the app and the note's loader, as the lazy screen tests do, so the note's part hasn't arrived yet and its loader can be made to fail. Version 1.2 (stage 5, Task 10 fix round 2): typing after a reloaded, retried note keeps focus in the editor and leaves the note the same element, and a press whose load fails after a new run says nothing about it. Version 1.3 (stage 5, Task 10 fix round 3): the gift note is named "Senior dev's note about your rubber duck", and the first typed room's two notes are checked to have names that never contain each other, matched the way a browser test matches a name (any part, any case), so a search for one finds only that one. Version 1.4 (stage 5, final fix): buying the third duck moves focus to the desk-full line that takes Buy's place, and a purchase with room left keeps it on Buy. Version 1.5 (stage 5): with no ducks left the button carries duck-out, the class that draws it dashed and soft, and it doesn't while a run is on its way with ducks left, since that state lasts only until the result arrives; the browser test checks the drawn look. Version 1.6 (stage 5 leftovers): the shop's pitch and the gift note also name a missed rule, since a round can fail on a rule alone and the Duck's note explains that rule. Version 1.7 (stage 6, Task 7): Ask the duck, off while a run is on its way, is described by "Wait for the run to finish." and a press says it; and a note that showed and then broke on a later redraw (a later render that throws, made here with a rerender) hands focus to its stand-in rather than the page.
+ * Decision: A fake runner answers with results written for each test and the plain textarea stands in for CodeMirror, as in the typed screen's own tests, so every state is reached in jsdom without Pyodide; the browser test runs a real failed run and asks the real Duck. The note loads lazily, so tests wait for it with findBy. Version 1.1 (stage 5, Task 10 fix): a paid duck's note survives a reload, since the ask is logged with the code it was about, and an older ask with no code shows no note and breaks nothing; a press spends a duck only once the note's part has arrived, so a failed download then a retry costs one duck; Ask is off while a run is on its way; asking lowers the count the next failed run shows; and a failed load leaves focus on Try again. The download tests load a fresh copy of the app and the note's loader, as the lazy screen tests do, so the note's part hasn't arrived yet and its loader can be made to fail. Version 1.2 (stage 5, Task 10 fix round 2): typing after a reloaded, retried note keeps focus in the editor and leaves the note the same element, and a press whose load fails after a new run says nothing about it. Version 1.3 (stage 5, Task 10 fix round 3): the gift note is named "Senior dev's note about your rubber duck", and the first typed room's two notes are checked to have names that never contain each other, matched the way a browser test matches a name (any part, any case), so a search for one finds only that one. Version 1.4 (stage 5, final fix): buying the third duck moves focus to the desk-full line that takes Buy's place, and a purchase with room left keeps it on Buy. Version 1.5 (stage 5): with no ducks left the button carries duck-out, the class that draws it dashed and soft, and it doesn't while a run is on its way with ducks left, since that state lasts only until the result arrives; the browser test checks the drawn look. Version 1.6 (stage 5 leftovers): the shop's pitch and the gift note also name a missed rule, since a round can fail on a rule alone and the Duck's note explains that rule. Version 1.7 (stage 6, Task 7): Ask the duck, off while a run is on its way, is described by "Wait for the run to finish." and a press says it; and a note that showed and then broke on a later redraw (a later render that throws, made here with a rerender) hands focus to its stand-in rather than the page. Version 1.8 (stage 6, Task 11): the gift note waits for the first typed room's first failed run and sits beside Ask the duck, after the challenge, so the checks of where it shows and of the two notes' names run after a failed run.
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -276,18 +276,29 @@ test('duckPromiseCoversARuleMiss: the pitch and the gift note name the line, the
   }
 })
 
-// Checks the gift note shows at the tutorial's first typed room, under the lesson note, and not at its later typed rooms or in a shuffled run.
-test('tutorialGiftNoteShowsOnce: at the first typed room only', () => {
-  let unmount = renderAt(typedRoom('tut-t1'))
+// Checks the gift note waits for the first typed room's first failed run and then sits beside Ask the duck, under the round's own note, so it never stands between the player and the challenge; later typed rooms and shuffled runs never show it.
+test('tutorialGiftNoteShowsOnce: beside the first Ask the duck of the first typed room only', async () => {
+  const user = userEvent.setup()
+  let unmount = renderAt(typedRoom('tut-t1'), fakeRunner([failed()]))
+  expect(screen.queryByRole('complementary', { name: GIFT_NAME })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  const ask = await screen.findByRole('button', { name: 'Ask the duck' }, RUN_WAIT)
   const gift = screen.getByRole('complementary', { name: GIFT_NAME })
   expect(gift).toHaveTextContent(SENIOR_DEV_NOTES['tut-duck'].lesson)
   expect(gift).toHaveTextContent('Ask the duck')
+  expect(gift.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  const challenge = screen.getByRole('heading', { level: 2, name: /^Challenge/ })
+  expect(challenge.compareDocumentPosition(gift) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.getByRole('complementary', { name: 'Note from the senior dev' })).toBeInTheDocument()
   unmount()
-  unmount = renderAt(typedRoom('tut-t2'))
+  unmount = renderAt(typedRoom('tut-t2'), fakeRunner([failed()]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await screen.findByRole('button', { name: 'Ask the duck' }, RUN_WAIT)
   expect(screen.queryByRole('complementary', { name: GIFT_NAME })).toBeNull()
   unmount()
-  renderAt(typedRoom('elite'))
+  renderAt(typedRoom('elite'), fakeRunner([failed()]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await screen.findByRole('button', { name: 'Ask the duck' }, RUN_WAIT)
   expect(screen.queryByRole('complementary', { name: GIFT_NAME })).toBeNull()
 })
 
@@ -300,8 +311,11 @@ function partOf(name: string): RegExp {
 }
 
 // Checks the tutorial's first typed room has two senior dev notes with different names, and that a search for either name, matched on any part of a name, finds only its own note.
-test('the first typed room has two notes with different accessible names', () => {
-  renderAt(typedRoom('tut-t1'))
+test('the first typed room has two notes with different accessible names', async () => {
+  const user = userEvent.setup()
+  renderAt(typedRoom('tut-t1'), fakeRunner([failed()]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await screen.findByRole('button', { name: 'Ask the duck' }, RUN_WAIT)
   const lesson = screen.getByRole('complementary', { name: LESSON_NAME })
   const gift = screen.getByRole('complementary', { name: GIFT_NAME })
   expect(lesson).not.toBe(gift)

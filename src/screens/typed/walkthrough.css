@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.1
+ * Version: 1.2
  * Intent: The walkthrough panel's look: the heading and step count, tier 7's part tabs, the code so far with its new lines marked, the step's words, what the code prints, the moves and the quiet row of other walkthroughs.
- * Decision: Loads only with the panel, so none of it counts toward the first screen's CSS. The panel is a sticky note like the first day's notes and reuses their signature row, so the two read as one family. Every color is a palette variable, so the paper, after hours and high contrast looks need nothing extra. A new line is marked three ways: a pencil bar down its left edge, a faint ink wash and the word "new" in the soft ink, so the mark never rests on color; the word sits in a gutter of its own so the code never shifts as a line turns new or old, and it is left out of a copy. Code is the code font at the size The Repo's reference cards use, and a line never wraps: 24 characters plus the gutter fit the note at 360 pixels at the base text size, and at larger sizes the block scrolls sideways rather than break a line, which in Python could read as a new indent. Tier 7's tabs are marked by a thick ink bar and bold words, not color. A step fades in over the base time, opacity only, so nothing moves; the global reduced motion rule stops the fade, and the panel leaves its class off there too. Version 1.1 (stage 6, Task 5): the code block is a grid whose one column is at least as wide as its widest line, so when the code scrolls sideways every line, and so a new line's wash and bar, runs the full width rather than stopping at the note's edge; the word new is set a step smaller, at 0.75rem, so it reads as a label and never as code. The quiet Got it sits first among the moves, before Back and Next, and is centered with them.
+ * Decision: Loads only with the panel, so none of it counts toward the first screen's CSS. The panel is a sticky note like the first day's notes and reuses their signature row, so the two read as one family. Every color is a palette variable, so the paper, after hours and high contrast looks need nothing extra. A new line is marked three ways: a pencil bar down its left edge, a faint ink wash and the word "new" in the soft ink, so the mark never rests on color; the word sits in a gutter of its own so the code never shifts as a line turns new or old, and it is left out of a copy. Code is the code font at the size The Repo's reference cards use, and a line never wraps: 24 characters plus the gutter fit the note at 360 pixels at the base text size, and at larger sizes the block scrolls sideways rather than break a line, which in Python could read as a new indent. Tier 7's tabs are marked by a thick ink bar and bold words, not color. A step fades in over the base time, opacity only, so nothing moves; the global reduced motion rule stops the fade, and the panel leaves its class off there too. Version 1.1 (stage 6, Task 5): the code block is a grid whose one column is at least as wide as its widest line, so when the code scrolls sideways every line, and so a new line's wash and bar, runs the full width rather than stopping at the note's edge; the word new is set a step smaller, at 0.75rem, so it reads as a label and never as code. The quiet Got it sits first among the moves, before Back and Next, and is centered with them. Version 1.2 (stage 6, Task 11): the heading shares its row with the quiet Skip to the challenge when the panel opened by itself, the button wrapping under the heading when the row is narrow.
  */
 
 .walkthrough {
@@ -15,6 +15,15 @@
 .walkthrough p,
 .walkthrough figure {
   margin: 0;
+}
+
+/* The heading and, on a panel that opened by itself, the quiet Skip to the challenge. */
+.walkthrough-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.75rem;
 }
 
 .walkthrough-heading {
@@ -151,5 +160,9 @@
 }
 
 .walkthrough-others .btn-quiet {
+  align-self: center;
+}
+
+.walkthrough-top .btn-quiet {
   align-self: center;
 }

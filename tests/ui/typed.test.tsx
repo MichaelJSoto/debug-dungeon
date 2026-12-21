@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 2.7
+ * Version: 2.8
  * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, a failed behavior row's why line, the Logic Bomb played by touch from its first wire to Continue, and on touch screens the layout that keeps Run code above the code keys row.
  * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue. jsdom draws nothing, so the code keys layout is checked in two parts: the DOM shape its rules depend on (the run row and the keys row as children of the screen marked has-keys, only on a touch screen), and the stylesheet's rules themselves, read as text; the browser test measures the drawn boxes. Version 1.8 (stage 5, Task 7): each floor 3 typed bug opens its room in its own voice, with its name as the heading and its spec intro.
  Version 1.9 (stage 5, Task 8): the Memory Leak's room shows its sketch with a water line that rises one level with each miss and says beside the test list what the next miss costs (4, then 5, then 6); the miss cost by Run code follows the same number, and no other room shows the leak.
- Version 2.0 (stage 5): the sketch loads lazily, so the tests wait for it to appear while the words beside it never wait; a miss that loses the leak's fight leaves the next miss's cost out of the spoken summary. Version 2.1 (stage 5, Task 11): with a stand-in visual viewport, the screen carries the open keyboard's height as --keyboard-inset, and the stylesheet lifts both the sticky run row and the fixed code keys row by it, so Run code rises with the keys. Version 2.2 (stage 5, Task 11 fix): with a mouse the screen sets no --keyboard-inset at all, even when the visual viewport reports a keyboard's worth of lost height. Version 2.3 (stage 5, Task 12 fix round 1): the Leak's tuned numbers: a miss costs 4 and each miss adds 1, and the fight a miss loses starts at 4 HP. Version 2.4 (stage 6, Task 1): rooms are built with today's rules marker, as the app starts them; a Beginner run's button reads Full hint (free on Beginner) and opens with no Bug Bounty, and Student's reads Full hint (10 Bug Bounty). Version 2.5 (stage 6, Task 5): the senior dev's walkthroughs. A room built on a difficulty other than the run's gets that difficulty's full hint price too, as a run started on it would. On Beginner after the first day, a round of an untaught tier opens its walkthrough by itself under the header without moving focus, and the save remembers the tier (read back from the stored save, since seeing one is not a run move); a taught tier stays shut behind Walk me through it, whose press opens the round's tier with focus on the heading, again on every press, and Got it hands focus back to the button. A new round re-runs the rule, so the Hydra's second head opens Functions after Got it on Lists, while the Memory Leak's later rounds stay shut, its button opening at each round's own part and every part counting as tier 7. A player with no Basics meets Basics first, leading on to the round's tier, and opening a walkthrough keeps the no-hints bonus. Student has no panel and no button. Version 2.6 (stage 6, Task 5 fix round 1): the first day runs on Beginner but has neither the panel nor Walk me through it, since walkthroughs start after it. Version 2.7 (stage 6, Task 9): a run that waits for the next fresh Python shows the booting note while the runner says it waits, the note goes once the round is sent, and the wait costs no HP.
+ Version 2.0 (stage 5): the sketch loads lazily, so the tests wait for it to appear while the words beside it never wait; a miss that loses the leak's fight leaves the next miss's cost out of the spoken summary. Version 2.1 (stage 5, Task 11): with a stand-in visual viewport, the screen carries the open keyboard's height as --keyboard-inset, and the stylesheet lifts both the sticky run row and the fixed code keys row by it, so Run code rises with the keys. Version 2.2 (stage 5, Task 11 fix): with a mouse the screen sets no --keyboard-inset at all, even when the visual viewport reports a keyboard's worth of lost height. Version 2.3 (stage 5, Task 12 fix round 1): the Leak's tuned numbers: a miss costs 4 and each miss adds 1, and the fight a miss loses starts at 4 HP. Version 2.4 (stage 6, Task 1): rooms are built with today's rules marker, as the app starts them; a Beginner run's button reads Full hint (free on Beginner) and opens with no Bug Bounty, and Student's reads Full hint (10 Bug Bounty). Version 2.5 (stage 6, Task 5): the senior dev's walkthroughs. A room built on a difficulty other than the run's gets that difficulty's full hint price too, as a run started on it would. On Beginner after the first day, a round of an untaught tier opens its walkthrough by itself under the header without moving focus, and the save remembers the tier (read back from the stored save, since seeing one is not a run move); a taught tier stays shut behind Walk me through it, whose press opens the round's tier with focus on the heading, again on every press, and Got it hands focus back to the button. A new round re-runs the rule, so the Hydra's second head opens Functions after Got it on Lists, while the Memory Leak's later rounds stay shut, its button opening at each round's own part and every part counting as tier 7. A player with no Basics meets Basics first, leading on to the round's tier, and opening a walkthrough keeps the no-hints bonus. Student has no panel and no button. Version 2.6 (stage 6, Task 5 fix round 1): the first day runs on Beginner but has neither the panel nor Walk me through it, since walkthroughs start after it. Version 2.7 (stage 6, Task 9): a run that waits for the next fresh Python shows the booting note while the runner says it waits, the note goes once the round is sent, and the wait costs no HP. Version 2.8 (stage 6, Task 11): a run whose results would start low on the screen or under it brings them into view once as they start to tick in, with focus left on Run code, and results already in view stay put; jsdom lays nothing out, so the results block's place is faked and the scroll recorded. A walkthrough that opened by itself starts with a quiet Skip to the challenge that moves focus to the challenge; one the player opened has none.
  */
 import { readFileSync } from 'node:fs'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -836,4 +836,78 @@ test('opening a walkthrough keeps the no-hints bonus', async () => {
   await user.click(await screen.findByRole('button', { name: 'Continue' }, RUN_WAIT))
   expect(screen.getByRole('heading', { level: 2, name: 'What it did' })).toBeInTheDocument()
   expect(screen.getByText('+5 no hints')).toBeInTheDocument()
+})
+
+/** Where the results sit in the fake page: well under the first screen, or already in view. */
+const BELOW_FOLD = 2000
+const IN_VIEW = 120
+
+// Makes the results block report its top at the given place on the page, and records every scroll asked of it; jsdom lays nothing out and has no scrollIntoView of its own.
+function placeResults(top: number): ReturnType<typeof vi.fn> {
+  const scrolled = vi.fn()
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const y = this.classList.contains('results') ? top : 0
+    return { x: 0, y, top: y, left: 0, right: 300, bottom: y + 200, width: 300, height: 200, toJSON: () => ({}) } as DOMRect
+  })
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: scrolled, configurable: true, writable: true })
+  return scrolled
+}
+
+// Checks that when a run's results land under the first screen, the page brings them into view as they start to tick in, and focus stays on Run code.
+test('a run whose results land off screen brings them into view without moving focus', async () => {
+  const user = userEvent.setup()
+  const scrolled = placeResults(BELOW_FOLD)
+  try {
+    renderTyped(typedRoom('tut-t1'), fakeRunner([t1Result([true, false, false])]))
+    const run = screen.getByRole('button', { name: 'Run code' })
+    await user.click(run)
+    await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1), RUN_WAIT)
+    expect(scrolled.mock.contexts[0]).toHaveClass('results')
+    expect(scrolled.mock.calls[0][0]).toMatchObject({ block: 'start' })
+    await waitFor(() => expect(screen.getByText('HP 37 of 40')).toBeInTheDocument(), RUN_WAIT)
+    expect(run).toHaveFocus()
+    expect(scrolled).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.restoreAllMocks()
+    delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+  }
+})
+
+// Checks results that already show on the first screen are left where they are, so a laptop page never jumps.
+test('a run whose results already show leaves the page where it is', async () => {
+  const user = userEvent.setup()
+  const scrolled = placeResults(IN_VIEW)
+  try {
+    renderTyped(typedRoom('tut-t1'), fakeRunner([t1Result([true, false, false])]))
+    await user.click(screen.getByRole('button', { name: 'Run code' }))
+    await waitFor(() => expect(screen.getByText('HP 37 of 40')).toBeInTheDocument(), RUN_WAIT)
+    expect(scrolled).not.toHaveBeenCalled()
+  } finally {
+    vi.restoreAllMocks()
+    delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+  }
+})
+
+/** The quiet button at the top of a walkthrough that opened by itself. */
+const SKIP = 'Skip to the challenge'
+
+// Checks a walkthrough that opened by itself offers Skip to the challenge as its first stop, which leaves the panel open and moves focus to the challenge heading.
+test('a walkthrough that opened by itself offers Skip to the challenge', async () => {
+  const user = userEvent.setup()
+  renderTyped(walkRoom(['hydra-1']), fakeRunner([]))
+  const panel = walkPanel()!
+  const skip = within(panel).getByRole('button', { name: SKIP })
+  expect(skip).toHaveAttribute('data-variant', 'quiet')
+  expect(within(panel).getAllByRole('button')[0]).toBe(skip)
+  await user.click(skip)
+  expect(screen.getByRole('heading', { level: 2, name: 'Challenge 1 of 1' })).toHaveFocus()
+  expect(walkPanel()).not.toBeNull()
+})
+
+// Checks a walkthrough the player opened with Walk me through it has no Skip, since they asked for it.
+test('a walkthrough opened with Walk me through it has no Skip', async () => {
+  const user = userEvent.setup()
+  renderTyped(walkRoom(['hydra-1'], { seen: [4] }), fakeRunner([]))
+  await user.click(screen.getByRole('button', { name: WALK_ME }))
+  expect(within(walkPanel()!).queryByRole('button', { name: SKIP })).toBeNull()
 })
