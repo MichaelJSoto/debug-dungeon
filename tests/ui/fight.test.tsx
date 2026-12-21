@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.10
+ * Version: 1.11
  * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule, how a raise and for h in hits show, a tougher floor 2 bug's own numbers and words, the Linter perk's next two moves, and floor 3's live Topple words and Vanish warning.
- * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules. Version 1.8 (stage 5): the Ogre's Topple words are checked with the live plate count, and an armed Vanish is warned about in the program panel and read out on the turn it hits, like the null pointer. Version 1.9 (stage 5, Task 6): the hand comprehension in the hand prints how many cards would stay in hand if it were played now, and the number drops as other cards are played. Version 1.10 (stage 5, Task 7): the Ogre's plates show on the player's side as a pile that says its count in words, with the drawn stack hidden from screen readers, and the count steps with the playback, up on a Stack and gone on a Topple.
+ * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules. Version 1.8 (stage 5): the Ogre's Topple words are checked with the live plate count, and an armed Vanish is warned about in the program panel and read out on the turn it hits, like the null pointer. Version 1.9 (stage 5, Task 6): the hand comprehension in the hand prints how many cards would stay in hand if it were played now, and the number drops as other cards are played. Version 1.10 (stage 5, Task 7): the Ogre's plates show on the player's side as a pile that says its count in words, with the drawn stack hidden from screen readers, and the count steps with the playback, up on a Stack and gone on a Topple. Version 1.11 (stage 6, Task 11): the screen audit's fight fixes: program lines keep their leading spaces, a folded program keeps the newest card's line with the headers that hold it and its real line numbers, the toggle counts the lines, and a hand card's code is drawn in pieces that keep each comparison whole and wrap only between pieces. Style rules are read from the style sheet, since jsdom lays nothing out.
  */
+import { readFileSync } from 'node:fs'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
@@ -21,7 +22,9 @@ import { createRng } from '../../src/core/rng.ts'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
 import { gameReducer, initialGame } from '../../src/game/flow.ts'
 import { SHOVE_WARNING } from '../../src/screens/FightScreen.tsx'
-import { NULL_POINT_WARNING, VANISH_WARNING } from '../../src/screens/fight/ProgramPanel.tsx'
+import { NULL_POINT_WARNING, ProgramPanel, VANISH_WARNING, foldKeeps } from '../../src/screens/fight/ProgramPanel.tsx'
+import { programLines } from '../../src/core/program.ts'
+import { codeChunks } from '../../src/ui/CardFace.tsx'
 import type { GameState } from '../../src/game/flow.ts'
 import { memoryStorage } from './support/memoryStorage.ts'
 
@@ -443,3 +446,81 @@ test('the plate pile steps with the playback', async () => {
   await waitFor(() => expect(screen.getByText('Turn 3')).toBeInTheDocument(), PLAYBACK_WAIT)
   expect(youPanel().querySelector('.plate-pile')).toBeNull()
 }, 15_000)
+
+// Returns the declarations of one rule in a style sheet, found by its exact selector, or an empty string when there is no such rule.
+function cssRule(file: string, selector: string): string {
+  const css = readFileSync(file, 'utf8')
+  const start = css.indexOf(`\n${selector} {`)
+  return start === -1 ? '' : css.slice(start, css.indexOf('}', start))
+}
+
+// Checks the program panel keeps the four spaces program.ts writes before a body line, which a browser would fold away in normal text, and still wraps a long line at its spaces.
+test('the program lines keep their leading spaces', () => {
+  expect(cssRule('src/screens/fight/fight.css', '.program-lines code')).toMatch(/white-space:\s*pre-wrap;/)
+})
+
+// Returns the program panel's lines that stay shown when the panel is folded on a phone, as their visible numbers and code.
+function foldedView(): string[] {
+  return within(programPanel())
+    .getAllByRole('listitem')
+    .filter((li) => li.dataset.fold !== 'out')
+    .map((li) => `${li.getAttribute('value')}. ${li.querySelector('code')!.textContent}`)
+}
+
+// Renders the program panel alone for these cards, as the fight would show it with no playback.
+function panelFor(ids: CardId[]): void {
+  const cards = ids.map((id, i) => makeCard(id, `p${i}`))
+  render(<ProgramPanel lines={programLines(cards)} current={null} takeBackCode={null} playing={false} nullPointed={false} vanished={false} onTakeBack={() => undefined} />)
+}
+
+// Checks a for card played last folds to its header and the pass under it, not to a bare pass, with real line numbers.
+test('a folded program shows a lone for with its pass, not pass alone', () => {
+  panelFor(['for'])
+  expect(foldedView()).toEqual(['1. for i in range(3):', '2.     pass'])
+})
+
+// Checks a print under a loop folds to the loop header and the print, so the strip says the print runs in the loop.
+test('a folded program shows the newest line under the loop that holds it', () => {
+  panelFor(['print', 'for', 'print'])
+  expect(foldedView()).toEqual(['2. for i in range(3):', '3.     print("hit")'])
+})
+
+// Checks three prints fold to the third with its own number, and the toggle says how many lines there are.
+test('a folded program keeps real line numbers and the toggle counts the lines', () => {
+  panelFor(['print', 'print', 'print'])
+  expect(foldedView()).toEqual(['3. print("hit")'])
+  expect(within(programPanel()).getByRole('button', { name: 'Show all 3 lines' })).toHaveAttribute('aria-expanded', 'false')
+})
+
+// Checks a try played last folds to try and the pass in it, not to the except lines the try adds after.
+test('a folded program shows a lone try with its pass, not the except lines', () => {
+  panelFor(['print', 'tryExcept'])
+  expect(foldedView()).toEqual(['2. try:', '3.     pass'])
+})
+
+// Checks the folding rule itself: the lines kept are the newest card's line, the headers around it and its own empty body.
+test('foldKeeps keeps the newest card line, its headers and its own pass', () => {
+  const lines = programLines(['print', 'for', 'if', 'print'].map((id, i) => makeCard(id as CardId, `k${i}`)))
+  expect([...foldKeeps(lines, null)].sort()).toEqual([1, 2, 3])
+  expect([...foldKeeps(lines, 0)]).toEqual([0])
+  expect([...foldKeeps([], null)]).toEqual([])
+})
+
+// Checks a hand card keeps a comparison such as bug.hp < 10 in one unbreakable piece, while its words still read as one line of code.
+test('card code keeps each comparison in one piece', () => {
+  expect(codeChunks('if bug.hp < 10:')).toEqual(['if', 'bug.hp < 10:'])
+  expect(codeChunks('if x is not None:')).toEqual(['if', 'x is not None:'])
+  expect(codeChunks('print("hit")')).toEqual(['print("hit")'])
+  expect(codeChunks('bug.hp -= sum([3 for c in hand])')).toEqual(['bug.hp -= sum([3', 'for', 'c', 'in', 'hand])'])
+  renderFight(fightWith(['if', 'print', 'assign', 'break', 'for']))
+  const code = handCard('if').querySelector('.card-code')!
+  expect(code.textContent).toBe(cardFace(makeCard('if', 'x')).code)
+  expect(code.querySelectorAll('.code-chunk').length).toBe(codeChunks(cardFace(makeCard('if', 'x')).code).length)
+})
+
+// Checks hand cards never break their code inside a token: no break anywhere in the code, pieces that never wrap, and a card that grows to its longest piece.
+test('hand card code wraps only between pieces', () => {
+  expect(cssRule('src/screens/fight/fight.css', '.hand .card-code')).toMatch(/overflow-wrap:\s*normal;/)
+  expect(cssRule('src/screens/fight/fight.css', '.hand .code-chunk')).toMatch(/white-space:\s*nowrap;/)
+  expect(cssRule('src/screens/fight/fight.css', '.hand .card')).toMatch(/width:\s*min-content;/)
+})

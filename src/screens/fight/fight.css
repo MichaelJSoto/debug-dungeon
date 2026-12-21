@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.6
+ * Version: 1.7
  * Intent: Layout and look of the card fight screen: the Bug's header, the arena, the player's numbers, the program panel and the hand.
- * Decision: One grid that changes shape by width. A laptop shows the arena and the program side by side; a phone stacks everything in one column, folds the program to its newest line and lets the hand scroll sideways so cards keep a readable width. The only accent on screen is End turn when nothing else can be played, so cards use ink borders and the current program line uses a tinted marker, never the accent. The arena is the one part that gives way on a short window: it is capped by what the rest of the screen needs, so the cards and End turn stay in view, and a phone pins End turn to the bottom edge. The caps use svh, so the arena does not change size as a phone's browser bars slide away. The Linter's second move takes its own row in the header, its words wrapping under the After that: label in smaller type with a smaller icon, and the arena gives that height back (down to a smaller floor). On a short phone the arena is already at that floor, so there the fight's rows also sit closer together, which keeps a card and End turn in view under the taller header. Version 1.6 (stage 5, Task 7): the Ogre's plate pile sits in the player's row as a small pencil stack beside its count in words, in ink on paper like the sketches, never the accent; its top plate drops in over 200 ms with an ease out, which the global reduced motion rule stops. The stack's negative block margin keeps the row as tall as the text beside it, so the arena keeps its height.
+ * Decision: One grid that changes shape by width. A laptop shows the arena and the program side by side; a phone stacks everything in one column, folds the program to its newest line and lets the hand scroll sideways so cards keep a readable width. The only accent on screen is End turn when nothing else can be played, so cards use ink borders and the current program line uses a tinted marker, never the accent. The arena is the one part that gives way on a short window: it is capped by what the rest of the screen needs, so the cards and End turn stay in view, and a phone pins End turn to the bottom edge. The caps use svh, so the arena does not change size as a phone's browser bars slide away. The Linter's second move takes its own row in the header, its words wrapping under the After that: label in smaller type with a smaller icon, and the arena gives that height back (down to a smaller floor). On a short phone the arena is already at that floor, so there the fight's rows also sit closer together, which keeps a card and End turn in view under the taller header. Version 1.6 (stage 5, Task 7): the Ogre's plate pile sits in the player's row as a small pencil stack beside its count in words, in ink on paper like the sketches, never the accent; its top plate drops in over 200 ms with an ease out, which the global reduced motion rule stops. The stack's negative block margin keeps the row as tall as the text beside it, so the arena keeps its height. Version 1.7 (stage 6, Task 11): program lines keep their leading spaces, which are Python's indentation, and the folded strip hides only the lines the panel marks, so it keeps the newest line with the headers that hold it. A hand card wraps its code only between whole pieces and grows to its longest piece. The arena's caps now say how much room the rest of the fight needs times the text size, since larger text also wraps onto more lines, with floors in pixels that larger text does not grow; a phone and a tablet give the arena's room to an open senior dev note, as a laptop already did, and a phone's gaps between rows stay one size at every text size. Together these bring a card back onto the first screen of a 500 px phone with a note open or at text size 1.5, and keep End turn on a tablet's first screen with a note open, where the hand once sat below the fold.
  */
 .fight {
   width: min(100%, 72rem);
@@ -37,7 +37,7 @@
   grid-area: arena;
   aspect-ratio: 16 / 9;
   width: 100%;
-  max-height: max(6rem, 100svh - 30rem);
+  max-height: max(80px, 100svh - 30rem * var(--text-scale, 1));
   border: 2px solid var(--ink);
   border-radius: 14px 4px 12px 6px;
   overflow: hidden;
@@ -45,7 +45,7 @@
 
 /* The Linter's second move adds a row or two to the header, so the arena gives that height back. */
 .fight:has(.intent-after) .arena {
-  max-height: max(3rem, 100svh - 35rem);
+  max-height: max(54px, 100svh - 35rem * var(--text-scale, 1));
 }
 
 /* A short phone with the Linter's two moves: the arena is already at its floor, so the fight's rows sit closer to keep a card in view. */
@@ -55,23 +55,42 @@
   }
 }
 
+/* A senior dev note on a phone sits above the arena, so the arena gives the note's height back while it is open. */
+@media (max-width: 47.99rem) {
+  .fight:has(.dev-note) .arena {
+    max-height: max(80px, 100svh - 45rem * var(--text-scale, 1));
+  }
+
+  /* The gaps between the fight's rows stay the same size at every text size, so larger text keeps its room for the words. */
+  .fight {
+    row-gap: calc(1rem / var(--text-scale, 1));
+  }
+}
+
 /* A wide window needs less room around the arena, except while a senior dev note is open above it. */
 @media (min-width: 48rem) {
   .arena {
-    max-height: max(6rem, 100svh - 21.5rem);
+    max-height: max(96px, 100svh - 21.5rem * var(--text-scale, 1));
   }
 
   .fight:has(.dev-note) .arena {
-    max-height: max(5.5rem, 100svh - 30.5rem);
+    max-height: max(88px, 100svh - 30.5rem * var(--text-scale, 1));
   }
 
   .fight:has(.intent-after) .arena {
-    max-height: max(5.5rem, 100svh - 24rem);
+    max-height: max(88px, 100svh - 24rem * var(--text-scale, 1));
   }
 
   /* The note runs wider here than elsewhere so each of its lines fits on one row and takes less height from the fight. */
   .fight-bug .dev-note {
     width: min(100%, 48rem);
+  }
+}
+
+/* A tablet's hand takes two rows, so with a note open the arena gives back room for the second row and End turn too. */
+@media (min-width: 48rem) and (max-width: 63.99rem) {
+  .fight:has(.dev-note) .arena {
+    max-height: max(88px, 100svh - 48rem * var(--text-scale, 1));
   }
 }
 
@@ -283,13 +302,14 @@
   box-shadow: inset 0.25rem 0 0 var(--ink);
 }
 
-/* On a phone the program folds to the line that matters now, unless the player opens it. */
-@media (max-width: 47.99rem) {
-  .program[data-open='false'] .program-lines li:not(.newest):not([aria-current]) {
-    display: none;
-  }
+/* Each line keeps the spaces before it, which are Python's indentation, and still wraps a long line at its spaces. */
+.program-lines code {
+  white-space: pre-wrap;
+}
 
-  .program[data-open='false'] .program-lines:has(li[aria-current]) li.newest:not([aria-current]) {
+/* On a phone the program folds to the line that matters now and the headers around it (the panel marks the rest), unless the player opens it. */
+@media (max-width: 47.99rem) {
+  .program[data-open='false'] .program-lines li[data-fold='out'] {
     display: none;
   }
 }
@@ -320,6 +340,23 @@
   align-self: center;
 }
 
+/* A hand card wraps its code only between the pieces CardFace draws, never inside a string or an expression, and grows past its usual width when its longest piece needs more room. Its top row holds the usual width, less the card's padding and border, so short code keeps cards the size they were. */
+.hand .card {
+  width: min-content;
+}
+
+.hand .card-top {
+  min-width: calc(9.5rem - 1.4rem - 4px);
+}
+
+.hand .card-code {
+  overflow-wrap: normal;
+}
+
+.hand .code-chunk {
+  white-space: nowrap;
+}
+
 /* Narrow screens: the hand scrolls sideways with snap, and key hints go since there is no keyboard. */
 @media (max-width: 47.99rem) {
   .hand {
@@ -332,8 +369,11 @@
 
   .hand .card {
     flex: none;
-    width: 7.5rem;
     scroll-snap-align: start;
+  }
+
+  .hand .card-top {
+    min-width: calc(7.5rem - 1.4rem - 4px);
   }
 
   .end-turn {

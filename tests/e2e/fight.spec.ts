@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.4
+ * Version: 1.5
  * Intent: Checks the card fight screen in a real browser on laptop, tablet and phone sizes: the layout fits, the arena draws, a turn plays out, and a screenshot is kept of each; with the Linter perk, the taller bug header still leaves a card and End turn on screen; and the UnboundLocalError word that floats over the bug fits the arena on a 360 px phone.
- * Decision: The fight test page opens the real app on the tutorial's moth fight, so these checks run through the real game flow, the real Phaser arena and the site's Content Security Policy. The fight screen now loads on its own after the page, so a key press waits for the moth's note and a playable card first; a player can't press before the screen is there, and a press sent earlier would be lost. Version 1.4 (stage 6, Task 8): the UnboundLocalError word is drawn on the arena's canvas, which clips anything past its edges, so it is measured from the box the arena writes on its canvas in a test build, turned into page pixels by the canvas's own place on the page. It runs on the two phone projects, Chrome and Safari's WebKit, at 360 by 640, where the arena is smallest, plain and with the Linter's taller header, at text size 1 and 1.5. The iPhone project runs only that check from this file; the rest of the fight is checked in Chrome at every size.
+ * Decision: The fight test page opens the real app on the tutorial's moth fight, so these checks run through the real game flow, the real Phaser arena and the site's Content Security Policy. The fight screen now loads on its own after the page, so a key press waits for the moth's note and a playable card first; a player can't press before the screen is there, and a press sent earlier would be lost. Version 1.4 (stage 6, Task 8): the UnboundLocalError word is drawn on the arena's canvas, which clips anything past its edges, so it is measured from the box the arena writes on its canvas in a test build, turned into page pixels by the canvas's own place on the page. It runs on the two phone projects, Chrome and Safari's WebKit, at 360 by 640, where the arena is smallest, plain and with the Linter's taller header, at text size 1 and 1.5. The iPhone project runs only that check from this file; the rest of the fight is checked in Chrome at every size. Version 1.5 (stage 6, Task 11): the screen audit's fight fixes are measured here: the program panel keeps its lines' leading spaces, no piece of a hand card's code wraps over two lines or runs past its card at 360 px plain and at text size 1.5, the first card shows above End turn's bar on a 500 px phone with the senior dev's note open and at text size 1.5, and a 768 by 1024 tablet keeps End turn on screen with the note open.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -114,6 +114,66 @@ test('card code does not join symbols', async ({ page }) => {
   const code = page.locator('.card-code').first()
   await expect(code).toBeVisible()
   expect(await code.evaluate((el) => getComputedStyle(el).fontVariantLigatures)).toBe('none')
+})
+
+// Checks the program panel keeps the spaces before a line, which are Python's indentation, where a browser would fold them away in normal text.
+test("the program panel keeps Python's indentation", async ({ page }) => {
+  await page.goto('/tests/e2e/fight.html')
+  await expect(page.locator('.arena canvas')).toHaveCount(1)
+  await page.locator('.card[data-playable="true"]').first().click()
+  const line = page.getByRole('region', { name: "This turn's program" }).locator('li code').first()
+  expect(await line.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('pre-wrap')
+})
+
+// Checks a hand card's code never wraps inside one of its pieces, so a string or a comparison is never split over two lines, and never runs past its card, at 360 px plain and at text size 1.5.
+test('hand card code wraps only between whole pieces', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  for (const look of ['', '?scale=1.5']) {
+    await page.goto(`/tests/e2e/fight.html${look}`)
+    await expect(page.locator('.hand .card').first()).toBeVisible()
+    const broken = await page.locator('.hand .card').evaluateAll((cards) =>
+      cards.flatMap((card) => {
+        const found: string[] = []
+        for (const chunk of card.querySelectorAll('.code-chunk')) {
+          if (chunk.getClientRects().length > 1) found.push(`${chunk.textContent} breaks over two lines`)
+        }
+        const code = card.querySelector('.card-code')!
+        if (code.getBoundingClientRect().right > card.getBoundingClientRect().right + 1) found.push(`${code.textContent} runs past its card`)
+        return found
+      }),
+    )
+    expect(broken, look || 'plain').toEqual([])
+  }
+})
+
+/** Sizes where the first card once sat under the fold: a 500 px phone with the senior dev's note open, and the same phone at text size 1.5 with the note put away. */
+const FOLD_CASES = [
+  { width: 500, height: 900, look: '', note: true },
+  { width: 500, height: 900, look: '?scale=1.5', note: false },
+] as const
+
+// Checks the first card shows on the first screen, above End turn's pinned bar, with the senior dev's note open and at text size 1.5, and that a tablet keeps End turn on screen with the note open and its hand on two rows.
+test('a card shows on the first screen with a note open and at text size 1.5', async ({ page }) => {
+  for (const c of FOLD_CASES) {
+    const name = `${c.width} by ${c.height}${c.look === '' ? '' : ' at text size 1.5'}${c.note ? ' with the note open' : ''}`
+    await page.setViewportSize({ width: c.width, height: c.height })
+    await page.goto(`/tests/e2e/fight.html${c.look}`)
+    await expect(page.locator('.arena canvas')).toHaveCount(1)
+    await expect(page.locator('[data-note="tut-moth"]')).toBeVisible()
+    if (!c.note) await page.getByRole('button', { name: 'Got it' }).click()
+    // Measures how much of the first card shows above the bottom of the screen, and above End turn's bar when the bar is pinned over the hand.
+    const shows = await page.evaluate(() => {
+      const card = document.querySelector('.hand .card')!.getBoundingClientRect()
+      const end = document.querySelector('.end-bar')!.getBoundingClientRect()
+      const floor = end.left < card.right ? Math.min(innerHeight, end.top) : innerHeight
+      return floor - card.top
+    })
+    expect(shows, `the first card's visible height at ${name}`).toBeGreaterThanOrEqual(44)
+  }
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await page.goto('/tests/e2e/fight.html')
+  await expect(page.locator('[data-note="tut-moth"]')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'End turn' }), 'End turn at 768 by 1024 with the note open').toBeInViewport({ ratio: 1 })
 })
 
 // Plays a card, ends the turn, and checks the turn plays out and the next turn starts.
