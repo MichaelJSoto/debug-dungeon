@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.7
+ * Version: 1.8
  * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view, where focus goes, the plain Go to The Repo button, the sound and volume controls, and that a new run starts with the owned perks while the first day never does.
- * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here. Version 1.6 (stage 6, Task 1): the Beginner choice's line names all four things Beginner gives, word for word, Student's is unchanged, and New run and the first day both start with the rules marker in the run log. Version 1.7 (stage 6, Task 11): with a run in progress, the difficulty pick says above Start run that a new run ends it, and both first day buttons ask first, where Back keeps the run; with none saved, nothing extra shows and the first day starts at once.
+ * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here. Version 1.6 (stage 6, Task 1): the Beginner choice's line names all four things Beginner gives, word for word, Student's is unchanged, and New run and the first day both start with the rules marker in the run log. Version 1.7 (stage 6, Task 11): with a run in progress, the difficulty pick says above Start run that a new run ends it, and both first day buttons ask first, where Back keeps the run; with none saved, nothing extra shows and the first day starts at once. Version 1.8 (stage 6, Task 11): the stylesheet draws the choice controls' own ink edge, dot and fill, read as text since jsdom draws no controls.
  */
+import { readFileSync } from 'node:fs'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
@@ -206,4 +207,20 @@ test('Start your first day asks only when a run is in progress', async () => {
   render(<App storage={memoryStorage()} />)
   await user.click(screen.getByRole('button', { name: 'Start your first day' }))
   expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+})
+
+// Returns one rule's body from the shared components stylesheet.
+function componentsRule(selector: string): string {
+  const css = readFileSync('src/ui/components.css', 'utf8')
+  const start = css.indexOf(`\n${selector} {`)
+  return start === -1 ? '' : css.slice(start, css.indexOf('}', start))
+}
+
+// Checks the radios and checkboxes in the settings and the difficulty pick draw their own ink edge, so an unchecked one stays plain to see on the dark after hours board, where the browser's own control nearly vanished.
+test('choice controls draw an ink edge of their own', () => {
+  const input = componentsRule('.choice input')
+  expect(input).toContain('appearance: none;')
+  expect(input).toContain('border: 2px solid var(--ink);')
+  expect(componentsRule(".choice input[type='radio']:checked::before")).toContain('background: var(--ink);')
+  expect(componentsRule(".choice input[type='checkbox']:checked")).toContain('background: var(--ink);')
 })

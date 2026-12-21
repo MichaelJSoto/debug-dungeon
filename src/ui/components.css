@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.5
+ * Date: 2026-12-21
+ * Version: 1.6
  * Intent: Styles for the shared pieces every screen uses: the page frame, the paper sheet, buttons, sticky notes, form choices and card faces, plus the title screen.
- * Decision: Every color is a palette variable, so themes and high contrast need nothing here. The hand-drawn edges come from uneven border radii, not images. Only the accent button is filled with the marker color; radios and checkboxes use ink, so the accent always means the one thing to press next; a picked card is marked with a thick ink outline for the same reason. Motion is color only (no moves, nothing bounces). Version 1.5 (stage 6, Task 11): in a list of cards such as the deck, a phone sizes each list item to half a row and the card fills its item, the way the reward grid sizes its cards, since a card's half width once resolved against its own list item.
+ * Decision: Every color is a palette variable, so themes and high contrast need nothing here. The hand-drawn edges come from uneven border radii, not images. Only the accent button is filled with the marker color; radios and checkboxes use ink, so the accent always means the one thing to press next; a picked card is marked with a thick ink outline for the same reason. Motion is color only (no moves, nothing bounces). Version 1.5 (stage 6, Task 11): in a list of cards such as the deck, a phone sizes each list item to half a row and the card fills its item, the way the reward grid sizes its cards, since a card's half width once resolved against its own list item. Version 1.6 (stage 6, Task 11): radios and checkboxes in a choice row draw their own 2 px ink edge on the paper, a checked radio an ink dot and a checked box an ink fill with a paper tick, because the browser's own unchecked control nearly vanished on the after hours board; under forced colors the browser's own controls come back.
  */
 
 .app-main {
@@ -201,13 +201,54 @@
   cursor: pointer;
 }
 
+/* Radios and checkboxes draw their own ink edge on the paper, so an unchecked one reads plainly in every look (the browser's own control nearly vanished on the after hours board). A checked radio fills a dot in ink; a checked box fills with ink and shows a paper tick. */
 .choice input {
+  appearance: none;
   flex: none;
+  display: grid;
+  place-content: center;
   width: 1.2rem;
   height: 1.2rem;
   margin: 0.2rem 0 0;
-  accent-color: var(--ink);
+  border: 2px solid var(--ink);
+  background: var(--paper);
   cursor: pointer;
+}
+
+.choice input[type='radio'] {
+  border-radius: 50%;
+}
+
+.choice input[type='checkbox'] {
+  border-radius: 3px;
+}
+
+.choice input[type='radio']:checked::before {
+  content: '';
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.choice input[type='checkbox']:checked {
+  background: var(--ink);
+}
+
+.choice input[type='checkbox']:checked::before {
+  content: '';
+  width: 0.3rem;
+  height: 0.6rem;
+  border: solid var(--paper);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-0.08rem) rotate(45deg);
+}
+
+/* Under the system's forced colors the browser's own controls come back, drawn in the system's colors. */
+@media (forced-colors: active) {
+  .choice input {
+    appearance: auto;
+  }
 }
 
 .choice-hint {
