@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.7
+ * Date: 2026-12-21
+ * Version: 1.8
  * Intent: Checks the run log: a run in progress is kept as its own list of actions and played back to the same state after a reload, on either floor, and a log from v0.3.0 (before floor 2) still replays on floor 1 or is dropped, never banked twice; the perks a run starts with are logged in its startRun, buying a perk is never logged and is refused while a run is saved; and Pass on this room is logged and replays after a reload.
- * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run. Version 1.4 (stage 5, Task 8): a run is three floors long, so a log can be on floor 3, and two logs recorded by v0.4.0 itself (tests/unit/fixtures/runLogV040.ts) are checked: one saved a turn into floor 2's first fight replays and goes on down to floor 3, and one saved on the Hydra's report is dropped whole with the dropped-run note once v0.4.0 banked the run or logged its Continue, never banked twice; one that was never banked replays only to the report, whose Continue now walks down to floor 3. Version 1.5: the Hydra's report check is split in two, named for what each asserts: a banked or past-Continue log is dropped, and an unbanked one replays and goes down to floor 3. Version 1.6 (stage 5, Task 9): askDuck is logged and a replay spends the same ducks, and a v0.4.0 log, which never knew ducks, replays with none. Version 1.7 (stage 5, Task 10 fix): an ask logged with its code is read back and replays with the same code, an ask with no code (as Task 9 logged it) is still read and replays, and an ask whose code isn't text is not read as a run log.
+ * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run. Version 1.4 (stage 5, Task 8): a run is three floors long, so a log can be on floor 3, and two logs recorded by v0.4.0 itself (tests/unit/fixtures/runLogV040.ts) are checked: one saved a turn into floor 2's first fight replays and goes on down to floor 3, and one saved on the Hydra's report is dropped whole with the dropped-run note once v0.4.0 banked the run or logged its Continue, never banked twice; one that was never banked replays only to the report, whose Continue now walks down to floor 3. Version 1.5: the Hydra's report check is split in two, named for what each asserts: a banked or past-Continue log is dropped, and an unbanked one replays and goes down to floor 3. Version 1.6 (stage 5, Task 9): askDuck is logged and a replay spends the same ducks, and a v0.4.0 log, which never knew ducks, replays with none. Version 1.7 (stage 5, Task 10 fix): an ask logged with its code is read back and replays with the same code, an ask with no code (as Task 9 logged it) is still read and replays, and an ask whose code isn't text is not read as a run log. Version 1.8 (stage 6, Task 1): two logs exactly as v0.5.0 stored them (tests/unit/fixtures/v050-beginner-full-hint.json and v050-tutorial-full-hint.json, recorded by playing v0.5.0's own reducer, each ending on a full hint bought for 10) still replay to their checkpoints, and the same logs with today's rules marker added would not, which shows the marker is what keeps the old price; a run started with the marker logs it and replays its free hint; and a rules marker that isn't a whole number is not read as a run log.
  */
+import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { DEFAULT_SAVE, writeSave } from '../../src/core/save.ts'
 import type { SaveData } from '../../src/core/save.ts'
@@ -13,6 +14,7 @@ import type { RoundResult } from '../../src/runner/types.ts'
 import type { Challenge } from '../../src/challenges/types.ts'
 import { gameReducer, initialGame, reachable } from '../../src/game/flow.ts'
 import type { GameState } from '../../src/game/flow.ts'
+import { RULES_VERSION } from '../../src/game/actions.ts'
 import type { GameAction } from '../../src/game/actions.ts'
 import {
   RUN_LOG_KEY,
@@ -630,5 +632,81 @@ test('askDuckWithCodeReplays', () => {
     const bad = memoryStorage()
     bad.setItem(RUN_LOG_KEY, JSON.stringify({ ...withCode.log!, actions: [...withCode.log!.actions.slice(0, -1), { type: 'askDuck', code }] }))
     expect(readRunLog(bad)).toBeNull()
+  }
+})
+
+// Reads a stored run log fixture as the text localStorage would hold.
+function fixture(name: string): string {
+  return readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8')
+}
+
+// Checks a run log v0.5.0 stored mid-run on Beginner, after buying the full hint for 10, still replays to its checkpoint (Review Focus 1), and only because a log with no rules marker keeps the old price.
+test('v0.5.0 Beginner log with a bought full hint replays to its checkpoint', () => {
+  const storage = memoryStorage()
+  storage.setItem(RUN_LOG_KEY, fixture('v050-beginner-full-hint.json'))
+  const log = readRunLog(storage)
+  expect(log).not.toBeNull()
+  expect(log!.actions[0]).toMatchObject({ type: 'startRun', difficulty: 'beginner' })
+  expect(log!.actions[0]).not.toHaveProperty('rules')
+  expect(log!.actions.at(-1)).toEqual({ type: 'useHint', kind: 'full' })
+  const replayed = replayRun(freshSave(), log!)
+  expect(replayed).not.toBeNull()
+  expect(replayed!.screen).toBe('typed')
+  expect(replayed!.typed!.hints.full).toBe(true)
+  expect(replayed!.run!.bounty).toBe(log!.check.bounty)
+
+  const loaded = loadAppState(storage)
+  expect(loaded.game.notes).toEqual([])
+  expect(loaded.log).not.toBeNull()
+
+  const marked = { ...log!, actions: [{ ...log!.actions[0], rules: RULES_VERSION } as GameAction, ...log!.actions.slice(1)] }
+  expect(replayRun(freshSave(), marked)).toBeNull()
+})
+
+// Checks a first-day log v0.5.0 stored after buying the full hint for 10 still replays to its checkpoint.
+test('v0.5.0 first-day log with a bought full hint replays to its checkpoint', () => {
+  const storage = memoryStorage()
+  storage.setItem(RUN_LOG_KEY, fixture('v050-tutorial-full-hint.json'))
+  const log = readRunLog(storage)
+  expect(log).not.toBeNull()
+  expect(log!.actions[0]).toEqual({ type: 'startTutorial' })
+  expect(log!.actions.at(-1)).toEqual({ type: 'useHint', kind: 'full' })
+  const replayed = replayRun(freshSave(), log!)
+  expect(replayed).not.toBeNull()
+  expect(replayed!.screen).toBe('typed')
+  expect(replayed!.typed!.hints.full).toBe(true)
+  expect(replayed!.run!.bounty).toBe(log!.check.bounty)
+  const marked = { ...log!, actions: [{ type: 'startTutorial', rules: RULES_VERSION } as GameAction, ...log!.actions.slice(1)] }
+  expect(replayRun(freshSave(), marked)).toBeNull()
+})
+
+// Checks a new run logs its rules marker, and a free full hint replays from storage at no cost.
+test('a run started with the rules marker logs it and replays its free full hint', () => {
+  let p = play(fromTitle(), { type: 'startTutorial', rules: RULES_VERSION }, { type: 'enterRoom', roomId: 'tut-moth' })
+  p = playFight(p)
+  for (let i = 0; i < 5 && p.state.screen !== 'map'; i++) {
+    p = play(p, p.state.screen === 'reward' ? { type: 'chooseReward', pick: 'skip' } : { type: 'continue' })
+  }
+  const before = play(p, { type: 'enterRoom', roomId: reachable(p.state)[0] }, { type: 'typedStart', nowMs: 0 })
+  const after = play(before, { type: 'useHint', kind: 'full' })
+  expect(after.state.run!.bounty).toBe(before.state.run!.bounty)
+  expect(after.log!.actions[0]).toEqual({ type: 'startTutorial', rules: RULES_VERSION })
+  const storage = memoryStorage()
+  writeRunLog(storage, after.log!)
+  expect(replayRun(after.state.save, readRunLog(storage)!)).toEqual(after.state)
+})
+
+// Checks a stored log whose rules marker is not a whole number is not read as a run log.
+test('a log whose rules is not a whole number is refused', () => {
+  const p = play(fromTitle(), { type: 'startRun', seed: 'odd-rules', difficulty: 'beginner', rules: RULES_VERSION })
+  const good = memoryStorage()
+  good.setItem(RUN_LOG_KEY, JSON.stringify(p.log!))
+  expect(readRunLog(good)).toEqual(p.log)
+  for (const rules of [1.5, '2', null, -1, true]) {
+    for (const first of [p.log!.actions[0], { type: 'startTutorial' }]) {
+      const storage = memoryStorage()
+      storage.setItem(RUN_LOG_KEY, JSON.stringify({ ...p.log!, actions: [{ ...first, rules }] }))
+      expect(readRunLog(storage)).toBeNull()
+    }
   }
 })

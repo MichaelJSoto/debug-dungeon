@@ -1,13 +1,14 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.6
+ * Date: 2026-12-21
+ * Version: 1.7
  * Intent: The title screen: start the first-day tutorial (or skip it), start a new run with a difficulty pick, go to The Repo, and open the settings.
- * Decision: A new player gets one clear accent action, Start your first day, with skipping as a quiet side path; once the tutorial has proved tiers 1 to 3, New run takes that place. When a run is saved, Continue run takes the accent and the start button steps down to quiet, because picking up where they left off is what a returning player most likely wants. The difficulty pick and the settings each replace the title's content when opened, so there is only ever one accent button and focus always lands on the new content. A run that couldn't carry over gets a calm info note, not a warning, because nothing banked was lost. A browser that can't run Python is told so on the title, before a run starts, as an info note, because card fights still work, and the note adds that typed rooms can be passed, for no reward. A new run starts with the perks the save owns, passed in the startRun action so the run log records them. Go to The Repo is always there as a plain button, so the one accent stays on the main action. Version 1.6: pressing Continue run, New run (or Skip the tutorial), Start your first day or Play the first day again starts fetching the game screens at once, without waiting for idle time, since a run is about to need them.
+ * Decision: A new player gets one clear accent action, Start your first day, with skipping as a quiet side path; once the tutorial has proved tiers 1 to 3, New run takes that place. When a run is saved, Continue run takes the accent and the start button steps down to quiet, because picking up where they left off is what a returning player most likely wants. The difficulty pick and the settings each replace the title's content when opened, so there is only ever one accent button and focus always lands on the new content. A run that couldn't carry over gets a calm info note, not a warning, because nothing banked was lost. A browser that can't run Python is told so on the title, before a run starts, as an info note, because card fights still work, and the note adds that typed rooms can be passed, for no reward. A new run starts with the perks the save owns, passed in the startRun action so the run log records them. Go to The Repo is always there as a plain button, so the one accent stays on the main action. Version 1.6: pressing Continue run, New run (or Skip the tutorial), Start your first day or Play the first day again starts fetching the game screens at once, without waiting for idle time, since a run is about to need them. Version 1.7 (stage 6, Task 1): a new run and the first day start with RULES_VERSION, so the run log records the rules they are played under and the full hint is free on Beginner, and the Beginner line names all four things that make it gentler: the syntax hint from the start, the free full hint, a walkthrough for each new idea, and the bigger bank.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Difficulty } from '../core/run.ts'
 import { useGame } from '../app/GameProvider.tsx'
+import { RULES_VERSION } from '../game/actions.ts'
 import { RUN_DROPPED_NOTE } from '../app/appState.ts'
 import { newSeed } from '../app/browser.ts'
 import { Button } from '../ui/Button.tsx'
@@ -22,7 +23,7 @@ import { prefetchScreens, rightAway } from '../app/prefetchScreens.ts'
 type View = 'home' | 'difficulty' | 'settings'
 
 const DIFFICULTIES: { value: Difficulty; label: string; hint: string }[] = [
-  { value: 'beginner', label: 'Beginner', hint: 'The syntax hint shows from the start, and you keep 50% of your Bug Bounty when a run ends.' },
+  { value: 'beginner', label: 'Beginner', hint: 'The syntax hint shows from the start, the full hint is free, a walkthrough opens for each new idea, and you keep 50% of your Bug Bounty when a run ends.' },
   { value: 'student', label: 'Student', hint: 'Hints wait until you ask, and you keep 25% of your Bug Bounty when a run ends.' },
 ]
 
@@ -50,7 +51,7 @@ function DifficultyPick({ onBack }: { onBack: () => void }) {
   // Remembers the pick for next time and starts a freshly shuffled run.
   function start() {
     dispatch({ type: 'settings', patch: { difficulty } })
-    dispatch({ type: 'startRun', seed: newSeed(), difficulty, perks: [...state.save.perks] })
+    dispatch({ type: 'startRun', seed: newSeed(), difficulty, perks: [...state.save.perks], rules: RULES_VERSION })
   }
 
   return (
@@ -117,7 +118,7 @@ export function TitleScreen() {
   // Starts the first-day tutorial, fetching its screens at once.
   function startFirstDay() {
     fetchScreensNow()
-    dispatch({ type: 'startTutorial' })
+    dispatch({ type: 'startTutorial', rules: RULES_VERSION })
   }
 
   // Continues the saved run, fetching its screens at once.

@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 2.3
+ * Date: 2026-12-21
+ * Version: 2.4
  * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, a failed behavior row's why line, the Logic Bomb played by touch from its first wire to Continue, and on touch screens the layout that keeps Run code above the code keys row.
  * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue. jsdom draws nothing, so the code keys layout is checked in two parts: the DOM shape its rules depend on (the run row and the keys row as children of the screen marked has-keys, only on a touch screen), and the stylesheet's rules themselves, read as text; the browser test measures the drawn boxes. Version 1.8 (stage 5, Task 7): each floor 3 typed bug opens its room in its own voice, with its name as the heading and its spec intro.
  Version 1.9 (stage 5, Task 8): the Memory Leak's room shows its sketch with a water line that rises one level with each miss and says beside the test list what the next miss costs (4, then 5, then 6); the miss cost by Run code follows the same number, and no other room shows the leak.
- Version 2.0 (stage 5): the sketch loads lazily, so the tests wait for it to appear while the words beside it never wait; a miss that loses the leak's fight leaves the next miss's cost out of the spoken summary. Version 2.1 (stage 5, Task 11): with a stand-in visual viewport, the screen carries the open keyboard's height as --keyboard-inset, and the stylesheet lifts both the sticky run row and the fixed code keys row by it, so Run code rises with the keys. Version 2.2 (stage 5, Task 11 fix): with a mouse the screen sets no --keyboard-inset at all, even when the visual viewport reports a keyboard's worth of lost height. Version 2.3 (stage 5, Task 12 fix round 1): the Leak's tuned numbers: a miss costs 4 and each miss adds 1, and the fight a miss loses starts at 4 HP.
+ Version 2.0 (stage 5): the sketch loads lazily, so the tests wait for it to appear while the words beside it never wait; a miss that loses the leak's fight leaves the next miss's cost out of the spoken summary. Version 2.1 (stage 5, Task 11): with a stand-in visual viewport, the screen carries the open keyboard's height as --keyboard-inset, and the stylesheet lifts both the sticky run row and the fixed code keys row by it, so Run code rises with the keys. Version 2.2 (stage 5, Task 11 fix): with a mouse the screen sets no --keyboard-inset at all, even when the visual viewport reports a keyboard's worth of lost height. Version 2.3 (stage 5, Task 12 fix round 1): the Leak's tuned numbers: a miss costs 4 and each miss adds 1, and the fight a miss loses starts at 4 HP. Version 2.4 (stage 6, Task 1): rooms are built with today's rules marker, as the app starts them; a Beginner run's button reads Full hint (free on Beginner) and opens with no Bug Bounty, and Student's reads Full hint (10 Bug Bounty).
  */
 import { readFileSync } from 'node:fs'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -17,6 +17,7 @@ import { TYPED_BUGS } from '../../src/core/bugs.ts'
 import type { Room } from '../../src/core/floor.ts'
 import { startTypedFight } from '../../src/core/typedFight.ts'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
+import { RULES_VERSION } from '../../src/game/actions.ts'
 import { gameReducer, initialGame } from '../../src/game/flow.ts'
 import type { GameState } from '../../src/game/flow.ts'
 import { TIMEOUT_MESSAGE } from '../../src/runner/messages.ts'
@@ -59,13 +60,13 @@ function fakeRunner(results: (RoundResult | Error)[], opts: { booted?: boolean }
   return { runner, calls, finishBoot: () => finishBoot() }
 }
 
-// Builds a game standing in a typed room: the tutorial's first note, or a shuffled run's elite or boss.
+// Builds a game standing in a typed room: the tutorial's first note, or a shuffled run's elite or boss, started with today's rules marker as the app starts one.
 function typedRoom(where: 'tut-t1' | 'boss' | 'elite', opts: { difficulty?: 'beginner' | 'student'; bounty?: number; hp?: number } = {}): GameState {
   let state = initialGame(structuredClone(DEFAULT_SAVE), false)
   state =
     where === 'tut-t1'
-      ? gameReducer(state, { type: 'startTutorial' })
-      : gameReducer(state, { type: 'startRun', seed: 'typed-ui', difficulty: opts.difficulty ?? 'student' })
+      ? gameReducer(state, { type: 'startTutorial', rules: RULES_VERSION })
+      : gameReducer(state, { type: 'startRun', seed: 'typed-ui', difficulty: opts.difficulty ?? 'student', rules: RULES_VERSION })
   const room = where === 'tut-t1' ? state.floor!.rooms.find((r) => r.id === 'tut-t1')! : state.floor!.rooms.find((r) => r.kind === where)!
   const run = { ...state.run!, bounty: opts.bounty ?? state.run!.bounty, hp: opts.hp ?? state.run!.hp }
   if (opts.difficulty !== undefined) run.difficulty = opts.difficulty
@@ -378,6 +379,31 @@ test('Full hint with 25 Bug Bounty opens the hint and leaves 15', async () => {
   await user.click(screen.getByRole('button', { name: /^Full hint/ }))
   expect(screen.getByText('Bug Bounty 15')).toBeInTheDocument()
   expect(screen.getByRole('region', { name: 'Full hint' })).toBeInTheDocument()
+})
+
+// Checks a Beginner run names the full hint as free, with no price and nothing turned off.
+test('the full hint says free on Beginner', () => {
+  renderTyped(typedRoom('elite', { difficulty: 'beginner', bounty: 25 }), fakeRunner([]))
+  expect(screen.getByRole('button', { name: 'Full hint (free on Beginner)' })).not.toHaveAttribute('aria-disabled')
+  expect(screen.queryByText(/Full hint \(10 Bug Bounty\)/)).toBeNull()
+})
+
+// Checks Student still shows the full hint's price.
+test('Student shows Full hint (10 Bug Bounty)', () => {
+  renderTyped(typedRoom('elite', { difficulty: 'student', bounty: 25 }), fakeRunner([]))
+  expect(screen.getByRole('button', { name: 'Full hint (10 Bug Bounty)' })).toBeInTheDocument()
+})
+
+// Checks a Beginner with no Bug Bounty can still open the full hint, which leaves the Bug Bounty as it was.
+test('Beginner with 0 Bug Bounty can open the full hint', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('elite', { difficulty: 'beginner', bounty: 0 }), fakeRunner([]))
+  const full = screen.getByRole('button', { name: 'Full hint (free on Beginner)' })
+  expect(full).not.toHaveAttribute('aria-disabled')
+  expect(full).not.toHaveTextContent('Needs')
+  await user.click(full)
+  expect(screen.getByRole('region', { name: 'Full hint' })).toBeInTheDocument()
+  expect(screen.getByText('Bug Bounty 0')).toBeInTheDocument()
 })
 
 // Checks Beginner shows the syntax hint with no click, and Student shows a button for it.

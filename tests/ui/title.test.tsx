@@ -1,14 +1,15 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.5
+ * Date: 2026-12-21
+ * Version: 1.6
  * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view, where focus goes, the plain Go to The Repo button, the sound and volume controls, and that a new run starts with the owned perks while the first day never does.
- * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here.
+ * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here. Version 1.6 (stage 6, Task 1): the Beginner choice's line names all four things Beginner gives, word for word, Student's is unchanged, and New run and the first day both start with the rules marker in the run log.
  */
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import App from '../../src/App.tsx'
+import { RULES_VERSION } from '../../src/game/actions.ts'
 import { memoryStorage, storedSave } from './support/memoryStorage.ts'
 
 // Lists the accent buttons on the page by their names.
@@ -42,8 +43,10 @@ test('New run asks for difficulty with Beginner checked', async () => {
   const beginner = screen.getByRole('radio', { name: /Beginner/ })
   expect(beginner).toBeChecked()
   expect(screen.getByRole('radio', { name: /Student/ })).not.toBeChecked()
-  expect(beginner).toHaveAccessibleDescription(/50%/)
-  expect(screen.getByRole('radio', { name: /Student/ })).toHaveAccessibleDescription(/25%/)
+  expect(beginner).toHaveAccessibleDescription(
+    'The syntax hint shows from the start, the full hint is free, a walkthrough opens for each new idea, and you keep 50% of your Bug Bounty when a run ends.',
+  )
+  expect(screen.getByRole('radio', { name: /Student/ })).toHaveAccessibleDescription('Hints wait until you ask, and you keep 25% of your Bug Bounty when a run ends.')
   expect(accentButtons()).toEqual(['Start run'])
   expect(screen.getByRole('heading', { name: 'How hard should it be?' })).toHaveFocus()
 })
@@ -129,4 +132,21 @@ test('Go to The Repo is a plain button and the accent stays on the main action',
   render(<App storage={memoryStorage({ initial: storedSave([1, 2, 3]) })} />)
   expect(screen.getByRole('button', { name: 'Go to The Repo' })).toHaveAttribute('data-variant', 'plain')
   expect(accentButtons()).toEqual(['New run'])
+})
+
+// Checks New run and the first day both start with today's rules marker, so the run log records the rules the run is played under.
+test('New run and the first day start with the rules marker', async () => {
+  const user = userEvent.setup()
+  const storage = memoryStorage({ initial: storedSave([1, 2, 3]) })
+  const { unmount } = render(<App storage={storage} />)
+  await user.click(screen.getByRole('button', { name: 'New run' }))
+  await user.click(screen.getByRole('button', { name: 'Start run' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeInTheDocument()
+  expect(JSON.parse(storage.getItem('debug-dungeon:run:v1')!).actions[0]).toMatchObject({ type: 'startRun', difficulty: 'beginner', rules: RULES_VERSION })
+  unmount()
+  const fresh = memoryStorage()
+  render(<App storage={fresh} />)
+  await user.click(screen.getByRole('button', { name: 'Start your first day' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+  expect(JSON.parse(fresh.getItem('debug-dungeon:run:v1')!).actions[0]).toEqual({ type: 'startTutorial', rules: RULES_VERSION })
 })

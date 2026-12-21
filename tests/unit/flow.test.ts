@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 2.1
+ * Date: 2026-12-21
+ * Version: 2.2
  * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, floor 3 and the Memory Leak, banking, settings, the perks a run starts with and buying them, and passing a typed room in a browser that can't run Python.
- * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts. Version 1.9 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one and a shuffled run with none, the shop sells them up to three, askDuck spends one only after a failed run that isn't a timeout or a blocked import and only once per run, never touching the no-hints bonus, and ducks never reach the bank or the save. Version 2.0 (stage 5, Task 10 fix): an ask carries the code its run was sent with and the typed fight keeps it, an ask with no code (an older log's) still spends its duck and keeps no code, and the next result clears it. Version 2.1 (stage 5, Task 12 fix round 1): floor 3's tuned numbers: the Leak's misses cost 4, 5, 6, and floor 3's Imp and Rats are fought at floor 2 strength.
+ * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts. Version 1.9 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one and a shuffled run with none, the shop sells them up to three, askDuck spends one only after a failed run that isn't a timeout or a blocked import and only once per run, never touching the no-hints bonus, and ducks never reach the bank or the save. Version 2.0 (stage 5, Task 10 fix): an ask carries the code its run was sent with and the typed fight keeps it, an ask with no code (an older log's) still spends its duck and keeps no code, and the next result clears it. Version 2.1 (stage 5, Task 12 fix round 1): floor 3's tuned numbers: the Leak's misses cost 4, 5, 6, and floor 3's Imp and Rats are fought at floor 2 strength. Version 2.2 (stage 6, Task 1): a new Beginner run (started with the rules marker) opens the full hint for nothing, even with no Bug Bounty, and still loses the no-hints bonus; Student pays 10; a start with no marker, as an older log holds, pays 10 on Beginner; and the first day's full hint is free with rules 2 and costs 10 without.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -19,6 +19,7 @@ import { generateFloor } from '../../src/core/floor.ts'
 import { createRng } from '../../src/core/rng.ts'
 import { TUTORIAL_SEED, bugForFight, fightAfterTurn, gameReducer, initialGame, reachable } from '../../src/game/flow.ts'
 import type { GameState } from '../../src/game/flow.ts'
+import { RULES_VERSION } from '../../src/game/actions.ts'
 import type { GameAction } from '../../src/game/actions.ts'
 import { greedyPlays } from '../support/greedyPlayer.ts'
 import { cardFace } from '../../src/core/cardText.ts'
@@ -299,6 +300,65 @@ test('a full hint with 10 Bug Bounty costs 10 and the syntax hint is free', () =
   expect(s.typed!.hints.full).toBe(true)
   expect(s.run!.bounty).toBe(0)
   expect(s.notes).toEqual([])
+})
+
+// Starts a seeded run on a difficulty, with or without the rules marker, and stands it in the floor 1 boss room with the Bug Bounty given.
+function bossWithRules(difficulty: 'beginner' | 'student', rules: number | undefined, bounty: number): GameState {
+  const start: GameAction = rules === undefined ? { type: 'startRun', seed: 'flow-free-hint', difficulty } : { type: 'startRun', seed: 'flow-free-hint', difficulty, rules }
+  const s = send(initialGame(freshSave(), false), start)
+  const standing = { ...s, roomId: 'r3a', visited: ['start', 'r1a', 'r2a', 'r3a'], run: { ...s.run!, bounty } }
+  return send(standing, { type: 'enterRoom', roomId: 'boss' })
+}
+
+// Checks a new Beginner run opens the full hint for no Bug Bounty, even with none to spend, and the hint still costs the no-hints bonus.
+test('full hint is free on a new Beginner run and still costs the no-hints bonus', () => {
+  const s = send(bossWithRules('beginner', RULES_VERSION, 0), { type: 'useHint', kind: 'full' })
+  expect(s.typed!.hints.full).toBe(true)
+  expect(s.run!.bounty).toBe(0)
+  expect(s.notes).toEqual([])
+  expect(s.typed!.cleanSoFar.noHints).toBe(false)
+  const rich = send(bossWithRules('beginner', RULES_VERSION, 25), { type: 'useHint', kind: 'full' })
+  expect(rich.run!.bounty).toBe(25)
+})
+
+// Checks Student pays 10 for the full hint on a new run, and is still refused when short.
+test('full hint still costs 10 on Student', () => {
+  const s = send(bossWithRules('student', RULES_VERSION, 10), { type: 'useHint', kind: 'full' })
+  expect(s.typed!.hints.full).toBe(true)
+  expect(s.run!.bounty).toBe(0)
+  const short = send(bossWithRules('student', RULES_VERSION, 9), { type: 'useHint', kind: 'full' })
+  expect(short.notes).toEqual(['notEnoughBounty'])
+  expect(short.typed!.hints.full).toBe(false)
+})
+
+// Checks a startRun with no rules marker, as every log from before stage 6 holds, charges the old price of 10 on Beginner.
+test('a startRun with no rules charges 10 on Beginner', () => {
+  const s = send(bossWithRules('beginner', undefined, 10), { type: 'useHint', kind: 'full' })
+  expect(s.typed!.hints.full).toBe(true)
+  expect(s.run!.bounty).toBe(0)
+  const short = send(bossWithRules('beginner', undefined, 9), { type: 'useHint', kind: 'full' })
+  expect(short.notes).toEqual(['notEnoughBounty'])
+  expect(short.run!.bounty).toBe(9)
+})
+
+// Checks the first day's full hint is free when the tutorial starts with the rules marker, and costs 10 when it starts without one.
+test("the first day's full hint is free with rules 2 and costs 10 without", () => {
+  // Starts the first day and stands it in its first typed room with the Bug Bounty given.
+  const firstNote = (start: GameAction, bounty: number): GameState => {
+    const s = send(initialGame(freshSave(), false), start)
+    const standing = { ...s, roomId: 'tut-moth', visited: ['tut-moth'], run: { ...s.run!, bounty } }
+    return send(standing, { type: 'enterRoom', roomId: 'tut-t1' })
+  }
+  const free = send(firstNote({ type: 'startTutorial', rules: 2 }, 0), { type: 'useHint', kind: 'full' })
+  expect(free.screen).toBe('typed')
+  expect(free.typed!.hints.full).toBe(true)
+  expect(free.run!.bounty).toBe(0)
+  expect(free.typed!.cleanSoFar.noHints).toBe(false)
+  const refused = send(firstNote({ type: 'startTutorial' }, 0), { type: 'useHint', kind: 'full' })
+  expect(refused.notes).toEqual(['notEnoughBounty'])
+  const paid = send(firstNote({ type: 'startTutorial' }, 10), { type: 'useHint', kind: 'full' })
+  expect(paid.typed!.hints.full).toBe(true)
+  expect(paid.run!.bounty).toBe(0)
 })
 
 // Checks a turn whose draw shuffled the discard pile back in says so, and only for that turn.

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-17
- * Version: 1.7
+ * Date: 2026-12-21
+ * Version: 1.8
  * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run, whose New run starts with the owned perks and whose bank line says Warm cache's starting Bug Bounty isn't banked. The rest and walk down heal lines keep their HP pair joined so a wrap can't split it.
- * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring. Version 1.7 (stage 5, Task 8): the walk down after the Hydra has its own floor 3 note, heading, lede and "Go down to floor 3", and lands on "Floor 3 map"; a passed Hydra says it was passed; a run won at the Memory Leak names it and banks 30% for three floors.
+ * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring. Version 1.7 (stage 5, Task 8): the walk down after the Hydra has its own floor 3 note, heading, lede and "Go down to floor 3", and lands on "Floor 3 map"; a passed Hydra says it was passed; a run won at the Memory Leak names it and banks 30% for three floors. Version 1.8 (stage 6, Task 1): New run from the run end starts with the rules marker in the run log.
  */
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -19,6 +19,7 @@ import { rewardOffers } from '../../src/core/rewards.ts'
 import { createRng } from '../../src/core/rng.ts'
 import { bankOnEnd } from '../../src/core/run.ts'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
+import { RULES_VERSION } from '../../src/game/actions.ts'
 import { gameReducer, initialGame } from '../../src/game/flow.ts'
 import type { GameState } from '../../src/game/flow.ts'
 import { memoryStorage } from './support/memoryStorage.ts'
@@ -355,6 +356,18 @@ test('New run from the run end starts with the owned perks', async () => {
   expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeInTheDocument()
   expect(screen.getByText('HP 45 of 45', { ignore: NOT_SHOWN })).toBeInTheDocument()
   expect(screen.getByText('Bug Bounty 15', { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Checks New run on the run end starts the next run with today's rules marker, so its log records the rules it is played under.
+test('New run from the run end starts with the rules marker', async () => {
+  const storage = memoryStorage()
+  // Stands in for the Phaser arena.
+  const arena = async (): Promise<ArenaHandle> => ({ send: () => undefined, destroy: () => undefined })
+  render(<App storage={storage} initial={onRunEnd(40)} arena={arena} />)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'New run' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeInTheDocument()
+  expect(JSON.parse(storage.getItem('debug-dungeon:run:v1')!).actions[0]).toMatchObject({ type: 'startRun', rules: RULES_VERSION })
 })
 
 // Checks a run that started with Warm cache says in plain words that its starting Bug Bounty isn't in the bank, using the perk's own name.
