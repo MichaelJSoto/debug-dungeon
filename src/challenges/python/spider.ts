@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.0
+ * Date: 2026-12-21
+ * Version: 1.1
  * Intent: The Off-by-One Spider's elite typed round: print a numbered range without slipping one off either end.
- * Decision: It is a stdout round with no input, so it has exactly 1 printed-output test; both off-by-one mistakes change that output, so each wrong answer fails it.
+ * Decision: It is a stdout round with no input, so it has exactly 1 printed-output test; both off-by-one mistakes change that output, so each wrong answer fails it. Version 1.1 (stage 6, Task 11): the hints mark their code with backticks, which the typed screen draws as code, so an expression is never set as prose or wrapped in the middle; the words are otherwise unchanged.
  */
 import type { Challenge } from '../types.ts'
 
@@ -29,8 +29,8 @@ export const SPIDER_CHALLENGES: Record<string, Challenge> = {
       },
     ],
     hints: {
-      syntax: 'range(a, b) stops one short of b, so pick an end that is one past the last number you want.',
-      full: 'Loop with for over a range that starts at 1 and ends one past 5. Print the number each time around so every strand gets its own line.',
+      syntax: '`range(a, b)` stops one short of `b`, so pick an end that is one past the last number you want.',
+      full: 'Loop with `for` over a `range` that starts at 1 and ends one past 5. Print the number each time around so every strand gets its own line.',
     },
     damageOnFail: 5,
   },

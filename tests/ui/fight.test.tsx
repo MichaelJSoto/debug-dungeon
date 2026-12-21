@@ -1,15 +1,16 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.12
+ * Version: 1.13
  * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule, how a raise and for h in hits show, a tougher floor 2 bug's own numbers and words, the Linter perk's next two moves, and floor 3's live Topple words and Vanish warning.
- * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules. Version 1.8 (stage 5): the Ogre's Topple words are checked with the live plate count, and an armed Vanish is warned about in the program panel and read out on the turn it hits, like the null pointer. Version 1.9 (stage 5, Task 6): the hand comprehension in the hand prints how many cards would stay in hand if it were played now, and the number drops as other cards are played. Version 1.10 (stage 5, Task 7): the Ogre's plates show on the player's side as a pile that says its count in words, with the drawn stack hidden from screen readers, and the count steps with the playback, up on a Stack and gone on a Topple. Version 1.11 (stage 6, Task 11): the screen audit's fight fixes: program lines keep their leading spaces, a folded program keeps the newest card's line with the headers that hold it and its real line numbers, the toggle counts the lines, and a hand card's code is drawn in pieces that keep each comparison whole and wrap only between pieces. Style rules are read from the style sheet, since jsdom lays nothing out. Version 1.12 (stage 6, Task 11 fix round 1): the arena's caps grow with the text size once, never multiplied by it again, and a laptop keeps the caps it had before the audit.
+ * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules. Version 1.8 (stage 5): the Ogre's Topple words are checked with the live plate count, and an armed Vanish is warned about in the program panel and read out on the turn it hits, like the null pointer. Version 1.9 (stage 5, Task 6): the hand comprehension in the hand prints how many cards would stay in hand if it were played now, and the number drops as other cards are played. Version 1.10 (stage 5, Task 7): the Ogre's plates show on the player's side as a pile that says its count in words, with the drawn stack hidden from screen readers, and the count steps with the playback, up on a Stack and gone on a Topple. Version 1.11 (stage 6, Task 11): the screen audit's fight fixes: program lines keep their leading spaces, a folded program keeps the newest card's line with the headers that hold it and its real line numbers, the toggle counts the lines, and a hand card's code is drawn in pieces that keep each comparison whole and wrap only between pieces. Style rules are read from the style sheet, since jsdom lays nothing out. Version 1.12 (stage 6, Task 11 fix round 1): the arena's caps grow with the text size once, never multiplied by it again, and a laptop keeps the caps it had before the audit. Version 1.13 (stage 6, Task 11): a hand card's key hint reads Key 1 to Key 5, and the Linter's intent lines are compared with the code marks taken out, as they are drawn.
  */
 import { readFileSync } from 'node:fs'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import App from '../../src/App.tsx'
+import { plainWords } from '../../src/ui/CodeText.tsx'
 import type { ArenaCommand, ArenaHandle } from '../../src/arena/types.ts'
 import { BUGS, INTERRUPTED_TEXT, toppleText, toughen } from '../../src/core/bugs.ts'
 import type { BugDef, BugId } from '../../src/core/bugs.ts'
@@ -132,6 +133,7 @@ test('number keys play the hand card in that place', async () => {
   renderFight(fightWith(['print', 'print', 'print', 'print', 'print']))
   const cards = within(screen.getByRole('group', { name: 'Your hand' })).getAllByRole('button', { name: /Compute/ })
   expect(cards.map((c) => c.getAttribute('aria-keyshortcuts'))).toEqual(['1', '2', '3', '4', '5'])
+  expect(cards.map((c) => c.querySelector('.key-hint')!.textContent)).toEqual(['Key 1', 'Key 2', 'Key 3', 'Key 4', 'Key 5'])
   await user.keyboard('2')
   expect(screen.getByText('Compute 2 of 3')).toBeInTheDocument()
 })
@@ -371,7 +373,7 @@ test("the Linter shows a tough room's tougher words", () => {
   state = gameReducer({ ...state, floor: { ...state.floor!, rooms } }, { type: 'enterRoom', roomId: 'f2-start' })
   const tough = toughen(BUGS.typoTermite)
   renderFight(state)
-  expect(intentLines()).toEqual([`Next move: ${tough.intentText.rename}`, `After that: ${tough.intentText.attack}`])
+  expect(intentLines()).toEqual([`Next move: ${plainWords(tough.intentText.rename!)}`, `After that: ${tough.intentText.attack}`])
   expect(tough.intentText.attack).toBe('Nibbles you for 7 damage.')
 })
 

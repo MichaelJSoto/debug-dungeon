@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.2
+ * Date: 2026-12-21
+ * Version: 1.3
  * Intent: The Spaghetti Code Hydra boss's three typed rounds, one per head: untangle a list, make one function call another, and count past bad text with try.
- * Decision: The heads cover tiers 4, 5 and 6 in order, so beating the Hydra proves all three. hydra-2 defines bite before bites, so the editor opens on bite and the copied-code wrong answer gets every value right and is caught only by the callsFunction check; the check itself carries the spec's why line, so the player reads it under the failed rule, and the wrong answer keeps the same line. Function rounds test an empty list where the input allows one. Version 1.2 (stage 5, Task 9): The forgotten return's why line says what to hand back without spelling out the line, since the Rubber Duck now shows wrong answers' why lines to players and a note must never hand over a line of the reference.
+ * Decision: The heads cover tiers 4, 5 and 6 in order, so beating the Hydra proves all three. hydra-2 defines bite before bites, so the editor opens on bite and the copied-code wrong answer gets every value right and is caught only by the callsFunction check; the check itself carries the spec's why line, so the player reads it under the failed rule, and the wrong answer keeps the same line. Function rounds test an empty list where the input allows one. Version 1.2 (stage 5, Task 9): The forgotten return's why line says what to hand back without spelling out the line, since the Rubber Duck now shows wrong answers' why lines to players and a note must never hand over a line of the reference. Version 1.3 (stage 6, Task 11): the hints mark their code with backticks, which the typed screen draws as code, so an expression is never set as prose or wrapped in the middle; the words are otherwise unchanged.
  */
 import type { Challenge } from '../types.ts'
 
@@ -60,8 +60,8 @@ export const HYDRA_CHALLENGES: Record<string, Challenge> = {
       },
     ],
     hints: {
-      syntax: 'kept = [] starts a new list and kept.append(head) adds to it. Changing a list while a for loop walks it makes the loop skip items.',
-      full: 'Start an empty list, loop over heads, and append every head that is not "knot". Return the new list, not heads.',
+      syntax: '`kept = []` starts a new list and `kept.append(head)` adds to it. Changing a list while a `for` loop walks it makes the loop skip items.',
+      full: 'Start an empty list, loop over `heads`, and append every head that is not `"knot"`. Return the new list, not `heads`.',
     },
     damageOnFail: HYDRA_DAMAGE,
   },
@@ -116,8 +116,8 @@ export const HYDRA_CHALLENGES: Record<string, Challenge> = {
       },
     ],
     hints: {
-      syntax: 'One function can call another by name: bite(power) runs bite and gives back what it returns.',
-      full: 'bite returns power * 2. In bites, start a total at 0, add bite(power) for each power, and return the total after the loop.',
+      syntax: 'One function can call another by name: `bite(power)` runs `bite` and gives back what it returns.',
+      full: '`bite` returns `power * 2`. In `bites`, start a total at 0, add `bite(power)` for each power, and return the total after the loop.',
     },
     damageOnFail: HYDRA_DAMAGE,
   },
@@ -170,8 +170,8 @@ export const HYDRA_CHALLENGES: Record<string, Challenge> = {
       },
     ],
     hints: {
-      syntax: 'try: int(item) with except ValueError: lets you skip text that is not a whole number and keep going.',
-      full: 'Start a total at 0. Loop over items; in try, add int(item) to the total; in except ValueError, pass. Return the total after the loop.',
+      syntax: '`try:` `int(item)` with `except ValueError:` lets you skip text that is not a whole number and keep going.',
+      full: 'Start a total at 0. Loop over `items`; in `try`, add `int(item)` to the total; in `except ValueError`, `pass`. Return the total after the loop.',
     },
     damageOnFail: HYDRA_DAMAGE,
   },

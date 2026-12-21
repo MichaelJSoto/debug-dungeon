@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 2.0
+ * Date: 2026-12-21
+ * Version: 2.1
  * Intent: The bugs the player fights: their HP, the intents they cycle through, the words shown for each intent and for an interrupted bug, the floor 1, floor 2 and floor 3 card bug data, the tougher copies of earlier bugs, the live Topple words, and the typed-round bugs of all three floors with their names and opening lines.
- * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth. The floor 2 spider is its own typed id (spiderEggs) with the floor 1 spider's name, so it can have its own list-version intro, sketch and report while the player still meets the same spider. upcomingIntents is the Linter perk's look ahead: the moves the bug will make, in order. A turn skipped by a raise is not a move and leaves the bug's place in its list where it was, so the look ahead after a skip starts at the move that was skipped. Version 1.7 (stage 5): floor 3 adds the Stack Overflow Ogre (Stack, Stack, Topple) and the Heisenbug (Vanish, Attack 6). A Topple's damage depends on the plates the player carries when it lands, so its header words come from toppleText, worked out from the fight state; the BugDef's own topple words are the general form, for the Linter's look ahead, where the count is not known yet. toughen changes only attacks and races, so a Topple keeps 4 a plate and Vanish stays Vanish. Version 1.8 (stage 5, Task 7): floor 3's typed bugs join TYPED_BUGS with the intros spec section 3 gives them, word for word: the Recursion Wraith, the Boilerplate Golem and the Dangling File Ghost (its elites, one picked by seed) and the Memory Leak (its boss). Version 1.9 (stage 5, Task 8): a typed bug may carry damageRise, how much each miss in its fight adds to the next miss's cost; only the Memory Leak has one (2), so its misses cost 5, 7, 9 and every other typed fight keeps its flat cost. Version 2.0 (stage 5, Task 12 fix round 1): floor 3's numbers come down so the floor is hard but not a wall in the balance runs: the Ogre has 26 HP (Topple still 4 a plate), the Heisenbug 16 HP and Attack 5 (its words say 5), and the Memory Leak's rise is 1, so its misses cost 4, 5, 6.
+ * Decision: Bugs are plain data in one BUGS table so balance changes are data edits; the fight engine owns what each intent does, and this file only imports the FightState type so there is no runtime import cycle. Tougher bugs are built by toughen from the floor 1 data rather than kept as a second table, so the two can never drift apart; it rewrites the damage number in the intent words too, so the header always tells the truth. The floor 2 spider is its own typed id (spiderEggs) with the floor 1 spider's name, so it can have its own list-version intro, sketch and report while the player still meets the same spider. upcomingIntents is the Linter perk's look ahead: the moves the bug will make, in order. A turn skipped by a raise is not a move and leaves the bug's place in its list where it was, so the look ahead after a skip starts at the move that was skipped. Version 1.7 (stage 5): floor 3 adds the Stack Overflow Ogre (Stack, Stack, Topple) and the Heisenbug (Vanish, Attack 6). A Topple's damage depends on the plates the player carries when it lands, so its header words come from toppleText, worked out from the fight state; the BugDef's own topple words are the general form, for the Linter's look ahead, where the count is not known yet. toughen changes only attacks and races, so a Topple keeps 4 a plate and Vanish stays Vanish. Version 1.8 (stage 5, Task 7): floor 3's typed bugs join TYPED_BUGS with the intros spec section 3 gives them, word for word: the Recursion Wraith, the Boilerplate Golem and the Dangling File Ghost (its elites, one picked by seed) and the Memory Leak (its boss). Version 1.9 (stage 5, Task 8): a typed bug may carry damageRise, how much each miss in its fight adds to the next miss's cost; only the Memory Leak has one (2), so its misses cost 5, 7, 9 and every other typed fight keeps its flat cost. Version 2.0 (stage 5, Task 12 fix round 1): floor 3's numbers come down so the floor is hard but not a wall in the balance runs: the Ogre has 26 HP (Topple still 4 a plate), the Heisenbug 16 HP and Attack 5 (its words say 5), and the Memory Leak's rise is 1, so its misses cost 4, 5, 6. Version 2.1 (stage 6, Task 11): the null pointer and rename words mark their code with backticks (if x is not None, x, print(x), x = 5), which the fight screen draws as code; the words are otherwise unchanged.
  */
 import type { FightState } from './fight.ts'
 
@@ -135,7 +135,7 @@ export const BUGS: Record<BugId, BugDef> = {
     intents: [{ kind: 'attack', amount: 6 }, { kind: 'nullPoint' }],
     intentText: {
       attack: 'Chomps for 6 damage.',
-      nullPoint: 'Null pointer: the first card of your next program does nothing, unless it is if x is not None.',
+      nullPoint: 'Null pointer: the first card of your next program does nothing, unless it is `if x is not None`.',
     },
   },
   syntaxSlug: {
@@ -154,7 +154,7 @@ export const BUGS: Record<BugId, BugDef> = {
     hp: 18,
     intents: [{ kind: 'rename' }, { kind: 'attack', amount: 5 }],
     intentText: {
-      rename: 'Rename: x goes missing. print(x) raises a NameError until x = 5 runs again.',
+      rename: 'Rename: `x` goes missing. `print(x)` raises a NameError until `x = 5` runs again.',
       attack: 'Nibbles you for 5 damage.',
     },
   },

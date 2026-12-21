@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.4
+ * Version: 1.5
  * Intent: The Memory Leak boss's three typed rounds, one per tier 7 concept: read a file's first line with with, keep what's still used with a comprehension, and count leaks in boxes inside boxes with recursion.
- * Decision: All three rounds are tier 7, so beating the Leak proves tier 7 if the floor's elite didn't. A miss costs 4 here; the rising flood (4, 5, 6) is the typed bug's own rule, not the challenges'. Each round's check carries a why line in the Leak's voice, since a right answer written the long way is the leak this boss is about. Objects are plain names, so the comprehension round needs no dicts. The recursion round tests a box three lists deep, so a fixed number of nested loops can't pass it, and its wrong answers are the top level only count and a self call whose count is thrown away. Version 1.1 (stage 5 fix round 1): the comprehension round tests names with tmp_ in the middle, which must be kept, so a filter that drops any name holding tmp_ anywhere can't pass. Version 1.2 (stage 5, Task 9): The thrown-away count's why line says what to add without spelling out the line, since the Rubber Duck now shows wrong answers' why lines to players and a note must never hand over a line of the reference. Version 1.3 (stage 5, Task 12 fix round 1): a miss costs 4 and the flood rises by 1 (4, 5, 6), so floor 3 is hard but not a wall in the balance runs. Version 1.4 (stage 6, Task 6): the comprehension round's rule names still_used, so it looks only where the answer runs (still_used and the helpers it calls), and a comprehension in a helper nothing calls no longer passes it.
+ * Decision: All three rounds are tier 7, so beating the Leak proves tier 7 if the floor's elite didn't. A miss costs 4 here; the rising flood (4, 5, 6) is the typed bug's own rule, not the challenges'. Each round's check carries a why line in the Leak's voice, since a right answer written the long way is the leak this boss is about. Objects are plain names, so the comprehension round needs no dicts. The recursion round tests a box three lists deep, so a fixed number of nested loops can't pass it, and its wrong answers are the top level only count and a self call whose count is thrown away. Version 1.1 (stage 5 fix round 1): the comprehension round tests names with tmp_ in the middle, which must be kept, so a filter that drops any name holding tmp_ anywhere can't pass. Version 1.2 (stage 5, Task 9): The thrown-away count's why line says what to add without spelling out the line, since the Rubber Duck now shows wrong answers' why lines to players and a note must never hand over a line of the reference. Version 1.3 (stage 5, Task 12 fix round 1): a miss costs 4 and the flood rises by 1 (4, 5, 6), so floor 3 is hard but not a wall in the balance runs. Version 1.4 (stage 6, Task 6): the comprehension round's rule names still_used, so it looks only where the answer runs (still_used and the helpers it calls), and a comprehension in a helper nothing calls no longer passes it. Version 1.5 (stage 6, Task 11): the hints mark their code with backticks, which the typed screen draws as code, so an expression is never set as prose or wrapped in the middle; the words are otherwise unchanged.
  */
 import type { Challenge } from '../types.ts'
 
@@ -49,8 +49,8 @@ export const MEMORY_LEAK_CHALLENGES: Record<string, Challenge> = {
       },
     ],
     hints: {
-      syntax: 'with open(path) as f: closes the file when the block ends. f.readline() reads one line, "\\n" included, or "" if there is none.',
-      full: 'Inside with open(path) as f:, return f.readline().rstrip("\\n").',
+      syntax: '`with open(path) as f:` closes the file when the block ends. `f.readline()` reads one line, `"\\n"` included, or `""` if there is none.',
+      full: 'Inside `with open(path) as f:`, return `f.readline().rstrip("\\n")`.',
     },
     damageOnFail: LEAK_DAMAGE,
   },
@@ -87,8 +87,8 @@ export const MEMORY_LEAK_CHALLENGES: Record<string, Challenge> = {
       },
     ],
     hints: {
-      syntax: 'name.startswith("tmp_") is True when name begins with "tmp_". [x for x in items if ...] keeps the items the if lets through.',
-      full: 'Return [name for name in objects if not name.startswith("tmp_")].',
+      syntax: '`name.startswith("tmp_")` is `True` when `name` begins with `"tmp_"`. `[x for x in items if ...]` keeps the items the `if` lets through.',
+      full: 'Return `[name for name in objects if not name.startswith("tmp_")]`.',
     },
     damageOnFail: LEAK_DAMAGE,
   },
@@ -142,8 +142,8 @@ export const MEMORY_LEAK_CHALLENGES: Record<string, Challenge> = {
       },
     ],
     hints: {
-      syntax: 'isinstance(item, list) is True when item is a list. A function can call itself on a smaller part of its input.',
-      full: 'Loop over box. If an item is a list, add count_leaks(item) to a total; if it is "leak", add 1. Return the total.',
+      syntax: '`isinstance(item, list)` is `True` when `item` is a list. A function can call itself on a smaller part of its input.',
+      full: 'Loop over `box`. If an item is a list, add `count_leaks(item)` to a total; if it is `"leak"`, add 1. Return the total.',
     },
     damageOnFail: LEAK_DAMAGE,
   },
