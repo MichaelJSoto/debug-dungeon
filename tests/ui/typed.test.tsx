@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 2.9
+ * Version: 2.10
  * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, a failed behavior row's why line, the Logic Bomb played by touch from its first wire to Continue, and on touch screens the layout that keeps Run code above the code keys row.
  * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue. jsdom draws nothing, so the code keys layout is checked in two parts: the DOM shape its rules depend on (the run row and the keys row as children of the screen marked has-keys, only on a touch screen), and the stylesheet's rules themselves, read as text; the browser test measures the drawn boxes. Version 1.8 (stage 5, Task 7): each floor 3 typed bug opens its room in its own voice, with its name as the heading and its spec intro.
  Version 1.9 (stage 5, Task 8): the Memory Leak's room shows its sketch with a water line that rises one level with each miss and says beside the test list what the next miss costs (4, then 5, then 6); the miss cost by Run code follows the same number, and no other room shows the leak.
- Version 2.0 (stage 5): the sketch loads lazily, so the tests wait for it to appear while the words beside it never wait; a miss that loses the leak's fight leaves the next miss's cost out of the spoken summary. Version 2.1 (stage 5, Task 11): with a stand-in visual viewport, the screen carries the open keyboard's height as --keyboard-inset, and the stylesheet lifts both the sticky run row and the fixed code keys row by it, so Run code rises with the keys. Version 2.2 (stage 5, Task 11 fix): with a mouse the screen sets no --keyboard-inset at all, even when the visual viewport reports a keyboard's worth of lost height. Version 2.3 (stage 5, Task 12 fix round 1): the Leak's tuned numbers: a miss costs 4 and each miss adds 1, and the fight a miss loses starts at 4 HP. Version 2.4 (stage 6, Task 1): rooms are built with today's rules marker, as the app starts them; a Beginner run's button reads Full hint (free on Beginner) and opens with no Bug Bounty, and Student's reads Full hint (10 Bug Bounty). Version 2.5 (stage 6, Task 5): the senior dev's walkthroughs. A room built on a difficulty other than the run's gets that difficulty's full hint price too, as a run started on it would. On Beginner after the first day, a round of an untaught tier opens its walkthrough by itself under the header without moving focus, and the save remembers the tier (read back from the stored save, since seeing one is not a run move); a taught tier stays shut behind Walk me through it, whose press opens the round's tier with focus on the heading, again on every press, and Got it hands focus back to the button. A new round re-runs the rule, so the Hydra's second head opens Functions after Got it on Lists, while the Memory Leak's later rounds stay shut, its button opening at each round's own part and every part counting as tier 7. A player with no Basics meets Basics first, leading on to the round's tier, and opening a walkthrough keeps the no-hints bonus. Student has no panel and no button. Version 2.6 (stage 6, Task 5 fix round 1): the first day runs on Beginner but has neither the panel nor Walk me through it, since walkthroughs start after it. Version 2.7 (stage 6, Task 9): a run that waits for the next fresh Python shows the booting note while the runner says it waits, the note goes once the round is sent, and the wait costs no HP. Version 2.8 (stage 6, Task 11): a run whose results would start low on the screen or under it brings them into view once as they start to tick in, with focus left on Run code, and results already in view stay put; jsdom lays nothing out, so the results block's place is faked and the scroll recorded. A walkthrough that opened by itself starts with a quiet Skip to the challenge that moves focus to the challenge; one the player opened has none. A miss that takes the last HP keeps the screen on its result, HP 0, with a line saying so and Continue in Run code's place, and the run end then names the bug. Version 2.9 (stage 6, Task 11 fix round 1): the losing round's spoken summary ends with the last HP line, which also describes Continue, and the lost round shows no Syntax hint or Full hint button; a leak miss that loses the fight now ends its summary with that line.
+ Version 2.0 (stage 5): the sketch loads lazily, so the tests wait for it to appear while the words beside it never wait; a miss that loses the leak's fight leaves the next miss's cost out of the spoken summary. Version 2.1 (stage 5, Task 11): with a stand-in visual viewport, the screen carries the open keyboard's height as --keyboard-inset, and the stylesheet lifts both the sticky run row and the fixed code keys row by it, so Run code rises with the keys. Version 2.2 (stage 5, Task 11 fix): with a mouse the screen sets no --keyboard-inset at all, even when the visual viewport reports a keyboard's worth of lost height. Version 2.3 (stage 5, Task 12 fix round 1): the Leak's tuned numbers: a miss costs 4 and each miss adds 1, and the fight a miss loses starts at 4 HP. Version 2.4 (stage 6, Task 1): rooms are built with today's rules marker, as the app starts them; a Beginner run's button reads Full hint (free on Beginner) and opens with no Bug Bounty, and Student's reads Full hint (10 Bug Bounty). Version 2.5 (stage 6, Task 5): the senior dev's walkthroughs. A room built on a difficulty other than the run's gets that difficulty's full hint price too, as a run started on it would. On Beginner after the first day, a round of an untaught tier opens its walkthrough by itself under the header without moving focus, and the save remembers the tier (read back from the stored save, since seeing one is not a run move); a taught tier stays shut behind Walk me through it, whose press opens the round's tier with focus on the heading, again on every press, and Got it hands focus back to the button. A new round re-runs the rule, so the Hydra's second head opens Functions after Got it on Lists, while the Memory Leak's later rounds stay shut, its button opening at each round's own part and every part counting as tier 7. A player with no Basics meets Basics first, leading on to the round's tier, and opening a walkthrough keeps the no-hints bonus. Student has no panel and no button. Version 2.6 (stage 6, Task 5 fix round 1): the first day runs on Beginner but has neither the panel nor Walk me through it, since walkthroughs start after it. Version 2.7 (stage 6, Task 9): a run that waits for the next fresh Python shows the booting note while the runner says it waits, the note goes once the round is sent, and the wait costs no HP. Version 2.8 (stage 6, Task 11): a run whose results would start low on the screen or under it brings them into view once as they start to tick in, with focus left on Run code, and results already in view stay put; jsdom lays nothing out, so the results block's place is faked and the scroll recorded. A walkthrough that opened by itself starts with a quiet Skip to the challenge that moves focus to the challenge; one the player opened has none. A miss that takes the last HP keeps the screen on its result, HP 0, with a line saying so and Continue in Run code's place, and the run end then names the bug. Version 2.9 (stage 6, Task 11 fix round 1): the losing round's spoken summary ends with the last HP line, which also describes Continue, and the lost round shows no Syntax hint or Full hint button; a leak miss that loses the fight now ends its summary with that line. Version 2.10 (stage 6, Task 11): the audit's medium findings: the Type some Python heading, Tests to pass with ink dots, the pass green on a passed row, the phone grid for test rows, the printed first difference in words and as a mark, a timeout's miss cost, the last HP warning beside Run code, Full hint (0 Bug Bounty) with its no-hints bonus line only where a bonus is paid, and a draft that comes back after a reload only for a round with a result. A test standing in for a reload unmounts the app and renders it again from the state after the round.
  */
 import { readFileSync } from 'node:fs'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -106,12 +106,13 @@ function t1Result(passed: [boolean, boolean, boolean], status: RoundResult['stat
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  sessionStorage.clear()
 })
 
 // Checks the first tutorial note opens with its def line ready in the editor.
 test('tutorial-t1 opens with def add_bonus(text): in the editor', () => {
   renderTyped(typedRoom('tut-t1'), fakeRunner([]))
-  expect(screen.getByRole('heading', { level: 1, name: 'Note from the senior dev' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'Type some Python' })).toBeInTheDocument()
   expect(screen.getByText("The senior dev's note says bonus points arrive as text. Return the number plus 3.")).toBeInTheDocument()
   expect(editor().value).toBe('def add_bonus(text):\n    ')
   expect(screen.getByRole('button', { name: 'Run code' })).toHaveAttribute('data-variant', 'accent')
@@ -241,29 +242,29 @@ test('touch presses on a phone take the Logic Bomb from wire 1 to Continue and t
 })
 
 // Checks the count reaches 0 as soon as the only challenge passes, before Continue is pressed.
-test('Checks left is 0 once the last challenge has passed', async () => {
+test('Tests to pass is 0 once the last challenge has passed', async () => {
   const user = userEvent.setup()
   renderTyped(typedRoom('tut-t1'), fakeRunner([t1Result([true, true, true])]))
-  expect(screen.getByText('Checks left: 3')).toBeInTheDocument()
+  expect(screen.getByText('Tests to pass: 3')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Run code' }))
   await screen.findByRole('button', { name: 'Continue' }, RUN_WAIT)
-  expect(screen.getByText('Checks left: 0')).toBeInTheDocument()
+  expect(screen.getByText('Tests to pass: 0')).toBeInTheDocument()
 })
 
 // Checks a passed boss challenge leaves only the later challenges' checks, before Next challenge is pressed.
-test('Checks left drops to the later challenges once the first wire has passed', async () => {
+test('Tests to pass drops to the later challenges once the first wire has passed', async () => {
   const user = userEvent.setup()
   renderTyped(typedRoom('boss'), fakeRunner([{ status: 'passed', tests: [], behavior: [], stdout: '' }]))
-  expect(screen.getByText('Checks left: 15')).toBeInTheDocument()
+  expect(screen.getByText('Tests to pass: 15')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Run code' }))
   await screen.findByRole('button', { name: 'Next challenge' }, RUN_WAIT)
-  expect(screen.getByText('Checks left: 11')).toBeInTheDocument()
+  expect(screen.getByText('Tests to pass: 11')).toBeInTheDocument()
 })
 
 // Checks there is one dot for every check left, even for the boss, which has the most.
 test('the dots match the number of checks left', () => {
   renderTyped(typedRoom('boss'), fakeRunner([]))
-  expect(screen.getByText('Checks left: 15')).toBeInTheDocument()
+  expect(screen.getByText('Tests to pass: 15')).toBeInTheDocument()
   expect(document.querySelectorAll('.check-mark')).toHaveLength(15)
 })
 
@@ -302,7 +303,7 @@ test('a timeout shows the loop message and costs one hit', async () => {
   const timeout: RoundResult = { status: 'timeout', tests: [], behavior: [], stdout: '', error: { name: 'Timeout', line: null, message: TIMEOUT_MESSAGE, plain: TIMEOUT_MESSAGE } }
   renderTyped(typedRoom('tut-t1'), fakeRunner([timeout]))
   await user.click(screen.getByRole('button', { name: 'Run code' }))
-  expect(await screen.findByText(TIMEOUT_MESSAGE, { ignore: NOT_SHOWN }, RUN_WAIT)).toBeInTheDocument()
+  expect(await screen.findByText(new RegExp(`^${TIMEOUT_MESSAGE}`), { ignore: NOT_SHOWN }, RUN_WAIT)).toBeInTheDocument()
   await waitFor(() => expect(screen.getByText('HP 37 of 40')).toBeInTheDocument(), RUN_WAIT)
 })
 
@@ -412,9 +413,9 @@ test('Full hint with 25 Bug Bounty opens the hint and leaves 15', async () => {
 })
 
 // Checks a Beginner run names the full hint as free, with no price and nothing turned off.
-test('the full hint says free on Beginner', () => {
+test('the full hint costs 0 Bug Bounty on Beginner', () => {
   renderTyped(typedRoom('elite', { difficulty: 'beginner', bounty: 25 }), fakeRunner([]))
-  expect(screen.getByRole('button', { name: 'Full hint (free on Beginner)' })).not.toHaveAttribute('aria-disabled')
+  expect(screen.getByRole('button', { name: 'Full hint (0 Bug Bounty)' })).not.toHaveAttribute('aria-disabled')
   expect(screen.queryByText(/Full hint \(10 Bug Bounty\)/)).toBeNull()
 })
 
@@ -428,7 +429,7 @@ test('Student shows Full hint (10 Bug Bounty)', () => {
 test('Beginner with 0 Bug Bounty can open the full hint', async () => {
   const user = userEvent.setup()
   renderTyped(typedRoom('elite', { difficulty: 'beginner', bounty: 0 }), fakeRunner([]))
-  const full = screen.getByRole('button', { name: 'Full hint (free on Beginner)' })
+  const full = screen.getByRole('button', { name: 'Full hint (0 Bug Bounty)' })
   expect(full).not.toHaveAttribute('aria-disabled')
   expect(full).not.toHaveTextContent('Needs')
   await user.click(full)
@@ -958,3 +959,118 @@ test('a lost round shows no hint buttons', async () => {
   expect(screen.queryByRole('button', { name: 'Syntax hint' })).toBeNull()
   expect(screen.queryByRole('button', { name: /^Full hint/ })).toBeNull()
 })
+
+// Checks the dots beside Tests to pass are drawn in ink, not the damage red, so they don't read as lives.
+test('the dots beside Tests to pass are ink, not damage red', () => {
+  const dot = typedRule('.check-mark')
+  expect(dot).toContain('background: var(--ink);')
+  expect(dot).not.toContain('var(--damage)')
+})
+
+// Checks a passed test's strip uses the pass green, since the heal blue means a bug heals in fights.
+test('a passed test row is marked in the pass green', () => {
+  expect(typedRule(".test-row[data-passed='true']")).toContain('border-left-color: var(--pass);')
+})
+
+// Checks that on a phone each test row lays out the same way: a grid with the verdict first and Expected and Got on lines of their own with a fixed label column.
+test('on a phone the test rows are a grid with a fixed label column', () => {
+  const css = readFileSync('src/screens/typed/typed.css', 'utf8')
+  const start = css.indexOf('@media (max-width: 47.99rem) {\n  .test-row {')
+  expect(start).toBeGreaterThan(-1)
+  const block = css.slice(start, css.indexOf('\n}\n', start))
+  expect(block).toMatch(/\.test-row \{[^}]*display: grid;/)
+  expect(block).toMatch(/\.test-want,\s*\.test-got \{[^}]*display: grid;[^}]*grid-template-columns:/)
+})
+
+// Checks a printed round that misses a line says which line, in words, and marks the line that differs.
+test('a printed failure names the first line that differs or is missing', async () => {
+  const user = userEvent.setup()
+  const missing: RoundResult = { status: 'failed', tests: [{ label: 'output', passed: false, expected: '1\n2\n3\n4\n5', got: '1\n2\n3\n4' }], behavior: [], stdout: '1\n2\n3\n4\n' }
+  const differs: RoundResult = { status: 'failed', tests: [{ label: 'output', passed: false, expected: '1\n2\n3', got: '1\n7\n3' }], behavior: [], stdout: '1\n7\n3\n' }
+  renderTyped(typedRoom('elite'), fakeRunner([missing, differs]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  const row = await within(await screen.findByRole('list', { name: 'Tests' }, RUN_WAIT)).findByRole('listitem', {}, RUN_WAIT)
+  expect(row).toHaveTextContent('Line 5 is missing.')
+  expect(row.querySelector('.test-got code')!.textContent).toBe('1\n2\n3\n4')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Run code' })).not.toHaveAttribute('aria-disabled'), RUN_WAIT)
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await waitFor(() => expect(screen.getByRole('list', { name: 'Tests' })).toHaveTextContent('Line 2 is different.'), RUN_WAIT)
+  const again = within(screen.getByRole('list', { name: 'Tests' })).getByRole('listitem')
+  expect(again.querySelector('.test-got code')!.textContent).toBe('1\n7\n3')
+  expect(again.querySelector('.test-line-off')!.textContent).toBe('7')
+})
+
+// Checks a value test that fails says nothing about lines, since it has none.
+test('a failed value test has no line words', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('tut-t1'), fakeRunner([t1Result([true, false, false])]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  const list = await screen.findByRole('list', { name: 'Tests' }, RUN_WAIT)
+  await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3), RUN_WAIT)
+  expect(list).not.toHaveTextContent(/Line \d/)
+})
+
+// Checks a loop that never ended says what the miss cost, since the HP number sits far above.
+test('a timeout says it counts as a miss and what it cost', async () => {
+  const user = userEvent.setup()
+  const timeout: RoundResult = { status: 'timeout', tests: [], behavior: [], stdout: '', error: { name: 'Timeout', line: null, message: TIMEOUT_MESSAGE, plain: TIMEOUT_MESSAGE } }
+  renderTyped(typedRoom('tut-t1'), fakeRunner([timeout]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  expect(await screen.findByText(`${TIMEOUT_MESSAGE} That counts as a miss: 3 HP.`, { ignore: NOT_SHOWN }, RUN_WAIT)).toBeInTheDocument()
+})
+
+// Checks the cost line warns when one more miss would end the run, and Run code is described by it.
+test('the cost line warns when a miss would take the last HP', () => {
+  renderTyped(typedRoom('tut-t1', { hp: 3 }), fakeRunner([]))
+  expect(screen.getByText('A miss costs 3 HP, and you have 3 left.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Run code' })).toHaveAccessibleDescription('A miss costs 3 HP, and you have 3 left.')
+})
+
+// Checks the warning stays away while a miss would leave HP.
+test('the cost line has no warning while a miss leaves HP', () => {
+  renderTyped(typedRoom('tut-t1', { hp: 4 }), fakeRunner([]))
+  expect(screen.getByText('A miss costs 3 HP.')).toBeInTheDocument()
+})
+
+// Checks a room that pays a no-hints bonus says the full hint ends it, on Beginner and Student alike, and describes the button with it.
+test.each(['beginner', 'student'] as const)('the full hint says it ends the no-hints bonus on %s', (difficulty) => {
+  renderTyped(typedRoom('elite', { difficulty, bounty: 25 }), fakeRunner([]))
+  const line = "Opening the full hint ends this room's +5 no-hints bonus."
+  expect(screen.getByText(line)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^Full hint/ })).toHaveAccessibleDescription(line)
+})
+
+// Checks a first-day room, which pays no bonus, says nothing about one.
+test('a room with no bonus says nothing about the no-hints bonus', () => {
+  renderTyped(typedRoom('tut-t1', { difficulty: 'student' }), fakeRunner([]))
+  expect(screen.queryByText(/no-hints bonus/)).toBeNull()
+})
+
+// Checks a reload keeps the code the player had typed, so a failed result never shows under an empty editor.
+test('a reload keeps the code typed in a round that has a result', async () => {
+  const user = userEvent.setup()
+  const before = typedRoom('tut-t1')
+  const { unmount } = renderTypedWithUnmount(before, fakeRunner([]))
+  await user.type(editor(), 'return 1')
+  unmount()
+  const after = gameReducer(before, { type: 'typedResult', result: t1Result([false, false, false]), nowMs: 0 })
+  renderTyped(after, fakeRunner([]))
+  expect(editor().value).toBe('def add_bonus(text):\n    return 1')
+})
+
+// Checks a round with no result yet starts from its starter code, whatever an earlier draft said.
+test('a round with no result starts from its starter code', async () => {
+  const user = userEvent.setup()
+  const before = typedRoom('tut-t1')
+  const { unmount } = renderTypedWithUnmount(before, fakeRunner([]))
+  await user.type(editor(), 'return 1')
+  unmount()
+  renderTyped(before, fakeRunner([]))
+  expect(editor().value).toBe('def add_bonus(text):\n    ')
+})
+
+// Renders the app on a typed room like renderTyped, and gives back unmount, so a test can stand in for a reload.
+function renderTypedWithUnmount(state: GameState, fake: FakeRunner): { unmount(): void } {
+  const arena = async (): Promise<ArenaHandle> => ({ send: () => undefined, destroy: () => undefined })
+  return render(<App storage={memoryStorage()} initial={state} arena={arena} runner={() => fake.runner} editor="plain" />)
+}

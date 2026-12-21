@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.7
+ * Version: 1.8
  * Intent: Run state that lasts between fights: HP, Bug Bounty, the deck, the floor the run is on, floors cleared, proved tiers, the perks it started with and whether a typed room was passed, plus the rules for rewards, rest, the heal between floors and banking.
- * Decision: Every function is pure and returns fresh objects, and percentages use integer math with Math.floor, so a run replays exactly from its seed with no float drift. A run's perks are passed in when it starts and kept on it, so the run never reads the save; with none passed it is exactly the run from before The Repo, so old run logs replay unchanged. Warm cache's starting Bug Bounty is kept as startBounty and left out of the bank (spec call 15), so the bank is about what the run earned. Version 1.5 (stage 5, Task 8): a shuffled run is three floors long, so floor can be 3, and a run that clears all three banks its base plus 30%. Version 1.6 (stage 5, Task 9): a run carries its Rubber Ducks (ducks). Every run starts with none (the game flow gives the tutorial its free one), they are lost when the run ends, and bankOnEnd never counts them, so they never touch the save; an old run log has no ducks in it because newRun builds them, so it replays with the same count every time. Version 1.7 (stage 6, Task 1): a run keeps fullHintCost, the full hint's price, fixed when it starts from its difficulty and the rules marker its start carried, so the price never changes mid-run and a replay of an older log, which has no marker, charges the 10 it paid.
+ * Decision: Every function is pure and returns fresh objects, and percentages use integer math with Math.floor, so a run replays exactly from its seed with no float drift. A run's perks are passed in when it starts and kept on it, so the run never reads the save; with none passed it is exactly the run from before The Repo, so old run logs replay unchanged. Warm cache's starting Bug Bounty is kept as startBounty and left out of the bank (spec call 15), so the bank is about what the run earned. Version 1.5 (stage 5, Task 8): a shuffled run is three floors long, so floor can be 3, and a run that clears all three banks its base plus 30%. Version 1.6 (stage 5, Task 9): a run carries its Rubber Ducks (ducks). Every run starts with none (the game flow gives the tutorial its free one), they are lost when the run ends, and bankOnEnd never counts them, so they never touch the save; an old run log has no ducks in it because newRun builds them, so it replays with the same count every time. Version 1.7 (stage 6, Task 1): a run keeps fullHintCost, the full hint's price, fixed when it starts from its difficulty and the rules marker its start carried, so the price never changes mid-run and a replay of an older log, which has no marker, charges the 10 it paid. Version 1.8 (stage 6, Task 11): BONUS_REWARD is exported, so the typed screen names the no-hints bonus by its real size; its value is unchanged.
  */
 import { makeCard } from './cards.ts'
 import type { Card, CardId } from './cards.ts'
@@ -53,7 +53,8 @@ const REST_HEAL_PERCENT = 30
 /** The share of max HP the walk down between floors heals. */
 export const BETWEEN_FLOORS_HEAL_PERCENT = 30
 const BASE_REWARD = 10
-const BONUS_REWARD = 5
+/** What each clean-code bonus adds to an elite or boss fight's pay. */
+export const BONUS_REWARD = 5
 const REWARD_MULTIPLIER: Record<FightKind, number> = { normal: 1, elite: 2, boss: 3 }
 /** The share of Bug Bounty banked at the end of a run, before floors: half on Beginner, a quarter on Student. */
 export const BANK_BASE_PERCENT: Record<Difficulty, number> = { student: 25, beginner: 50 }

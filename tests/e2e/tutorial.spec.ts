@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.2
+ * Date: 2026-12-21
+ * Version: 1.3
  * Intent: Checks the senior dev's tutorial notes in a real browser on laptop, tablet and phone sizes: on the first map, in the moth fight and in the first typed room, each note fits with no sideways scroll, never overlaps the hand or Run code, passes an axe check in both themes, and a screenshot is kept of each. In a browser that can't run Python, Pass on this room fits at 360 px and text size 1.5, passes axe on paper, after hours and high contrast, and the whole first day can be finished by passing its typed rooms, with Pyodide never asked for.
- * Decision: The map, fight and typed test pages already open the tutorial, so this uses them as they are; overlap is checked on the drawn boxes, the only place the screen width, the text size and the note's length meet. The no-Python checks use the real game page with the test build's start parameters, since the test pages pick their own runner; Python is hidden by taking WebAssembly off the page, the same check a real old browser fails, and the axe check there turns off the page's Content Security Policy as the accessibility spec does, while the first day keeps it on and watches for its messages. The whole first day is long, so it runs on the laptop and the phone, one of each way of pressing. Version 1.2 (stage 5, Task 10 fix round 3): the first typed room also shows the Rubber Duck's gift note, a second note region, and a role search matches any part of a name unless told to match it exactly, so the lesson note is found by its exact name; the gift note's name no longer contains the lesson note's either.
+ * Decision: The map, fight and typed test pages already open the tutorial, so this uses them as they are; overlap is checked on the drawn boxes, the only place the screen width, the text size and the note's length meet. The no-Python checks use the real game page with the test build's start parameters, since the test pages pick their own runner; Python is hidden by taking WebAssembly off the page, the same check a real old browser fails, and the axe check there turns off the page's Content Security Policy as the accessibility spec does, while the first day keeps it on and watches for its messages. The whole first day is long, so it runs on the laptop and the phone, one of each way of pressing. Version 1.2 (stage 5, Task 10 fix round 3): the first typed room also shows the Rubber Duck's gift note, a second note region, and a role search matches any part of a name unless told to match it exactly, so the lesson note is found by its exact name; the gift note's name no longer contains the lesson note's either. Version 1.3 (stage 6, Task 11): a first-day typed room is now headed Type some Python.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -134,15 +134,15 @@ test('the first day finishes with Python hidden by passing its typed rooms', asy
   await beatTheMoth(page)
   await takeReward()
   await nextRoom()
-  await passRoom('Note from the senior dev')
+  await passRoom('Type some Python')
   await saveShot(page, 'first-day-passed-map')
   await nextRoom()
   await beatCardFight(page, 'beetle')
   await takeReward()
   await nextRoom()
-  await passRoom('Note from the senior dev')
+  await passRoom('Type some Python')
   await nextRoom()
-  await passRoom('Note from the senior dev')
+  await passRoom('Type some Python')
   await nextRoom()
   await expect(page.getByRole('heading', { level: 1, name: 'Rest' })).toBeVisible()
   await press(page, page.getByRole('button', { name: /^Rest/ }))
