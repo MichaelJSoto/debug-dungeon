@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 2.8
+ * Version: 2.9
  * Intent: Checks the typed round screen: who is speaking on both floors, the starter code, running code, the test list, errors and timeouts, a runner that fails to load, hints, long output, the code keys, a failed behavior row's why line, the Logic Bomb played by touch from its first wire to Continue, and on touch screens the layout that keeps Run code above the code keys row.
  * Decision: A fake Python runner answers with results written for each test and the plain textarea stands in for CodeMirror, so every screen state can be reached in jsdom without Pyodide. The real editor and runner are covered by the browser test. The touch play-through keeps the phone's floor 2 failure from being blamed on the screen's round logic: once a press reaches Run code, the last wire always ends on Continue. jsdom draws nothing, so the code keys layout is checked in two parts: the DOM shape its rules depend on (the run row and the keys row as children of the screen marked has-keys, only on a touch screen), and the stylesheet's rules themselves, read as text; the browser test measures the drawn boxes. Version 1.8 (stage 5, Task 7): each floor 3 typed bug opens its room in its own voice, with its name as the heading and its spec intro.
  Version 1.9 (stage 5, Task 8): the Memory Leak's room shows its sketch with a water line that rises one level with each miss and says beside the test list what the next miss costs (4, then 5, then 6); the miss cost by Run code follows the same number, and no other room shows the leak.
- Version 2.0 (stage 5): the sketch loads lazily, so the tests wait for it to appear while the words beside it never wait; a miss that loses the leak's fight leaves the next miss's cost out of the spoken summary. Version 2.1 (stage 5, Task 11): with a stand-in visual viewport, the screen carries the open keyboard's height as --keyboard-inset, and the stylesheet lifts both the sticky run row and the fixed code keys row by it, so Run code rises with the keys. Version 2.2 (stage 5, Task 11 fix): with a mouse the screen sets no --keyboard-inset at all, even when the visual viewport reports a keyboard's worth of lost height. Version 2.3 (stage 5, Task 12 fix round 1): the Leak's tuned numbers: a miss costs 4 and each miss adds 1, and the fight a miss loses starts at 4 HP. Version 2.4 (stage 6, Task 1): rooms are built with today's rules marker, as the app starts them; a Beginner run's button reads Full hint (free on Beginner) and opens with no Bug Bounty, and Student's reads Full hint (10 Bug Bounty). Version 2.5 (stage 6, Task 5): the senior dev's walkthroughs. A room built on a difficulty other than the run's gets that difficulty's full hint price too, as a run started on it would. On Beginner after the first day, a round of an untaught tier opens its walkthrough by itself under the header without moving focus, and the save remembers the tier (read back from the stored save, since seeing one is not a run move); a taught tier stays shut behind Walk me through it, whose press opens the round's tier with focus on the heading, again on every press, and Got it hands focus back to the button. A new round re-runs the rule, so the Hydra's second head opens Functions after Got it on Lists, while the Memory Leak's later rounds stay shut, its button opening at each round's own part and every part counting as tier 7. A player with no Basics meets Basics first, leading on to the round's tier, and opening a walkthrough keeps the no-hints bonus. Student has no panel and no button. Version 2.6 (stage 6, Task 5 fix round 1): the first day runs on Beginner but has neither the panel nor Walk me through it, since walkthroughs start after it. Version 2.7 (stage 6, Task 9): a run that waits for the next fresh Python shows the booting note while the runner says it waits, the note goes once the round is sent, and the wait costs no HP. Version 2.8 (stage 6, Task 11): a run whose results would start low on the screen or under it brings them into view once as they start to tick in, with focus left on Run code, and results already in view stay put; jsdom lays nothing out, so the results block's place is faked and the scroll recorded. A walkthrough that opened by itself starts with a quiet Skip to the challenge that moves focus to the challenge; one the player opened has none. A miss that takes the last HP keeps the screen on its result, HP 0, with a line saying so and Continue in Run code's place, and the run end then names the bug.
+ Version 2.0 (stage 5): the sketch loads lazily, so the tests wait for it to appear while the words beside it never wait; a miss that loses the leak's fight leaves the next miss's cost out of the spoken summary. Version 2.1 (stage 5, Task 11): with a stand-in visual viewport, the screen carries the open keyboard's height as --keyboard-inset, and the stylesheet lifts both the sticky run row and the fixed code keys row by it, so Run code rises with the keys. Version 2.2 (stage 5, Task 11 fix): with a mouse the screen sets no --keyboard-inset at all, even when the visual viewport reports a keyboard's worth of lost height. Version 2.3 (stage 5, Task 12 fix round 1): the Leak's tuned numbers: a miss costs 4 and each miss adds 1, and the fight a miss loses starts at 4 HP. Version 2.4 (stage 6, Task 1): rooms are built with today's rules marker, as the app starts them; a Beginner run's button reads Full hint (free on Beginner) and opens with no Bug Bounty, and Student's reads Full hint (10 Bug Bounty). Version 2.5 (stage 6, Task 5): the senior dev's walkthroughs. A room built on a difficulty other than the run's gets that difficulty's full hint price too, as a run started on it would. On Beginner after the first day, a round of an untaught tier opens its walkthrough by itself under the header without moving focus, and the save remembers the tier (read back from the stored save, since seeing one is not a run move); a taught tier stays shut behind Walk me through it, whose press opens the round's tier with focus on the heading, again on every press, and Got it hands focus back to the button. A new round re-runs the rule, so the Hydra's second head opens Functions after Got it on Lists, while the Memory Leak's later rounds stay shut, its button opening at each round's own part and every part counting as tier 7. A player with no Basics meets Basics first, leading on to the round's tier, and opening a walkthrough keeps the no-hints bonus. Student has no panel and no button. Version 2.6 (stage 6, Task 5 fix round 1): the first day runs on Beginner but has neither the panel nor Walk me through it, since walkthroughs start after it. Version 2.7 (stage 6, Task 9): a run that waits for the next fresh Python shows the booting note while the runner says it waits, the note goes once the round is sent, and the wait costs no HP. Version 2.8 (stage 6, Task 11): a run whose results would start low on the screen or under it brings them into view once as they start to tick in, with focus left on Run code, and results already in view stay put; jsdom lays nothing out, so the results block's place is faked and the scroll recorded. A walkthrough that opened by itself starts with a quiet Skip to the challenge that moves focus to the challenge; one the player opened has none. A miss that takes the last HP keeps the screen on its result, HP 0, with a line saying so and Continue in Run code's place, and the run end then names the bug. Version 2.9 (stage 6, Task 11 fix round 1): the losing round's spoken summary ends with the last HP line, which also describes Continue, and the lost round shows no Syntax hint or Full hint button; a leak miss that loses the fight now ends its summary with that line.
  */
 import { readFileSync } from 'node:fs'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -654,12 +654,12 @@ test('each leak miss raises the water and says the next miss costs more', async 
   expect(waterLevel()).toBe('2')
 })
 
-// Checks a miss that loses the leak's fight says only how the round went, with no next miss cost, since there is no next miss.
+// Checks a miss that loses the leak's fight says how the round went and that the run is over, with no next miss cost, since there is no next miss.
 test('a leak miss that loses the fight says nothing of the next miss', async () => {
   const user = userEvent.setup()
   renderTyped(leakRoom(4), fakeRunner([leakMiss()]))
   await user.click(screen.getByRole('button', { name: 'Run code' }))
-  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(/checks passed\.$/), RUN_WAIT)
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(/checks passed\. That miss took your last HP, so this run is over\.$/), RUN_WAIT)
   expect(screen.getByTestId('live-region')).not.toHaveTextContent(/The leak rises/)
 })
 
@@ -935,4 +935,26 @@ test('a losing miss shows its result and why before the run end', async () => {
   await user.click(cont)
   expect(await screen.findByRole('heading', { level: 1, name: 'Run over' })).toBeInTheDocument()
   expect(screen.getByText(`The ${bug} got you this time.`)).toBeInTheDocument()
+})
+
+// Checks a screen reader hears that the run is over: the round's spoken summary ends with the last HP line, and Continue, which takes Run code's place and keeps focus, is described by that line.
+test('a losing miss says the run is over aloud and describes Continue with it', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('elite', { hp: 1 }), fakeRunner([t1Result([true, false, false])]))
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  const cont = await screen.findByRole('button', { name: 'Continue' }, RUN_WAIT)
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(new RegExp(`${LAST_HP}$`)), RUN_WAIT)
+  expect(cont).toHaveAccessibleDescription(LAST_HP)
+})
+
+// Checks the lost round offers no hint it would refuse: Syntax hint and Full hint go, since nothing more can be played, while Walk me through it stays on Beginner, where it still teaches.
+test('a lost round shows no hint buttons', async () => {
+  const user = userEvent.setup()
+  renderTyped(typedRoom('elite', { hp: 1 }), fakeRunner([t1Result([true, false, false])]))
+  expect(screen.getByRole('button', { name: 'Syntax hint' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^Full hint/ })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Run code' }))
+  await screen.findByRole('button', { name: 'Continue' }, RUN_WAIT)
+  expect(screen.queryByRole('button', { name: 'Syntax hint' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Full hint/ })).toBeNull()
 })

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.11
+ * Date: 2026-12-21
+ * Version: 1.12
  * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule, how a raise and for h in hits show, a tougher floor 2 bug's own numbers and words, the Linter perk's next two moves, and floor 3's live Topple words and Vanish warning.
- * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules. Version 1.8 (stage 5): the Ogre's Topple words are checked with the live plate count, and an armed Vanish is warned about in the program panel and read out on the turn it hits, like the null pointer. Version 1.9 (stage 5, Task 6): the hand comprehension in the hand prints how many cards would stay in hand if it were played now, and the number drops as other cards are played. Version 1.10 (stage 5, Task 7): the Ogre's plates show on the player's side as a pile that says its count in words, with the drawn stack hidden from screen readers, and the count steps with the playback, up on a Stack and gone on a Topple. Version 1.11 (stage 6, Task 11): the screen audit's fight fixes: program lines keep their leading spaces, a folded program keeps the newest card's line with the headers that hold it and its real line numbers, the toggle counts the lines, and a hand card's code is drawn in pieces that keep each comparison whole and wrap only between pieces. Style rules are read from the style sheet, since jsdom lays nothing out.
+ * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules. Version 1.8 (stage 5): the Ogre's Topple words are checked with the live plate count, and an armed Vanish is warned about in the program panel and read out on the turn it hits, like the null pointer. Version 1.9 (stage 5, Task 6): the hand comprehension in the hand prints how many cards would stay in hand if it were played now, and the number drops as other cards are played. Version 1.10 (stage 5, Task 7): the Ogre's plates show on the player's side as a pile that says its count in words, with the drawn stack hidden from screen readers, and the count steps with the playback, up on a Stack and gone on a Topple. Version 1.11 (stage 6, Task 11): the screen audit's fight fixes: program lines keep their leading spaces, a folded program keeps the newest card's line with the headers that hold it and its real line numbers, the toggle counts the lines, and a hand card's code is drawn in pieces that keep each comparison whole and wrap only between pieces. Style rules are read from the style sheet, since jsdom lays nothing out. Version 1.12 (stage 6, Task 11 fix round 1): the arena's caps grow with the text size once, never multiplied by it again, and a laptop keeps the caps it had before the audit.
  */
 import { readFileSync } from 'node:fs'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
@@ -523,4 +523,17 @@ test('hand card code wraps only between pieces', () => {
   expect(cssRule('src/screens/fight/fight.css', '.hand .card-code')).toMatch(/overflow-wrap:\s*normal;/)
   expect(cssRule('src/screens/fight/fight.css', '.hand .code-chunk')).toMatch(/white-space:\s*nowrap;/)
   expect(cssRule('src/screens/fight/fight.css', '.hand .card')).toMatch(/width:\s*min-content;/)
+})
+
+// Checks the arena's caps grow with the text size once: a rem is already the text size times 18 px, so a cap that also multiplies by the text size would grow with its square and squeeze a laptop's arena at text size 1.5. A laptop keeps the caps it had before the screen audit, which never asked to change them; a phone keeps its pixel floors.
+test('the arena caps scale with the text size once', () => {
+  const css = readFileSync('src/screens/fight/fight.css', 'utf8')
+  const caps = [...css.matchAll(/max-height:\s*([^;]+);/g)].map((m) => m[1]).filter((value) => value.includes('100svh'))
+  expect(caps.length).toBeGreaterThanOrEqual(7)
+  for (const cap of caps) expect(cap).not.toMatch(/text-scale/)
+  const wide = css.slice(css.indexOf('@media (min-width: 48rem) {'))
+  expect(wide).toMatch(/\.arena \{\s*max-height: max\(6rem, 100svh - 21\.5rem\);/)
+  expect(wide).toMatch(/\.fight:has\(\.dev-note\) \.arena \{\s*max-height: max\(5\.5rem, 100svh - 30\.5rem\);/)
+  expect(wide).toMatch(/\.fight:has\(\.intent-after\) \.arena \{\s*max-height: max\(5\.5rem, 100svh - 24rem\);/)
+  expect(cssRule('src/screens/fight/fight.css', '.arena')).toMatch(/max-height: max\(80px, 100svh - 30rem\);/)
 })

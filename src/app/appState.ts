@@ -1,11 +1,11 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.2
+ * Date: 2026-12-21
+ * Version: 1.3
  * Intent: The app's state around the game: the game itself and the log of the run in progress, kept in step by one pure reducer, plus loading both from storage.
- * Decision: Keeping the log beside the game in one reducer means every action that changes the run is logged exactly once, an action the game ignores is never logged, and the provider only has to store what this returns. Going to the title keeps the log, so the run can be continued later; the end of a run clears it, so a finished run is never banked twice. Continue run plays the log back here, not in the game flow, because the flow never sees storage. For the same reason a perk can't be bought here while a run log is kept: buying spends the bank the log started from, which would strand the saved run, so it is refused with the note and nothing changes. Version 1.2 (stage 5, Task 11): Continue run notes the bug report it lands on, and every later state carries that note, so the report screen can tell a report reached by a reload from one just won and keep the flourish to the win.
+ * Decision: Keeping the log beside the game in one reducer means every action that changes the run is logged exactly once, an action the game ignores is never logged, and the provider only has to store what this returns. Going to the title keeps the log, so the run can be continued later; the end of a run clears it, so a finished run is never banked twice. Continue run plays the log back here, not in the game flow, because the flow never sees storage. For the same reason a perk can't be bought here while a run log is kept: buying spends the bank the log started from, which would strand the saved run, so it is refused with the note and nothing changes. Version 1.2 (stage 5, Task 11): Continue run notes the bug report it lands on, and every later state carries that note, so the report screen can tell a report reached by a reload from one just won and keep the flourish to the win. Version 1.3 (stage 6, Task 11 fix round 1): a miss that takes the last HP now leaves the run on its lost round until Continue, and the bank is paid only then, so a run left there by a reload or a closed tab is ended when the page loads: the replayed run takes Continue, its share and proved tiers are written to the save, and the log is cleared only once the save is stored. The title then offers no Continue, perks can be bought, and a new run starts from the banked total. If the save can't be written the log stays in storage, and since the bank in storage never moved, a later load ends it again rather than paying twice; once the larger bank is stored, the old log no longer matches it and is refused. Going to the title from a lost round ends the run first for the same reason.
  */
-import { loadSave } from '../core/save.ts'
+import { loadSave, writeSave } from '../core/save.ts'
 import type { GameAction } from '../game/actions.ts'
 import { gameReducer, initialGame } from '../game/flow.ts'
 import type { GameState } from '../game/flow.ts'
@@ -33,9 +33,15 @@ function continueRun(state: AppState): AppState {
   return { game: { ...resumed, saveFailed: state.game.saveFailed }, log: state.log, resumedReport: resumed.report }
 }
 
+// Says whether the game stands on a typed round lost to a miss that took the last HP, the one spot where a run is over but not yet banked.
+function onLostRound(game: GameState): boolean {
+  return game.screen === 'typed' && game.typed?.status === 'lost'
+}
+
 // Returns the app state after an action: the game moves as gameReducer says, and the run log starts, grows or clears to match.
 export function appReducer(state: AppState, action: GameAction): AppState {
   if (action.type === 'continueRun') return continueRun(state)
+  if (action.type === 'toTitle' && onLostRound(state.game)) return appReducer(appReducer(state, { type: 'continue' }), action)
   if (action.type === 'buyPerk' && state.log !== null) return { ...state, game: { ...state.game, notes: ['perksAfterRun'] } }
   const game = gameReducer(state.game, action)
   if (game === state.game) return state
@@ -46,13 +52,23 @@ export function appReducer(state: AppState, action: GameAction): AppState {
   return { ...state, game, log }
 }
 
-// Loads the save and any saved run: a run that still replays is offered on the title, one that doesn't is cleared with a note.
+// Ends a saved run that replays to its lost round, as Continue there would: the bank and proved tiers are written first and the log is cleared only once they are stored, so the run is banked once and the title starts clean.
+function settleLostRun(storage: Storage | null, lost: GameState, saveFailed: boolean): AppState {
+  const ended = gameReducer(lost, { type: 'continue' })
+  const written = writeSave(storage, ended.save)
+  if (written) clearRunLog(storage)
+  return { game: initialGame(ended.save, saveFailed || !written), log: null }
+}
+
+// Loads the save and any saved run: a run that still replays is offered on the title, one that doesn't is cleared with a note, and one that replays to its lost round is ended and banked.
 export function loadAppState(storage: Storage | null): AppState {
   const { data, saveFailed } = loadSave(storage)
   const game = initialGame(data, saveFailed)
   const log = readRunLog(storage)
   if (log === null) return { game, log: null }
-  if (replayRun(data, log) !== null) return { game, log }
+  const resumed = replayRun(data, log)
+  if (resumed !== null && onLostRound(resumed)) return settleLostRun(storage, resumed, saveFailed)
+  if (resumed !== null) return { game, log }
   clearRunLog(storage)
   return { game: { ...game, notes: ['runDropped'] }, log: null }
 }
