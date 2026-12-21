@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.4
+ * Version: 1.5
  * Intent: Checks how the Python runner treats messages it did not ask for (a late ready or bootFailed from a worker that already booted, and replies whose shape or id match no pending round, a behavior why line that isn't text included) a worker that reports its reset failed, an interrupt that has to be written again, and the fresh worker each round gets.
- * Decision: A fake worker that answers only when the test says so stands in for the sandbox, so each stray message lands at a known moment without booting Pyodide. Version 1.2 (stage 5): the runner looks each round's challenge up through a lazy load, so rounds asked for in a row must still run in that order, an unknown id is still refused, and a runner disposed during the lookup refuses the round. Version 1.3: the words module is mocked with a switch that makes its load fail, so ready is shown to reject when the challenges can't load; with the switch off every other test uses the real load. Version 1.4 (stage 6, Task 9): a fresh Python for every round. The fake's boot can be held until the test finishes it, or fail, so a round can be made to wait for the worker that takes over. The checks: each round goes to a worker that never ran one, a worker is ended once it answers (a pass or a timeout), two rounds asked back to back both run once each and in order with the second waiting for the new worker's boot, that wait is never a timeout, a worker that fails to boot is replaced and the waiting round still runs while a second failure in a row refuses it, onWaiting says when a round waits, and the tests-only reuseWorker keeps one worker. The older checks now find each round on the worker that took it, and count the new spare each answer starts.
+ * Decision: A fake worker that answers only when the test says so stands in for the sandbox, so each stray message lands at a known moment without booting Pyodide. Version 1.2 (stage 5): the runner looks each round's challenge up through a lazy load, so rounds asked for in a row must still run in that order, an unknown id is still refused, and a runner disposed during the lookup refuses the round. Version 1.3: the words module is mocked with a switch that makes its load fail, so ready is shown to reject when the challenges can't load; with the switch off every other test uses the real load. Version 1.4 (stage 6, Task 9): a fresh Python for every round. The fake's boot can be held until the test finishes it, or fail, so a round can be made to wait for the worker that takes over. The checks: each round goes to a worker that never ran one, a worker is ended once it answers (a pass or a timeout), two rounds asked back to back both run once each and in order with the second waiting for the new worker's boot, that wait is never a timeout, a worker that fails to boot is replaced and the waiting round still runs while a second failure in a row refuses it, onWaiting says when a round waits, and the tests-only reuseWorker keeps one worker. The older checks now find each round on the worker that took it, and count the new spare each answer starts. Version 1.5 (stage 6, final review): the fake can also fail outright, as a worker's error event would, so a warm spare that fails after its boot is shown to be swapped out and never sent a round, with the next round waiting for a new worker instead of being answered as a timeout.
  */
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { createPythonRunner } from '../../src/runner/pythonRunner.ts'
@@ -31,6 +31,7 @@ interface FakeWorker extends RunnerWorker {
   interrupt: Int32Array | null
   send(message: unknown): void
   finishBoot(): void
+  crash(reason: string): void
 }
 
 /** How a fake worker's boot goes: ready at once, held until the test calls finishBoot, or failed at once. */
@@ -42,6 +43,7 @@ const PASSED: RoundResult = { status: 'passed', tests: [], behavior: [], stdout:
 // Makes a fake worker that answers its boot message as the test asked and records every run request.
 function fakeWorker(boot: Boot = 'ready'): FakeWorker {
   let deliver: (reply: unknown) => void = () => {}
+  let fail: (reason: string) => void = () => {}
   const fake: FakeWorker = {
     runs: [],
     terminated: false,
@@ -58,9 +60,10 @@ function fakeWorker(boot: Boot = 'ready'): FakeWorker {
     terminate() {
       fake.terminated = true
     },
-    // Keeps the runner's message handler so the fake can reply.
-    listen(onMessage) {
+    // Keeps the runner's message and error handlers so the fake can reply or fail.
+    listen(onMessage, onError) {
       deliver = onMessage
+      fail = onError
     },
     // Posts any message to the runner, as a worker could, typed or not.
     send(message) {
@@ -69,6 +72,10 @@ function fakeWorker(boot: Boot = 'ready'): FakeWorker {
     // Finishes a held boot.
     finishBoot() {
       deliver({ type: 'ready' })
+    },
+    // Fails the worker outright, as a browser worker's error event would.
+    crash(reason) {
+      fail(reason)
     },
   }
   return fake
@@ -406,6 +413,23 @@ describe('a fresh Python for every round', () => {
     answerLatest()
     await expect(second).resolves.toEqual(PASSED)
     expect(heard).toEqual([true, false])
+  })
+
+  // Checks that a warm spare that fails after it booted is replaced when its turn comes, so the next round waits for a new worker's boot instead of being sent to a dead one and charged a timeout.
+  test('a warm spare that fails after its boot is never sent a round', async () => {
+    const r = await startRunner({ timeoutMs: 30, graceMs: 5000 })
+    workers[1].crash('gone')
+    const first = r.run('spider-range', 'print(1)')
+    await settle()
+    answerLatest()
+    await expect(first).resolves.toEqual(PASSED)
+    const second = r.run('spider-range', 'print(2)')
+    await settle()
+    expect(workers[1].runs).toEqual([])
+    expect(workers[1].terminated).toBe(true)
+    expect(workers[2].runs.map((run) => run.code)).toEqual(['print(2)'])
+    answerOn(workers[2])
+    await expect(second).resolves.toEqual(PASSED)
   })
 
   // Checks the test-only setting the reset tests use: with reuseWorker one worker runs every round, so the reset inside it can be tested alone.

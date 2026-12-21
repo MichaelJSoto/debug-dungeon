@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.5
+ * Version: 1.6
  * Intent: Checks the Rubber Duck's note for a failed typed round: the quoted line, the longer hand-written words with Python's names and values filled in, the first failed test, and the known mistake matched on results alone.
- * Decision: duckNote is a pure function of a round's result, the player's code, the challenge and the fingerprints, so these tests build results by hand, shaped like the ones real Pyodide gave (tests/python/fingerprints.test.ts runs the real ones). Cases with no line number, a line past the end of the code and a custom exception are here because a note must never read "line null" or quote an empty line. Version 1.1 (stage 5 fix round 1): the fingerprint holds each failing test's got string and a shared fingerprint names no mistake, so the known mistake tests check a different wrong output and a shared entry; new tests hold the wording fixes (general line's first line and cap, float, KeyError without a dictionary, a or an, %, the usual indent, no-line words and a double-quoted file name). Version 1.2 (stage 5, Task 11): a message that already trails off keeps exactly three dots, a cut after a period never shows four, and AttributeError says a value of type X, so a class name is never given a guessed a or an. Version 1.3 (stage 6, Task 6): the Duck names the Golem's missed rule as "loud_parts() uses a comprehension". Version 1.4 (stage 6, Task 7): a name set only in the one-line body after else:, elif, try:, except, finally:, a loop or with is found (and the header before the colon is not), a NameError offers it as the closest name, and a Python message ending in three dots or the single ellipsis character gets no period or dots of the Duck's own after it in any line whose sentence ends just after the message. Version 1.5 (stage 6, Task 11): the TypeError, ValueError and IndexError notes open with Python's own words, and the ZeroDivisionError and RecursionError lines leave out what the free note says.
+ * Decision: duckNote is a pure function of a round's result, the player's code, the challenge and the fingerprints, so these tests build results by hand, shaped like the ones real Pyodide gave (tests/python/fingerprints.test.ts runs the real ones). Cases with no line number, a line past the end of the code and a custom exception are here because a note must never read "line null" or quote an empty line. Version 1.1 (stage 5 fix round 1): the fingerprint holds each failing test's got string and a shared fingerprint names no mistake, so the known mistake tests check a different wrong output and a shared entry; new tests hold the wording fixes (general line's first line and cap, float, KeyError without a dictionary, a or an, %, the usual indent, no-line words and a double-quoted file name). Version 1.2 (stage 5, Task 11): a message that already trails off keeps exactly three dots, a cut after a period never shows four, and AttributeError says a value of type X, so a class name is never given a guessed a or an. Version 1.3 (stage 6, Task 6): the Duck names the Golem's missed rule as "loud_parts() uses a comprehension". Version 1.4 (stage 6, Task 7): a name set only in the one-line body after else:, elif, try:, except, finally:, a loop or with is found (and the header before the colon is not), a NameError offers it as the closest name, and a Python message ending in three dots or the single ellipsis character gets no period or dots of the Duck's own after it in any line whose sentence ends just after the message. Version 1.5 (stage 6, Task 11): the TypeError, ValueError and IndexError notes open with Python's own words, and the ZeroDivisionError and RecursionError lines leave out what the free note says. Version 1.6 (stage 6, final review): a name set only inside an if that didn't run is shown to get the NameError later line in its new words, and the older later check fills in every {name} in that line, since it now names the value twice.
  */
 import { expect, test } from 'vitest'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
@@ -53,7 +53,15 @@ test('nameErrorNamesTheMissingNameAndClosestDefined', () => {
   expect(far.explain).toContain('zebra')
   expect(far.explain).not.toContain('total')
   const later = duckNote(errorResult('NameError', 1, "name 'total' is not defined"), ['print(total)', 'total = 3'].join('\n'), T1, NONE)!
-  expect(later.explain).toContain(DUCK_LINES['NameError.later'].replace('{name}', 'total'))
+  expect(later.explain).toContain(DUCK_LINES['NameError.later'].replaceAll('{name}', 'total'))
+})
+
+// Checks a name set only inside an if that didn't run gets the later line, which says the value is set inside a branch that may not run.
+test('nameErrorSetOnlyInsideAnIfThatDidNotRunGetsTheLaterLine', () => {
+  const note = duckNote(errorResult('NameError', 3, "name 'total' is not defined"), 'if False:\n    total = 1\nprint(total)', T1, NONE)!
+  expect(note.explain).toContain(
+    "Your code does give total a value, but that hadn't run yet when total was read: it is set later, inside an if, else or loop that didn't run, or only inside a different function, which code outside that function can't see.",
+  )
 })
 
 // Checks the closest name scan reads definitions only (assignments, defs, parameters, loops, with, imports), never strings, comments or attributes.

@@ -3,7 +3,7 @@
  * Date: 2026-12-21
  * Version: 1.0
  * Intent: Shared steps for the browser checks of the senior dev's walkthrough on a typed round: finding the panel, stepping it to its last step, and listing what Tab reaches before the code editor.
- * Decision: The accessibility, screen-size and typed specs all step the same panel, so the steps live here once. A walk to the last step presses Next until it is gone, so it never depends on how many steps a walkthrough has. The Tab walk starts from the top of the page and stops at the code editor, because the editor keeps Tab for indenting until Escape; what comes after it (Run code) is checked by pressing Escape and Tab, the way the editor's own tip tells a player to.
+ * Decision: The accessibility, screen-size and typed specs all step the same panel, so the steps live here once. A walk to the last step presses Next until it is gone, so it never depends on how many steps a walkthrough has. The Tab walk starts from the top of the page and stops at the code editor, because the editor keeps Tab for indenting until Escape; what comes after it (Run code) is checked by pressing Escape and Tab, the way the editor's own tip tells a player to. Version 1.0 (stage 6, Task 5): first written, so the three specs that check the walkthrough panel share one way to find it, step it and walk Tab through it.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
