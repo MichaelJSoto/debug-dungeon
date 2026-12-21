@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.1
+ * Version: 1.2
  * Intent: Checks the walkthrough panel on its own: its heading and step count, the code with the step's new lines marked in words, stepping with Back and Next, the last step's output and Got it, tier 7's part tabs, the Other walkthroughs row, Basics leading on to the round's tier, where focus goes, its region name and reduced motion.
- * Decision: The panel only reads the walkthrough words and calls back, so it is rendered alone with spies for its callbacks, and every expected word comes from WALKTHROUGHS itself, so a later edit to a walkthrough's words needs no change here. The typed screen's own tests check that it opens and puts away in a real round. Version 1.1 (stage 6, Task 5): putting the panel away takes one press from any step, so a quiet Got it shows on every step but the last, where Got it is the step's own button; Basics' last step keeps On to its tier with the quiet Got it beside it. The stylesheet is read as text to check that a new line's wash runs the width of the widest line when the code scrolls sideways.
+ * Decision: The panel only reads the walkthrough words and calls back, so it is rendered alone with spies for its callbacks, and every expected word comes from WALKTHROUGHS itself, so a later edit to a walkthrough's words needs no change here. The typed screen's own tests check that it opens and puts away in a real round. Version 1.1 (stage 6, Task 5): putting the panel away takes one press from any step, so a quiet Got it shows on every step but the last, where Got it is the step's own button; Basics' last step keeps On to its tier with the quiet Got it beside it. The stylesheet is read as text to check that a new line's wash runs the width of the widest line when the code scrolls sideways. Version 1.2 (stage 6, Task 11): the moves run Back, Next, then the quiet Got it, and the stylesheet gives the moves a full line of their own on a phone.
  */
 import { readFileSync } from 'node:fs'
 import { render, screen, within } from '@testing-library/react'
@@ -318,4 +318,22 @@ test('the new line wash follows code that scrolls sideways', () => {
   expect(block).toMatch(/grid-template-columns: minmax\(max-content, 1fr\);/)
   const label = css.match(/\.walkthrough-new \{[^}]*\}/)?.[0] ?? ''
   expect(label).toMatch(/font-size: 0\.75rem;/)
+})
+
+// Checks the moves read Back, then Next, then the quiet Got it, so the panel's main move comes before the one that puts it away.
+test('the moves run Back, Next, then the quiet Got it', async () => {
+  show()
+  await userEvent.setup().click(within(panel()).getByRole('button', { name: 'Next' }))
+  const moves = panel().querySelector('.walkthrough-moves')!
+  expect(within(moves as HTMLElement).getAllByRole('button').map((b) => b.textContent)).toEqual(['Back', 'Next', 'Got it'])
+})
+
+// Checks on a phone the moves take a full line of their own under the signature, so Next never lands alone on a second line.
+test('on a phone the moves take a full line under the signature', () => {
+  const css = readFileSync('src/screens/typed/walkthrough.css', 'utf8')
+  const start = css.indexOf('@media (max-width: 47.99rem) {\n  .walkthrough-moves {')
+  expect(start).toBeGreaterThan(-1)
+  const block = css.slice(start, css.indexOf('\n}\n', start))
+  expect(block).toContain('flex-basis: 100%;')
+  expect(block).toContain('margin-left: 0;')
 })

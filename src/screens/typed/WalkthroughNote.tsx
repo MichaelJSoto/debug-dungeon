@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.2
+ * Version: 1.3
  * Intent: The senior dev's walkthrough on a typed round: a sticky note that steps through one tier's worked example, showing the code so far with the step's new lines marked, why they are there, and on the last step what the code prints, with tabs for tier 7's three parts and a quiet row to open any earlier tier's walkthrough.
- * Decision: A sibling of the first day's note, not a change to it: the same sticky note look, the same "Senior dev" signature and the same place in the page's flow, but with steps, which the first day's notes don't need. It only reads the walkthrough words and calls back, so the typed screen owns when it opens, which tier it shows and what Got it records; nothing here touches the game's state. It loads with the typed screen's walkthrough part, never with the first screen. The code is shown as it would be typed, a line to a row that never wraps (walkthrough lines are at most 24 characters), and each new line carries a pencil bar and the word "new", so the mark never rests on color alone; the word is left out of a copy. When the code is wider than the note, as at text size 1.5 on a phone, the block scrolls sideways as a last resort, and only then becomes a labelled tab stop so a keyboard can scroll it. Steps live in the panel's own state and start over when the tier or part it is given changes. Focus follows the player: a panel opened from a press takes focus on its heading, one that opened by itself leaves focus alone, a tier picked inside the panel moves focus to the new heading because the pressed button goes, Back to the first step moves focus to Next because Back goes, and Next keeps focus as it turns into Got it on the last step, since it is the same button. Each step change is read out through the app's live region. Tier 7's parts are real tabs: arrow keys, Home and End move between them and only the picked one is in the tab order. A step fades in briefly with full motion, and with reduced motion the class that fades it is left off, so nothing changes but the words. Version 1.1 (stage 6, Task 5): putting it away takes one press from any step, so a quiet Got it sits beside Back and Next on every step; on the last step Got it is the step's own button and the quiet one goes, so there is never a second Got it, while Basics leading on to a tier keeps On to that tier as its button with the quiet Got it beside it. Basics is named by the rule's own BASICS. Version 1.2 (stage 6, Task 11): a panel that opened by itself gets a quiet Skip to the challenge beside its heading, its first stop, since it stands above the challenge a player has not asked it to cover; the screen moves focus to the challenge and the panel stays open to come back to. A panel the player opened has no Skip.
+ * Decision: A sibling of the first day's note, not a change to it: the same sticky note look, the same "Senior dev" signature and the same place in the page's flow, but with steps, which the first day's notes don't need. It only reads the walkthrough words and calls back, so the typed screen owns when it opens, which tier it shows and what Got it records; nothing here touches the game's state. It loads with the typed screen's walkthrough part, never with the first screen. The code is shown as it would be typed, a line to a row that never wraps (walkthrough lines are at most 24 characters), and each new line carries a pencil bar and the word "new", so the mark never rests on color alone; the word is left out of a copy. When the code is wider than the note, as at text size 1.5 on a phone, the block scrolls sideways as a last resort, and only then becomes a labelled tab stop so a keyboard can scroll it. Steps live in the panel's own state and start over when the tier or part it is given changes. Focus follows the player: a panel opened from a press takes focus on its heading, one that opened by itself leaves focus alone, a tier picked inside the panel moves focus to the new heading because the pressed button goes, Back to the first step moves focus to Next because Back goes, and Next keeps focus as it turns into Got it on the last step, since it is the same button. Each step change is read out through the app's live region. Tier 7's parts are real tabs: arrow keys, Home and End move between them and only the picked one is in the tab order. A step fades in briefly with full motion, and with reduced motion the class that fades it is left off, so nothing changes but the words. Version 1.1 (stage 6, Task 5): putting it away takes one press from any step, so a quiet Got it sits beside Back and Next on every step; on the last step Got it is the step's own button and the quiet one goes, so there is never a second Got it, while Basics leading on to a tier keeps On to that tier as its button with the quiet Got it beside it. Basics is named by the rule's own BASICS. Version 1.2 (stage 6, Task 11): a panel that opened by itself gets a quiet Skip to the challenge beside its heading, its first stop, since it stands above the challenge a player has not asked it to cover; the screen moves focus to the challenge and the panel stays open to come back to. A panel the player opened has no Skip. Version 1.3 (stage 6, Task 11): the screen audit found the quiet Got it first in the moves, where Back is expected, and Next able to land alone on a second line. The moves now run Back, Next (or the last step's own button), then the quiet Got it, so the panel's main move comes first in both reading and Tab order.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
@@ -232,11 +232,6 @@ export function WalkthroughNote({ tier, part, maxTier, then, focusOnOpen, onSkip
       <div className="dev-note-foot">
         <p className="dev-note-sign">Senior dev</p>
         <div className="walkthrough-moves">
-          {(!last || leadTo !== null) && (
-            <Button variant="quiet" onClick={onDone}>
-              Got it
-            </Button>
-          )}
           {at.step > 0 && (
             <Button variant="plain" onClick={back}>
               Back
@@ -245,6 +240,11 @@ export function WalkthroughNote({ tier, part, maxTier, then, focusOnOpen, onSkip
           <Button ref={forward} variant="plain" onClick={next}>
             {!last ? 'Next' : leadTo !== null ? `On to ${tierName(leadTo)}` : 'Got it'}
           </Button>
+          {(!last || leadTo !== null) && (
+            <Button variant="quiet" onClick={onDone}>
+              Got it
+            </Button>
+          )}
         </div>
       </div>
       {others.length > 0 && (
