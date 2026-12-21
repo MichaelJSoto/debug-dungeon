@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the app state around the game: the run log is kept beside the game, follows every action that changes the run, and Continue run plays it back.
- * Decision: appReducer is pure, so every rule about when the log starts, grows, stays or goes is tested in Node without a page; the provider only stores what this returns.
+ * Decision: appReducer is pure, so every rule about when the log starts, grows, stays or goes is tested in Node without a page; the provider only stores what this returns. Version 1.1 (stage 6, Task 11): a typed miss that takes the last HP is logged as it lands and replays to the same lost round, so a reload can't take it back, and Continue there ends the run and clears the log.
  */
 import { expect, test } from 'vitest'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
@@ -12,7 +12,7 @@ import { appReducer, loadAppState, RUN_DROPPED_NOTE } from '../../src/app/appSta
 import type { AppState } from '../../src/app/appState.ts'
 import { gameReducer, initialGame } from '../../src/game/flow.ts'
 import type { GameAction } from '../../src/game/actions.ts'
-import { RUN_LOG_KEY, writeRunLog } from '../../src/game/runLog.ts'
+import { RUN_LOG_KEY, replayRun, writeRunLog } from '../../src/game/runLog.ts'
 import { greedyPlays } from '../support/greedyPlayer.ts'
 
 // Makes a fresh save that shares nothing with the frozen default.
@@ -152,4 +152,24 @@ test('loadAppState with no storage has no run to continue', () => {
   const loaded = loadAppState(null)
   expect(loaded.log).toBeNull()
   expect(loaded.game.saveFailed).toBe(true)
+})
+
+// Checks a typed miss that takes the last HP is kept in the run log as it lands, so a reload replays to the same lost round and can't take the miss back; Continue then ends the run and clears the log.
+test('a lost typed round is logged, replays as lost, and Continue clears the log', () => {
+  let s = playFight(send(title(), { type: 'startTutorial' }, { type: 'enterRoom', roomId: 'tut-moth' }))
+  for (let guard = 0; guard < 5 && s.game.screen !== 'map'; guard++) s = send(s, s.game.screen === 'reward' ? { type: 'chooseReward', pick: 'skip' } : { type: 'continue' })
+  s = send(s, { type: 'enterRoom', roomId: 'tut-t1' }, { type: 'typedStart', nowMs: 0 })
+  const miss = { status: 'failed' as const, tests: [{ label: "add_bonus('5')", passed: false, expected: '8', got: '5' }], behavior: [], stdout: '' }
+  for (let at = 1; at < 60 && s.game.typed!.status === 'playing'; at++) s = send(s, { type: 'typedResult', result: miss, nowMs: at * 1000 })
+  expect(s.game.screen).toBe('typed')
+  expect(s.game.typed!.status).toBe('lost')
+  expect(s.log).not.toBeNull()
+  const replayed = replayRun(s.game.save, s.log!)
+  expect(replayed).not.toBeNull()
+  expect(replayed!.screen).toBe('typed')
+  expect(replayed!.typed!.status).toBe('lost')
+  expect(replayed!.run!.hp).toBe(0)
+  s = send(s, { type: 'continue' })
+  expect(s.game.screen).toBe('runEnd')
+  expect(s.log).toBeNull()
 })
