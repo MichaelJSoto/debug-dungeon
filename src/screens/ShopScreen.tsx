@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-20
- * Version: 1.5
+ * Date: 2026-12-21
+ * Version: 1.6
  * Intent: The shop: three cards for sale, upgrading a deck card, removing a deck card, and Leave.
- * Decision: Everything for sale stays in view even when the player can't afford it; those cards stay focusable with aria-disabled and say "Needs 20 Bug Bounty", so the price and the gap are read, not guessed from a grey look. Upgrade and remove open one list at a time, and each card in it says its price. The last card can't be removed, and the shop says why in words. Leave is the one accent, since buying is optional. A purchase plays the coin tick once, where the Bug Bounty is spent; a refused one plays nothing. Version 1.3 (stage 5, Task 10): the shop sells the Rubber Duck in a row of its own between the cards and the deck changes: the Duck's sketch, what it does, how many the run carries and Buy, a plain button so Leave keeps the accent. Short of Bug Bounty, Buy stays in view and focusable, off, with what it needs on its own row, as the full hint does; at three ducks the row says "Your desk only fits three ducks." in place of Buy. The row is a section on the page, never a card in a card. The sketch is decoration and loads lazily with Rough.js, so the shop's own part stays small; a box of its size holds its place, and a sketch that fails to load just leaves the box, since the words carry the row. Version 1.4 (stage 5, final fix): buying the third duck takes Buy away, so focus moves to the desk-full line in its place (focusable from code only), and never drops to the page. The pitch says the Duck explains the line that broke or the first test you missed, since a run that only failed a test has no broken line. Version 1.5 (stage 5 leftovers): the pitch adds the rule you didn't follow, since a round can fail on a rule alone (such as using a with block) and the Duck's note explains that rule.
+ * Decision: Everything for sale stays in view even when the player can't afford it; those cards stay focusable with aria-disabled and say "Needs 20 Bug Bounty", so the price and the gap are read, not guessed from a grey look. Upgrade and remove open one list at a time, and each card in it says its price. The last card can't be removed, and the shop says why in words. Leave is the one accent, since buying is optional. A purchase plays the coin tick once, where the Bug Bounty is spent; a refused one plays nothing. Version 1.3 (stage 5, Task 10): the shop sells the Rubber Duck in a row of its own between the cards and the deck changes: the Duck's sketch, what it does, how many the run carries and Buy, a plain button so Leave keeps the accent. Short of Bug Bounty, Buy stays in view and focusable, off, with what it needs on its own row, as the full hint does; at three ducks the row says "Your desk only fits three ducks." in place of Buy. The row is a section on the page, never a card in a card. The sketch is decoration and loads lazily with Rough.js, so the shop's own part stays small; a box of its size holds its place, and a sketch that fails to load just leaves the box, since the words carry the row. Version 1.4 (stage 5, final fix): buying the third duck takes Buy away, so focus moves to the desk-full line in its place (focusable from code only), and never drops to the page. The pitch says the Duck explains the line that broke or the first test you missed, since a run that only failed a test has no broken line. Version 1.5 (stage 5 leftovers): the pitch adds the rule you didn't follow, since a round can fail on a rule alone (such as using a with block) and the Duck's note explains that rule. Version 1.6 (stage 6, Task 11): the screen audit found off items looking on and prices as bare numbers. The deck changes say their price in words (Upgrade a card, 30 Bug Bounty), and with too little Bug Bounty say what they need under the words, the way Buy a duck does, before any press; they still open their lists, so the upgrades can be read. A duck the player can't afford carries shop-off, drawn dashed and soft like the shop's short cards.
  */
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { useGame } from '../app/GameProvider.tsx'
@@ -36,6 +36,16 @@ function priceWords(verb: string, price: number, bounty: number): { note?: strin
   return bounty >= price ? { note: `${verb} for ${price} Bug Bounty` } : { reason: `Needs ${price} Bug Bounty` }
 }
 
+// Writes a shop button's words: what it does and its price, or, when the player is short, what it does with a line under it saying what it needs, as Buy a duck does.
+function ShopPrice({ what, price, short }: { what: string; price: number; short: boolean }) {
+  if (!short) return <>{`${what}, ${price} Bug Bounty`}</>
+  return (
+    <>
+      {what} <span className="hint-needs">Needs {price} Bug Bounty</span>
+    </>
+  )
+}
+
 // Renders the shop.
 export function ShopScreen() {
   const { state, dispatch } = useGame()
@@ -45,6 +55,8 @@ export function ShopScreen() {
   const deskFull = useRef<HTMLParagraphElement>(null)
   const focusDeskFull = useRef(false)
   const canUpgrade = upgradeable(run.deck)
+  const upgradeShort = run.bounty < SHOP_PRICES.upgrade
+  const removeShort = run.bounty < SHOP_PRICES.remove
 
   // Moves focus to the desk-full line once a purchase has filled the desk, since the Buy button that had focus is gone.
   useEffect(() => {
@@ -133,7 +145,7 @@ export function ShopScreen() {
           </p>
         ) : (
           <div className="actions">
-            <Button variant="plain" aria-disabled={duckShort || undefined} onClick={buyDuck}>
+            <Button variant="plain" className={duckShort ? 'shop-off' : undefined} aria-disabled={duckShort || undefined} onClick={buyDuck}>
               {duckShort ? (
                 <>
                   Buy a duck <span className="hint-needs">Needs {DUCK_PRICE} Bug Bounty</span>
@@ -149,10 +161,10 @@ export function ShopScreen() {
       <section className="between-section" aria-label="Change your deck">
         <div className="actions">
           <Button variant="plain" aria-expanded={panel === 'upgrade'} onClick={() => toggle('upgrade')}>
-            Upgrade a card ({SHOP_PRICES.upgrade})
+            <ShopPrice what="Upgrade a card" price={SHOP_PRICES.upgrade} short={upgradeShort} />
           </Button>
           <Button variant="plain" aria-expanded={panel === 'remove'} onClick={() => toggle('remove')}>
-            Remove a card ({SHOP_PRICES.remove})
+            <ShopPrice what="Remove a card" price={SHOP_PRICES.remove} short={removeShort} />
           </Button>
         </div>
         {panel === 'upgrade' &&

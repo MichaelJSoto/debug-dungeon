@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.10
+ * Version: 1.11
  * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run, whose New run starts with the owned perks and whose bank line says Warm cache's starting Bug Bounty isn't banked. The rest and walk down heal lines keep their HP pair joined so a wrap can't split it.
- * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring. Version 1.7 (stage 5, Task 8): the walk down after the Hydra has its own floor 3 note, heading, lede and "Go down to floor 3", and lands on "Floor 3 map"; a passed Hydra says it was passed; a run won at the Memory Leak names it and banks 30% for three floors. Version 1.8 (stage 6, Task 1): New run from the run end starts with the rules marker in the run log. Version 1.9 (stage 6, Task 11): picking an offered card with the upgrade list open closes the list, so Add to deck sits under the offers; picking an upgrade keeps it open. Version 1.10 (stage 6, Task 11): the first day's boss report names Basics, Decisions and Loops, a shuffled run's report only its room's, and the concept link says how to prove a tier not yet proved or names its card once proved.
+ * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring. Version 1.7 (stage 5, Task 8): the walk down after the Hydra has its own floor 3 note, heading, lede and "Go down to floor 3", and lands on "Floor 3 map"; a passed Hydra says it was passed; a run won at the Memory Leak names it and banks 30% for three floors. Version 1.8 (stage 6, Task 1): New run from the run end starts with the rules marker in the run log. Version 1.9 (stage 6, Task 11): picking an offered card with the upgrade list open closes the list, so Add to deck sits under the offers; picking an upgrade keeps it open. Version 1.10 (stage 6, Task 11): the first day's boss report names Basics, Decisions and Loops, a shuffled run's report only its room's, and the concept link says how to prove a tier not yet proved or names its card once proved. Version 1.11 (stage 6, Task 11): the upgrade list has a visible heading, the shop's deck changes name their price in words and say what they need when short, and a duck the player can't afford looks off.
  */
+import { readFileSync } from 'node:fs'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
@@ -181,8 +182,8 @@ test('picking an offer closes the upgrade list so Add to deck sits under the off
 // Checks every card in an upgrade list says what it does now and what it will do, in the reward and the shop, even when the player is short.
 test.each([
   ['the reward', () => onReward(), 'Upgrade a card instead'],
-  ['the shop', () => onShop(50), 'Upgrade a card (30)'],
-  ['the shop with too little Bug Bounty', () => onShop(10), 'Upgrade a card (30)'],
+  ['the shop', () => onShop(50), 'Upgrade a card, 30 Bug Bounty'],
+  ['the shop with too little Bug Bounty', () => onShop(10), 'Upgrade a card Needs 30 Bug Bounty'],
 ])('%s says what each upgrade does before it is picked', async (_where, state, open) => {
   renderAt(state())
   const user = userEvent.setup()
@@ -235,7 +236,7 @@ test('removing a card costs 25 and the last card is refused in words', async () 
   const state = onShop(100)
   renderAt({ ...state, run: { ...state.run!, deck: state.run!.deck.slice(0, 2) } })
   const user = userEvent.setup()
-  await user.click(screen.getByRole('button', { name: 'Remove a card (25)' }))
+  await user.click(screen.getByRole('button', { name: 'Remove a card, 25 Bug Bounty' }))
   const deck = within(screen.getByRole('group', { name: 'Cards you can remove' })).getAllByRole('button')
   expect(deck).toHaveLength(2)
   await user.click(deck[0])
@@ -474,4 +475,35 @@ test('the concept link says how to prove a concept not yet proved', () => {
   cleanup()
   renderAt({ ...state, save: { ...state.save, provedTiers: [tier] } })
   expect(screen.getByRole('button', { name: `See the ${TIER_NAMES[tier]} card in The Repo` })).toBeInTheDocument()
+})
+
+// Checks the open upgrade list has a visible heading of its own, so its cards don't read as more offers.
+test('the upgrade list has a visible heading', async () => {
+  const user = userEvent.setup()
+  renderAt(onReward())
+  expect(screen.queryByRole('heading', { level: 2, name: 'Pick a card to upgrade' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Upgrade a card instead' }))
+  const heading = screen.getByRole('heading', { level: 2, name: 'Pick a card to upgrade' })
+  expect(heading.nextElementSibling).toBe(screen.getByRole('group', { name: 'Cards you can upgrade' }))
+})
+
+// Checks the shop's deck changes say their price in words, and with too little Bug Bounty say what they need before a press, the way Buy a duck does.
+test('the shop names its prices and says what is short before a press', () => {
+  renderAt(onShop(10))
+  expect(screen.getByRole('button', { name: 'Upgrade a card Needs 30 Bug Bounty' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Remove a card Needs 25 Bug Bounty' })).toBeInTheDocument()
+  cleanup()
+  renderAt(onShop(50))
+  expect(screen.getByRole('button', { name: 'Upgrade a card, 30 Bug Bounty' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Remove a card, 25 Bug Bounty' })).toBeInTheDocument()
+})
+
+// Checks a duck the player can't afford looks off, dashed and soft, like the shop's cards that are short.
+test('a duck the player cannot afford looks off', () => {
+  renderAt(onShop(10))
+  const buy = screen.getByRole('button', { name: /^Buy a duck/ })
+  expect(buy).toHaveAttribute('aria-disabled', 'true')
+  expect(buy).toHaveClass('shop-off')
+  const css = readFileSync('src/screens/between/between.css', 'utf8')
+  expect(css).toMatch(/\n\.shop-off \{[^}]*border-style: dashed;[^}]*color: var\(--ink-soft\);/)
 })
