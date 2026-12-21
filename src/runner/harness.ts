@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.4
+ * Version: 1.5
  * Intent: Runs a player's answer against a typed challenge through harness.py in Pyodide, and holds the free one-line plain note shown with every error.
- * Decision: harness.py is compiled once per Pyodide instance and run with the builtin exec into a fresh namespace, then reused until resetHarness asks for a new one, so loading it never goes through Python code a round could have changed; it talks only in JSON text. The ?raw import type-checks in both tsconfigs through the vite/client reference below. Version 1.1 (stage 5): every round runs in a fresh scratch folder made and removed here from JavaScript, and harness.py gets the player's recursion limit and the scratch path in its payload; the limit lives here because the sandbox core imports this file, and the core re-exports it. Version 1.2 (stage 5, Task 9): these short lines are the free note every error gets; the Rubber Duck's longer lines live in duck.ts, which only the typed screen loads, so nothing here changed but these comments. Version 1.3 (stage 5): floor 3 teaches recursion, so RecursionError gets its own free line about a base case instead of the fallback, which told the player to read a message the screen doesn't show; it names the idea without giving the fix, and the Duck still explains it in full. Version 1.4 (stage 6, Task 6): the payload names the file clash error, and a clash harness.py reports (a printed-output round whose tests need two different files with the same name) gets its own plain line saying the mistake is the dungeon's; only a clash with no line counts, so an exception the player names FileClash still gets the usual line.
+ * Decision: harness.py is compiled once per Pyodide instance and run with the builtin exec into a fresh namespace, then reused until resetHarness asks for a new one, so loading it never goes through Python code a round could have changed; it talks only in JSON text. The ?raw import type-checks in both tsconfigs through the vite/client reference below. Version 1.1 (stage 5): every round runs in a fresh scratch folder made and removed here from JavaScript, and harness.py gets the player's recursion limit and the scratch path in its payload; the limit lives here because the sandbox core imports this file, and the core re-exports it. Version 1.2 (stage 5, Task 9): these short lines are the free note every error gets; the Rubber Duck's longer lines live in duck.ts, which only the typed screen loads, so nothing here changed but these comments. Version 1.3 (stage 5): floor 3 teaches recursion, so RecursionError gets its own free line about a base case instead of the fallback, which told the player to read a message the screen doesn't show; it names the idea without giving the fix, and the Duck still explains it in full. Version 1.4 (stage 6, Task 6): the payload names the file clash error, and a clash harness.py reports (a printed-output round whose tests need two different files with the same name) gets its own plain line saying the mistake is the dungeon's; only a clash with no line counts, so an exception the player names FileClash still gets the usual line. Version 1.5 (stage 6, Task 11): a def, class, if, for or other block with no line of code under it (Python's expected an indented block, with nothing but blanks and comments after the line that opens it) gets its own free line, The def on line 1 has nothing inside it yet. Add a line under it, indented 4 spaces., in place of the line about spaces that don't line up, since nothing is there to line up. A body that is there but not indented keeps the spaces line. The player's code is passed to the line picker for this.
  */
 /// <reference types="vite/client" />
 import type { PyodideInterface } from 'pyodide'
@@ -93,11 +93,23 @@ export function plainError(name: string, line?: number | null): string {
   return PLAIN_ERRORS[name] ?? PLAIN_FALLBACK
 }
 
-// Picks a round error's free plain line: the blocker's line, the file clash line for a clash the harness found before the code ran (it has no line, while an exception the player names the same way always has one), or the line for Python's error.
-function plainLine(status: RoundResult['status'], error: NonNullable<RoundResult['error']>): string {
+// Says that a block has nothing inside it, for Python's "expected an indented block after ..." when no line of code follows the one that opens it; null for every other error, including a body that is there but not indented, which the spaces line fits.
+export function emptyBlockLine(error: NonNullable<RoundResult['error']>, code: string): string | null {
+  if (error.name !== 'IndentationError') return null
+  const found = /expected an indented block after (?:function definition|class definition|'(\w+)' statement) on line (\d+)/.exec(error.message)
+  if (found === null) return null
+  const opener = Number(found[2])
+  const after = code.split('\n').slice(opener)
+  if (after.some((line) => line.trim() !== '' && !line.trim().startsWith('#'))) return null
+  const word = found[1] ?? (error.message.includes('class definition') ? 'class' : 'def')
+  return `The ${word} on line ${opener} has nothing inside it yet. Add a line under it, indented 4 spaces.`
+}
+
+// Picks a round error's free plain line: the blocker's line, the file clash line for a clash the harness found before the code ran (it has no line, while an exception the player names the same way always has one), the empty block line, or the line for Python's error.
+function plainLine(status: RoundResult['status'], error: NonNullable<RoundResult['error']>, code: string): string {
   if (status === 'blocked') return BLOCKED_MESSAGE
   if (error.name === FILE_CLASH_ERROR && error.line === null) return FILE_CLASH_MESSAGE
-  return plainError(error.name, error.line)
+  return emptyBlockLine(error, code) ?? plainError(error.name, error.line)
 }
 
 // Compiles harness.py once for this Pyodide instance and keeps the original builtin exec and dict next to it.
@@ -154,6 +166,6 @@ export async function runChallenge(py: PyodideInterface, challenge: Challenge, c
     leaveScratch(fs, back)
   }
   const result = JSON.parse(text) as RoundResult
-  if (result.error) result.error.plain = plainLine(result.status, result.error)
+  if (result.error) result.error.plain = plainLine(result.status, result.error, code)
   return result
 }

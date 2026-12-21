@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.4
+ * Version: 1.5
  * Intent: Checks the Rubber Duck's note for a failed typed round: the quoted line, the longer hand-written words with Python's names and values filled in, the first failed test, and the known mistake matched on results alone.
- * Decision: duckNote is a pure function of a round's result, the player's code, the challenge and the fingerprints, so these tests build results by hand, shaped like the ones real Pyodide gave (tests/python/fingerprints.test.ts runs the real ones). Cases with no line number, a line past the end of the code and a custom exception are here because a note must never read "line null" or quote an empty line. Version 1.1 (stage 5 fix round 1): the fingerprint holds each failing test's got string and a shared fingerprint names no mistake, so the known mistake tests check a different wrong output and a shared entry; new tests hold the wording fixes (general line's first line and cap, float, KeyError without a dictionary, a or an, %, the usual indent, no-line words and a double-quoted file name). Version 1.2 (stage 5, Task 11): a message that already trails off keeps exactly three dots, a cut after a period never shows four, and AttributeError says a value of type X, so a class name is never given a guessed a or an. Version 1.3 (stage 6, Task 6): the Duck names the Golem's missed rule as "loud_parts() uses a comprehension". Version 1.4 (stage 6, Task 7): a name set only in the one-line body after else:, elif, try:, except, finally:, a loop or with is found (and the header before the colon is not), a NameError offers it as the closest name, and a Python message ending in three dots or the single ellipsis character gets no period or dots of the Duck's own after it in any line whose sentence ends just after the message.
+ * Decision: duckNote is a pure function of a round's result, the player's code, the challenge and the fingerprints, so these tests build results by hand, shaped like the ones real Pyodide gave (tests/python/fingerprints.test.ts runs the real ones). Cases with no line number, a line past the end of the code and a custom exception are here because a note must never read "line null" or quote an empty line. Version 1.1 (stage 5 fix round 1): the fingerprint holds each failing test's got string and a shared fingerprint names no mistake, so the known mistake tests check a different wrong output and a shared entry; new tests hold the wording fixes (general line's first line and cap, float, KeyError without a dictionary, a or an, %, the usual indent, no-line words and a double-quoted file name). Version 1.2 (stage 5, Task 11): a message that already trails off keeps exactly three dots, a cut after a period never shows four, and AttributeError says a value of type X, so a class name is never given a guessed a or an. Version 1.3 (stage 6, Task 6): the Duck names the Golem's missed rule as "loud_parts() uses a comprehension". Version 1.4 (stage 6, Task 7): a name set only in the one-line body after else:, elif, try:, except, finally:, a loop or with is found (and the header before the colon is not), a NameError offers it as the closest name, and a Python message ending in three dots or the single ellipsis character gets no period or dots of the Duck's own after it in any line whose sentence ends just after the message. Version 1.5 (stage 6, Task 11): the TypeError, ValueError and IndexError notes open with Python's own words, and the ZeroDivisionError and RecursionError lines leave out what the free note says.
  */
 import { expect, test } from 'vitest'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
@@ -394,4 +394,20 @@ test('a Python message ending in ... gets no extra period or dot', () => {
       }
     }
   }
+})
+
+// Checks the Duck goes straight to Python's own words for the errors whose free note already says what the error usually means, instead of saying it again.
+test.each([
+  ['TypeError', 'unsupported operand type(s) for +: \'int\' and \'str\''],
+  ['ValueError', 'math domain error'],
+  ['IndexError', 'list index out of range'],
+])('the Duck opens a %s with Python\'s own words', (name, message) => {
+  const note = duckNote(errorResult(name, 2, message), 'def add_bonus(p):\n    return p', T1, NONE)!
+  expect(note.explain.startsWith(`Python's own words were: ${message}.`)).toBe(true)
+})
+
+// Checks the Duck's lines for a division by zero and a runaway recursion leave out what the free note just said.
+test('the Duck does not repeat the free note for ZeroDivisionError or RecursionError', () => {
+  expect(DUCK_LINES.ZeroDivisionError).not.toMatch(/refuses/)
+  expect(DUCK_LINES.RecursionError).not.toMatch(/kept calling itself|needs a base case/)
 })

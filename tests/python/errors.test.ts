@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-20
- * Version: 1.3
+ * Date: 2026-12-21
+ * Version: 1.4
  * Intent: Checks how the harness reports trouble in the player's code: syntax errors, exceptions, blocked imports, missing functions, runaway output, behavior checks, and recursion that never stops.
- * Decision: A tiny made-up challenge drives most cases so each test isolates one rule, and plainError is checked directly because its lines are also the Rubber Duck's words. Version 1.2 (stage 5): the player's recursion limit is checked from inside the player's own code, at the top level and inside a function the harness calls, and the harness's own limit is read back after the round. Version 1.3 (stage 5): floor 3 teaches recursion, so RecursionError joins the errors that must have a free line of their own, and bottomless recursion must come back with it.
+ * Decision: A tiny made-up challenge drives most cases so each test isolates one rule, and plainError is checked directly because its lines are also the Rubber Duck's words. Version 1.2 (stage 5): the player's recursion limit is checked from inside the player's own code, at the top level and inside a function the harness calls, and the harness's own limit is read back after the round. Version 1.3 (stage 5): floor 3 teaches recursion, so RecursionError joins the errors that must have a free line of their own, and bottomless recursion must come back with it. Version 1.4 (stage 6, Task 11): an empty def and an empty if (with only a comment under it) get the line that says the block has nothing inside it yet, naming the block and its line, and a body that is there but not indented keeps the spaces line.
  */
 import { beforeAll, describe, expect, test } from 'vitest'
 import { loadPyodide } from 'pyodide'
@@ -56,6 +56,25 @@ describe('errors in the player code', () => {
     expect(result.status).toBe('error')
     expect(result.error?.name).toBe('IndentationError')
     expect(result.error?.line).toBe(2)
+  })
+
+  // Checks a body that isn't indented keeps the line about spaces that don't line up, since there is a line to line up.
+  test('an unindented body keeps the spaces line', async () => {
+    const result = await runChallenge(py, addBonus, 'def add_bonus(text):\nreturn 1')
+    expect(result.error?.plain).toBe(plainError('IndentationError', 2))
+  })
+
+  // Checks a def with nothing under it says so, rather than talking about spaces that don't line up when nothing is there.
+  test('an empty def says it has nothing inside it yet', async () => {
+    const result = await runChallenge(py, addBonus, 'def add_bonus(text):\n    ')
+    expect(result.error?.name).toBe('IndentationError')
+    expect(result.error?.plain).toBe('The def on line 1 has nothing inside it yet. Add a line under it, indented 4 spaces.')
+  })
+
+  // Checks an empty if inside a def, followed only by a comment, names the if and its line.
+  test('an empty if says it has nothing inside it yet', async () => {
+    const result = await runChallenge(py, addBonus, 'def add_bonus(text):\n    if text:\n    # later\n')
+    expect(result.error?.plain).toBe('The if on line 2 has nothing inside it yet. Add a line under it, indented 4 spaces.')
   })
 
   // Checks that an exception raised on line 1 at definition time is reported as the player's line 1.
