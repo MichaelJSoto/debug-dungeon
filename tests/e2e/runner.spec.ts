@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.3
+ * Date: 2026-12-21
+ * Version: 1.4
  * Intent: Browser checks for the sandboxed Python runner: isolation, a passing round, the loop timeout, capped output, blocked modules, no network, the CSP stopping JavaScript built from a string, no state carried between rounds, bottomless recursion ending as a RecursionError, and a fresh Python for every run.
- * Decision: Every check drives the real worker through the bare runner test page under vite preview, with the site's real headers, and any console error (a CSP block or a 404) fails the test. Version 1.1 (stage 5): the recursion check runs in every browser project that runs this spec (Chrome, Safari's WebKit on a phone, Firefox), since stack sizes differ by browser; its waits are spelled out because it was written where no browser could run it. Version 1.2 (stage 5 fix round 1): the recursion check also recurses through C, a generator inside sum, which uses more of the stack per Python call. Version 1.3 (stage 6, Task 9): every run gets a fresh Python. Two rounds asked for at once both run, in order, and the second finds neither the standard library archive the first rewrote nor the builtins it replaced. Rounds asked one after another as soon as each answers are timed from the ask to the answer, so the wait for a fresh Python is printed for the build notes in Chrome, Safari's WebKit and Firefox; the ceiling is loose for the first CI run and is to be tightened from that number.
+ * Decision: Every check drives the real worker through the bare runner test page under vite preview, with the site's real headers, and any console error (a CSP block or a 404) fails the test. Version 1.1 (stage 5): the recursion check runs in every browser project that runs this spec (Chrome, Safari's WebKit on a phone, Firefox), since stack sizes differ by browser; its waits are spelled out because it was written where no browser could run it. Version 1.2 (stage 5 fix round 1): the recursion check also recurses through C, a generator inside sum, which uses more of the stack per Python call. Version 1.3 (stage 6, Task 9): every run gets a fresh Python. Two rounds asked for at once both run, in order, and the second finds neither the standard library archive the first rewrote nor the builtins it replaced. Rounds asked one after another as soon as each answers are timed from the ask to the answer, so the wait for a fresh Python is printed for the build notes in Chrome, Safari's WebKit and Firefox; the ceiling is loose for the first CI run and is to be tightened from that number. Version 1.4 (stage 6, Task 13): the ceiling is tightened to 10 seconds from two CI runs, where the slowest round in any browser answered after 4.8 seconds (Safari's WebKit on a phone).
  */
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -27,10 +27,11 @@ const TAMPERS = [
 const LOOKS = ['import colorsys', 'print(getattr(colorsys, "MARK", "clean"), len([1, 2]), sorted([3, 1, 2]))'].join('\n')
 
 /**
- * How long a round may take from the ask to the answer when it may wait for a fresh Python to boot. Loose so the first CI
- * run passes (Pyodide boots in about 3 seconds on an unthrottled test machine); to be tightened from the first CI numbers.
+ * How long a round may take from the ask to the answer when it may wait for a fresh Python to boot. Two CI runs answered the
+ * slowest round after 2.3 to 3.5 seconds in Chrome, 2.5 to 3.0 in Firefox and 3.3 to 4.8 in Safari's WebKit on a phone, so
+ * 10 seconds leaves room for a slow machine while still catching a boot that has gone wrong.
  */
-const FRESH_RUN_MS = 20_000
+const FRESH_RUN_MS = 10_000
 
 const consoleErrors = new WeakMap<Page, string[]>()
 

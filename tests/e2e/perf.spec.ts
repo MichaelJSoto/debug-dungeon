@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.2
+ * Date: 2026-12-21
+ * Version: 1.3
  * Intent: Checks the game is quick on a mid-range phone: from opening the page to a playable first fight takes under 3 seconds, Python's download waits until that fight is on screen, and Run code pressed again straight after a result still answers in good time now that every run gets a fresh Python.
- * Decision: Runs on the phone project only, in Chromium, where the DevTools protocol can slow the CPU four times and the network to Fast 4G (9 Mbps down, 1.5 Mbps up, 60 ms) with the cache off. Each button is pressed as soon as it can be, so the time measures the game and not a slow test. The time is read from the page's own clock, which starts at navigation, and kept as a test note for the build log. Version 1.2 (stage 6, Task 9): every run of code now gets a fresh Python, so a press soon after a result can wait for one to boot. On the first senior dev note, a wrong answer is run three times, each press made as soon as Run code takes one; the second and third presses are timed in the page from the press to the moment Running your code... goes, so the time holds any wait for a fresh Python and the run itself but not the tests ticking in. The third press is the one most likely to wait, since the spare that takes it began booting only when the first run was answered. The cache stays on for this check, as it is for a player whose browser already fetched Python, so each new worker is timed booting, not downloading. Both times are printed for the build notes, and the ceiling is set loosely for the first CI run, to be tightened from that number.
+ * Decision: Runs on the phone project only, in Chromium, where the DevTools protocol can slow the CPU four times and the network to Fast 4G (9 Mbps down, 1.5 Mbps up, 60 ms) with the cache off. Each button is pressed as soon as it can be, so the time measures the game and not a slow test. The time is read from the page's own clock, which starts at navigation, and kept as a test note for the build log. Version 1.2 (stage 6, Task 9): every run of code now gets a fresh Python, so a press soon after a result can wait for one to boot. On the first senior dev note, a wrong answer is run three times, each press made as soon as Run code takes one; the second and third presses are timed in the page from the press to the moment Running your code... goes, so the time holds any wait for a fresh Python and the run itself but not the tests ticking in. The third press is the one most likely to wait, since the spare that takes it began booting only when the first run was answered. The cache stays on for this check, as it is for a player whose browser already fetched Python, so each new worker is timed booting, not downloading. Both times are printed for the build notes, and the ceiling is set loosely for the first CI run, to be tightened from that number. Version 1.3 (stage 6, Task 13): the ceiling is tightened to 10 seconds from two CI runs, where the slowest press on the throttled phone answered after 5.3 seconds.
  */
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -13,11 +13,11 @@ import { press, selectAllCode } from './support/play.ts'
 const FIRST_FIGHT_MS = 3000
 
 /**
- * How long a run of code may take from the press to its answer when it may wait for a fresh Python to boot. Set loosely so the
- * first CI run passes (Pyodide boots in about 3 seconds on an unthrottled test machine, and this profile's CPU is four times
- * slower); to be tightened from the first CI number.
+ * How long a run of code may take from the press to its answer when it may wait for a fresh Python to boot. Two CI runs on
+ * this throttled profile answered the slowest press after 2.0 and 5.3 seconds, so 10 seconds leaves room for a slow machine
+ * while still catching a boot that has gone wrong.
  */
-const FRESH_RUN_MS = 20_000
+const FRESH_RUN_MS = 10_000
 
 /** An answer to the first senior dev note that stops with a TypeError, so every press is a full run that costs 3 HP. */
 const WRONG_ANSWER = 'def add_bonus(text):\n    return text + 3'
