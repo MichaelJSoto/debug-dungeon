@@ -145,7 +145,7 @@ No analytics, no trackers, no ads and no accounts. Nothing loads from another si
 
 ## How player code is sandboxed
 
-Player code is untrusted, so it never runs on the page. It runs in Pyodide inside its own Web Worker, with a 3 second limit enforced by an interrupt and, if needed, by replacing the worker, an output cap, a module block list, the network globals removed, a recursion limit that turns runaway recursion into a plain RecursionError, and a reset before every round that also clears every file the round added and every change it made outside the standard library. The main wall is the Content Security Policy: no `'unsafe-eval'`, and connections only to the site itself. One interpreter serves a whole run, which is the known limit. The full write-up, with each wall's test, is in [docs/sandboxing.md](docs/sandboxing.md).
+Player code is untrusted, so it never runs on the page. It runs in Pyodide inside its own Web Worker, with a 3 second limit enforced by an interrupt and, if needed, by replacing the worker, an output cap, a module block list, the network globals removed, a recursion limit that turns runaway recursion into a plain RecursionError, and a fresh worker for every run of code, so nothing one run changes reaches the next (a reset inside each worker stays as a second wall). The main wall is the Content Security Policy: no `'unsafe-eval'`, and connections only to the site itself. What is left is that a run can change how that same run is checked, in that player's own game only. The full write-up, with each wall's test, is in [docs/sandboxing.md](docs/sandboxing.md).
 
 ## Author
 
