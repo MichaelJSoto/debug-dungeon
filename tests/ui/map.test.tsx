@@ -1,14 +1,14 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-17
- * Version: 1.4
+ * Date: 2026-12-21
+ * Version: 1.5
  * Intent: Checks the floor map screen: its heading, which rooms can be entered, how each room is named, the boss room's icon on each floor, moving between rooms with the arrow keys, entering a room, and the deck list.
- * Decision: Runs start through the real game flow with a fixed seed, so the map is a real floor; the arena is faked because entering a fight here only needs the fight screen's heading. Version 1.3 (stage 5, Task 8): floor 3's map is headed "Floor 3 map" and its boss room draws the Memory Leak, not the Hydra or the bomb. Version 1.4 (stage 6, Task 11): the deck list's style rules are read from the style sheets, since jsdom lays nothing out: the list takes the map's full width and a phone sizes each card to half a row.
+ * Decision: Runs start through the real game flow with a fixed seed, so the map is a real floor; the arena is faked because entering a fight here only needs the fight screen's heading. Version 1.3 (stage 5, Task 8): floor 3's map is headed "Floor 3 map" and its boss room draws the Memory Leak, not the Hydra or the bomb. Version 1.4 (stage 6, Task 11): the deck list's style rules are read from the style sheets, since jsdom lays nothing out: the list takes the map's full width and a phone sizes each card to half a row. Version 1.5 (stage 6, Task 11): with two rooms ahead neither is the accent and the arrow keys follow the board left to right, open rooms share a 3 px edge in the stylesheet, arriving scrolls the next room into view without moving focus, icons are sized in em, the mystery room shows its word and icon, typed rooms are Code rooms, and Settings opens from the map and Done comes back with focus on Settings.
  */
 import { readFileSync } from 'node:fs'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import App from '../../src/App.tsx'
 import type { ArenaHandle } from '../../src/arena/types.ts'
 import { BUGS } from '../../src/core/bugs.ts'
@@ -60,29 +60,34 @@ test('each room button names its kind in words', () => {
   expect(screen.getByRole('button', { name: 'Fight room, done' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Boss room' })).toBeDisabled()
   for (const kind of state.floor!.rooms.filter((r) => r.id !== 'start' && r.id !== 'boss').map((r) => r.kind)) {
-    const word = { fight: 'Fight', elite: 'Elite', shop: 'Shop', rest: 'Rest', mystery: 'Mystery', boss: 'Boss', typed: 'Note' }[kind]
+    const word = { fight: 'Fight', elite: 'Elite', shop: 'Shop', rest: 'Rest', mystery: 'Mystery', boss: 'Boss', typed: 'Code' }[kind]
     expect(screen.getAllByRole('button', { name: new RegExp(`^${word} room`) }).length).toBeGreaterThan(0)
   }
-  expect(screen.getByRole('button', { name: /^Mystery room/ })).toHaveTextContent('?')
+  const mystery = screen.getByRole('button', { name: /^Mystery room/ })
+  expect(mystery).toHaveTextContent('Mystery')
+  expect(mystery.querySelector('.room-icon')).not.toBeNull()
 })
 
-// Checks the arrow keys move focus between the two rooms ahead, and the focused room is the accent.
+// Checks the arrow keys move focus between the two rooms ahead in the order they sit on the board, left to right, and with two rooms to pick from neither takes the accent, so the map recommends neither.
 test('arrow right moves focus to the other reachable room', async () => {
   const state = afterStart()
   renderMap(state)
   const user = userEvent.setup()
   const ahead = state.floor!.rooms.find((r) => r.id === 'start')!.next
-  const [first, second] = ahead.map((id) => document.querySelector<HTMLButtonElement>(`[data-room="${id}"]`)!)
+  const [first, second] = ahead
+    .map((id) => document.querySelector<HTMLButtonElement>(`[data-room="${id}"]`)!)
+    .sort((a, b) => parseFloat(a.style.left) - parseFloat(b.style.left))
   expect(first).not.toBeDisabled()
   expect(second).not.toBeDisabled()
+  expect(first).toHaveAttribute('tabindex', '0')
   first.focus()
   await user.keyboard('{ArrowRight}')
   expect(second).toHaveFocus()
-  expect(second).toHaveAttribute('data-variant', 'accent')
-  expect(first).not.toHaveAttribute('data-variant', 'accent')
   await user.keyboard('{ArrowLeft}')
   expect(first).toHaveFocus()
-  expect(document.querySelectorAll('[data-variant="accent"]')).toHaveLength(1)
+  expect(document.querySelectorAll('[data-variant="accent"]')).toHaveLength(0)
+  expect(first).toHaveAttribute('data-state', 'next')
+  expect(second).toHaveAttribute('data-state', 'next')
 })
 
 // Checks pressing the start room opens the fight screen on that room's bug.
@@ -124,7 +129,7 @@ test('the tutorial map is one path with the first fight open', () => {
   expect(screen.getByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
   expect(rooms()).toHaveLength(7)
   expect(screen.getByRole('button', { name: 'Fight room, next' })).toBeEnabled()
-  expect(screen.getAllByRole('button', { name: /^Note room/ })).toHaveLength(3)
+  expect(screen.getAllByRole('button', { name: /^Code room/ })).toHaveLength(3)
 })
 
 // Returns the drawing of the boss room's icon on a map.
@@ -166,4 +171,53 @@ test('the deck list takes the full width and its cards fill half a row on a phon
   const components = readFileSync('src/ui/components.css', 'utf8')
   expect(components).toMatch(/\.card-grid > li \{[^}]*width:\s*calc\(50% - 0\.3rem\);/)
   expect(components).toMatch(/\.card-grid > li > \.card \{[^}]*width:\s*100%;/)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+// Checks every open room is drawn the same way when there is a choice: a solid, thicker ink edge, never the accent alone.
+test('open rooms share a thick ink edge in the stylesheet', () => {
+  const map = readFileSync('src/screens/map/map.css', 'utf8')
+  expect(map).toMatch(/\n\.room\[data-state='next'\] \{[^}]*border-width: 3px;/)
+})
+
+// Checks arriving on the map brings the room to play next into view, without taking focus from the heading.
+test('arriving on the map scrolls the next room into view', async () => {
+  const scrolled = vi.fn()
+  HTMLElement.prototype.scrollIntoView = scrolled
+  try {
+    renderMap(newRun())
+    await vi.waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1))
+    expect(scrolled.mock.contexts[0]).toHaveAttribute('data-room', 'start')
+    expect(scrolled.mock.calls[0][0]).toMatchObject({ block: 'nearest' })
+    expect(document.activeElement).not.toBe(scrolled.mock.contexts[0])
+  } finally {
+    delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+  }
+})
+
+// Checks room icons grow with the text, sized in em, rather than staying at a fixed pixel size.
+test('room icons are sized in em', () => {
+  renderMap(newRun())
+  const icon = document.querySelector('[data-kind="boss"] .room-icon')!
+  expect(icon.getAttribute('width')).toBe('1.1em')
+  expect(icon.getAttribute('height')).toBe('1.1em')
+})
+
+// Checks Settings opens from the map in the middle of a run, and Done comes back to the map with focus on Settings.
+test('Settings opens from the map and Done returns to it', async () => {
+  renderMap(newRun())
+  const user = userEvent.setup()
+  const settings = screen.getByRole('button', { name: 'Settings' })
+  expect(settings).toHaveAttribute('data-variant', 'quiet')
+  await user.click(settings)
+  expect(screen.getByRole('heading', { level: 2, name: 'Settings' })).toHaveFocus()
+  expect(screen.queryByRole('group', { name: 'Rooms' })).toBeNull()
+  await user.click(screen.getByRole('radio', { name: /Largest/ }))
+  await user.click(screen.getByRole('button', { name: 'Done' }))
+  expect(screen.getByRole('group', { name: 'Rooms' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Settings' })).toHaveFocus()
+  expect(document.querySelectorAll('[data-variant="accent"]')).toHaveLength(1)
 })
