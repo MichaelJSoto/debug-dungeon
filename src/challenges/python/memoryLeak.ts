@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-20
- * Version: 1.3
+ * Date: 2026-12-21
+ * Version: 1.4
  * Intent: The Memory Leak boss's three typed rounds, one per tier 7 concept: read a file's first line with with, keep what's still used with a comprehension, and count leaks in boxes inside boxes with recursion.
- * Decision: All three rounds are tier 7, so beating the Leak proves tier 7 if the floor's elite didn't. A miss costs 4 here; the rising flood (4, 5, 6) is the typed bug's own rule, not the challenges'. Each round's check carries a why line in the Leak's voice, since a right answer written the long way is the leak this boss is about. Objects are plain names, so the comprehension round needs no dicts. The recursion round tests a box three lists deep, so a fixed number of nested loops can't pass it, and its wrong answers are the top level only count and a self call whose count is thrown away. Version 1.1 (stage 5 fix round 1): the comprehension round tests names with tmp_ in the middle, which must be kept, so a filter that drops any name holding tmp_ anywhere can't pass. Version 1.2 (stage 5, Task 9): The thrown-away count's why line says what to add without spelling out the line, since the Rubber Duck now shows wrong answers' why lines to players and a note must never hand over a line of the reference. Version 1.3 (stage 5, Task 12 fix round 1): a miss costs 4 and the flood rises by 1 (4, 5, 6), so floor 3 is hard but not a wall in the balance runs.
+ * Decision: All three rounds are tier 7, so beating the Leak proves tier 7 if the floor's elite didn't. A miss costs 4 here; the rising flood (4, 5, 6) is the typed bug's own rule, not the challenges'. Each round's check carries a why line in the Leak's voice, since a right answer written the long way is the leak this boss is about. Objects are plain names, so the comprehension round needs no dicts. The recursion round tests a box three lists deep, so a fixed number of nested loops can't pass it, and its wrong answers are the top level only count and a self call whose count is thrown away. Version 1.1 (stage 5 fix round 1): the comprehension round tests names with tmp_ in the middle, which must be kept, so a filter that drops any name holding tmp_ anywhere can't pass. Version 1.2 (stage 5, Task 9): The thrown-away count's why line says what to add without spelling out the line, since the Rubber Duck now shows wrong answers' why lines to players and a note must never hand over a line of the reference. Version 1.3 (stage 5, Task 12 fix round 1): a miss costs 4 and the flood rises by 1 (4, 5, 6), so floor 3 is hard but not a wall in the balance runs. Version 1.4 (stage 6, Task 6): the comprehension round's rule names still_used, so it looks only where the answer runs (still_used and the helpers it calls), and a comprehension in a helper nothing calls no longer passes it.
  */
 import type { Challenge } from '../types.ts'
 
@@ -67,7 +67,7 @@ export const MEMORY_LEAK_CHALLENGES: Record<string, Challenge> = {
       { args: [['tmp', 'temp_notes', 'tmp_']], expected: ['tmp', 'temp_notes'] },
       { args: [['old_tmp_x', 'tmp_log', 'my_tmp_']], expected: ['old_tmp_x', 'my_tmp_'] },
     ],
-    behaviorChecks: [{ kind: 'usesComprehension', why: LOOP_WHY }],
+    behaviorChecks: [{ kind: 'usesComprehension', name: 'still_used', why: LOOP_WHY }],
     reference: ['def still_used(objects):', '    return [name for name in objects if not name.startswith("tmp_")]'].join('\n'),
     wrongAnswers: [
       {

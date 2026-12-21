@@ -1,15 +1,16 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-20
- * Version: 1.6
+ * Date: 2026-12-21
+ * Version: 1.7
  * Intent: Proves every Python challenge in real Python: its reference passes and every listed wrong answer fails or errors, and floor 2's wrong answers fail for the reason their why line names.
- * Decision: One Pyodide instance is loaded for the whole file and every challenge runs through runChallenge, the same path the game uses, so a weak test set shows up here and is fixed in the challenge data. The reasons live in this file, by challenge id and wrong answer position, so the challenge data stays the shape the game reads. Version 1.4 (stage 5): floor 3's wrong answers join the reasons table, and the three tier 7 checks are proved on the edges a player could slip through: a self call hidden in a nested def or lambda, a plain loop in place of a comprehension, and the word with in a comment or a string. Version 1.5 (stage 5 fix round 1): any with statement counts as using with, so a with around a file opened on the line before passes, since it still closes the file. Version 1.6 (stage 5 leftovers): usesRecursion passes recursion through a helper (f calls g, which calls f) and a helper that calls itself, and still fails a looping helper and a recursive function the entry never calls; the Memory Leak's last round passes with a helper called from a generator expression.
+ * Decision: One Pyodide instance is loaded for the whole file and every challenge runs through runChallenge, the same path the game uses, so a weak test set shows up here and is fixed in the challenge data. The reasons live in this file, by challenge id and wrong answer position, so the challenge data stays the shape the game reads. Version 1.4 (stage 5): floor 3's wrong answers join the reasons table, and the three tier 7 checks are proved on the edges a player could slip through: a self call hidden in a nested def or lambda, a plain loop in place of a comprehension, and the word with in a comment or a string. Version 1.5 (stage 5 fix round 1): any with statement counts as using with, so a with around a file opened on the line before passes, since it still closes the file. Version 1.6 (stage 5 leftovers): usesRecursion passes recursion through a helper (f calls g, which calls f) and a helper that calls itself, and still fails a looping helper and a recursive function the entry never calls; the Memory Leak's last round passes with a helper called from a generator expression. Version 1.7 (stage 6, Task 6): the comprehension rule names its function, so a comprehension in a helper the Golem's loud_parts never calls fails it, one in a helper it calls or in loud_parts itself passes, and a rule with no name still passes any comprehension.
  */
 import { beforeAll, describe, expect, test } from 'vitest'
 import { loadPyodide } from 'pyodide'
 import type { PyodideInterface } from 'pyodide'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 import { runChallenge } from '../../src/runner/harness.ts'
+import type { Challenge } from '../../src/challenges/types.ts'
 
 let py: PyodideInterface
 
@@ -122,6 +123,28 @@ const PARTS_LOOP_NAMED = [
 /** A loud_parts() written with a generator expression handed to list(), which is a comprehension too. */
 const PARTS_GENERATOR = ['def loud_parts(parts):', '    return list(part.upper() for part in parts if part != "")'].join('\n')
 
+/** A looping loud_parts() next to a comprehension in a helper it never calls, which must not lend loud_parts its comprehension. */
+const PARTS_LOOP_BESIDE_UNUSED_COMPREHENSION = [
+  'def shout_all(parts):',
+  '    return [part.upper() for part in parts]',
+  '',
+  'def loud_parts(parts):',
+  '    loud = []',
+  '    for part in parts:',
+  '        if part != "":',
+  '            loud.append(part.upper())',
+  '    return loud',
+].join('\n')
+
+/** A loud_parts() that hands the work to a helper whose body builds the list with a comprehension. */
+const PARTS_THROUGH_HELPER = [
+  'def loud_parts(parts):',
+  '    return keep_loud(parts)',
+  '',
+  'def keep_loud(parts):',
+  '    return [part.upper() for part in parts if part != ""]',
+].join('\n')
+
 /** A count_lines() that says with only in a comment and a string, and leaves its file open. */
 const WITH_ONLY_IN_TEXT = [
   'def count_lines(path):',
@@ -220,6 +243,36 @@ describe('tier 7 behavior checks', () => {
     expect(loop.behavior.map((b) => b.passed)).toEqual([false])
     expect(loop.status).toBe('failed')
     expect(await checks('golem-parts', PARTS_GENERATOR)).toEqual({ usesComprehension: true })
+  })
+
+  // Checks the Golem's comprehension rule looks only where loud_parts runs: a comprehension in a helper it never calls fails the rule.
+  test('comprehension in an unused helper fails the Golem\'s rule', async () => {
+    const result = await runChallenge(py, PYTHON_CHALLENGES['golem-parts'], PARTS_LOOP_BESIDE_UNUSED_COMPREHENSION)
+    expect(result.tests.every((t) => t.passed)).toBe(true)
+    expect(result.behavior.map((b) => b.passed)).toEqual([false])
+    expect(result.status).toBe('failed')
+  })
+
+  // Checks a comprehension in a helper that loud_parts calls passes the rule, as recursion through a helper does.
+  test('comprehension in a helper the entry calls passes', async () => {
+    const result = await runChallenge(py, PYTHON_CHALLENGES['golem-parts'], PARTS_THROUGH_HELPER)
+    expect(result.status).toBe('passed')
+    expect(await checks('golem-parts', PARTS_THROUGH_HELPER)).toEqual({ usesComprehension: true })
+  })
+
+  // Checks a comprehension written in the entry itself passes, for both challenges whose rule names their entry.
+  test('comprehension in the entry passes', async () => {
+    expect(await checks('golem-parts', PYTHON_CHALLENGES['golem-parts'].reference)).toEqual({ usesComprehension: true })
+    expect(await checks('leak-2', PYTHON_CHALLENGES['leak-2'].reference)).toEqual({ usesComprehension: true })
+  })
+
+  // Checks a comprehension rule that names no function still passes a comprehension anywhere in the code, as it always has.
+  test('a check with no name still passes any comprehension', async () => {
+    const golem = PYTHON_CHALLENGES['golem-parts']
+    const anywhere: Challenge = { ...golem, behaviorChecks: [{ kind: 'usesComprehension' }] }
+    const result = await runChallenge(py, anywhere, PARTS_LOOP_BESIDE_UNUSED_COMPREHENSION)
+    expect(result.behavior).toEqual([{ kind: 'usesComprehension', passed: true }])
+    expect(result.status).toBe('passed')
   })
 
   // Checks usesWith fails code that only says with in a comment or a string, and passes any with statement: one around a file opened earlier, and the reference.

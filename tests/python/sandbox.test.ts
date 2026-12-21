@@ -1,15 +1,15 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.7
+ * Date: 2026-12-21
+ * Version: 1.8
  * Intent: Checks the sandboxed Python runner's walls in Node, and the behavior checks through it (usesTry, noGlobal, callsFunction by any load of the callee's name outside nested defs and lambdas, usesLoop counting comprehensions, and a check's why line carried into the result): a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no route through gc to the Pyodide API, an interrupt that keeps working after each of the named attack rounds (and the terminate path for a finalizer chain the reset does not stop), no network, and fresh state after the listed tampering rounds.
- * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes. Version 1.4 (stage 5): bottomless recursion is a RecursionError on the same worker (and a round that raises the limit itself and overflows the stack costs only that round), files a round writes in /scratch, /tmp, the home folder or anywhere else outside /lib never reach the next round, even after the round tampers with those folders, and a value test's files are written for the player's code to open; rounds with a made-up challenge go straight to a worker thread, since the runner only knows the real challenges. Version 1.5 (stage 5 fix round 1): bottomless recursion through C (a generator inside sum) is a RecursionError on the same worker too, and a file and a folder a round adds under /lib are gone the next round. Version 1.6 (stage 5, Task 12): the stack overflow backstop test keeps its threads' printed output, since a real stack overflow makes Pyodide print its fatal error line; the test checks that line came and passes any other output on, so the suite's output stays clean without hiding anything unexpected. Version 1.7 (stage 5, final fix): the stack overflow round's comment sits above its own constant again, and the two /lib rounds each have a comment of their own.
+ * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes. Version 1.4 (stage 5): bottomless recursion is a RecursionError on the same worker (and a round that raises the limit itself and overflows the stack costs only that round), files a round writes in /scratch, /tmp, the home folder or anywhere else outside /lib never reach the next round, even after the round tampers with those folders, and a value test's files are written for the player's code to open; rounds with a made-up challenge go straight to a worker thread, since the runner only knows the real challenges. Version 1.5 (stage 5 fix round 1): bottomless recursion through C (a generator inside sum) is a RecursionError on the same worker too, and a file and a folder a round adds under /lib are gone the next round. Version 1.6 (stage 5, Task 12): the stack overflow backstop test keeps its threads' printed output, since a real stack overflow makes Pyodide print its fatal error line; the test checks that line came and passes any other output on, so the suite's output stays clean without hiding anything unexpected. Version 1.7 (stage 5, final fix): the stack overflow round's comment sits above its own constant again, and the two /lib rounds each have a comment of their own. Version 1.8 (stage 6, Task 6): a made-up printed-output round whose two tests write log.txt with different text stops with the file clash error and its plain line before the program runs, the same text written twice runs as usual, and an exception the player names FileClash keeps the usual line.
  */
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Worker } from 'node:worker_threads'
 import { createPythonRunner } from '../../src/runner/pythonRunner.ts'
 import type { PythonRunner, RunnerWorker } from '../../src/runner/pythonRunner.ts'
-import { BLOCKED_MESSAGE, TIMEOUT_MESSAGE } from '../../src/runner/messages.ts'
+import { BLOCKED_MESSAGE, FILE_CLASH_ERROR, FILE_CLASH_MESSAGE, TIMEOUT_MESSAGE } from '../../src/runner/messages.ts'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 import { PLAYER_RECURSION_LIMIT } from '../../src/runner/sandboxCore.ts'
 import type { WorkerReply } from '../../src/runner/sandboxCore.ts'
@@ -710,6 +710,24 @@ const READS_LOG: Challenge = {
   damageOnFail: 1,
 }
 
+/** A made-up printed-output round whose two tests write log.txt with different text before its one program run, so one would overwrite the other. */
+const CLASHING_FILES: Challenge = {
+  id: 'test-clashing-files',
+  tier: 7,
+  bug: 'test',
+  prompt: 'Print the log.',
+  entry: { kind: 'stdout' },
+  valueTests: [
+    { stdout: 'one', files: { 'log.txt': 'one' } },
+    { stdout: 'two', files: { 'log.txt': 'two' } },
+  ],
+  behaviorChecks: [],
+  reference: 'print(open("log.txt").read())',
+  wrongAnswers: [],
+  hints: { syntax: '', full: '' },
+  damageOnFail: 1,
+}
+
 /** An answer that reads the file and then deletes it, so the second test passes only if the harness writes the file again before it. */
 const READS_THEN_DELETES = ['import os', 'def lines(path):', '    with open(path) as f:', '        text = f.read()', '    os.remove(path)', '    return text.split("\\n")'].join('\n')
 
@@ -837,6 +855,27 @@ describe('recursion and files', { timeout: 60_000 }, () => {
     expect(after.stdout).toBe("False True [] ['ok.txt'] ['tmp'] False True\n")
     expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
     expect(workersMade).toBe(2)
+  })
+
+  // Checks that a printed-output round whose tests write the same file with different text stops with the clash error before the program runs, rather than letting the later file win, and that the same text written twice is no clash.
+  test('the harness reports clashing files instead of overwriting', async () => {
+    const thread = await directThread()
+    try {
+      const clash = await thread.run(CLASHING_FILES, CLASHING_FILES.reference)
+      expect(clash.status).toBe('error')
+      expect(clash.error).toEqual({ name: FILE_CLASH_ERROR, line: null, message: 'two tests need different files named log.txt', plain: FILE_CLASH_MESSAGE })
+      expect(clash.tests).toEqual([])
+      expect(clash.stdout).toBe('')
+      const same: Challenge = { ...CLASHING_FILES, valueTests: [CLASHING_FILES.valueTests[0], CLASHING_FILES.valueTests[0]] }
+      const fine = await thread.run(same, same.reference)
+      expect(fine.error).toBeUndefined()
+      expect(fine.status).toBe('passed')
+      const spoof = await thread.run(same, `raise type(${JSON.stringify(FILE_CLASH_ERROR)}, (Exception,), {})("x")`)
+      expect(spoof.error?.name).toBe(FILE_CLASH_ERROR)
+      expect(spoof.error?.plain).not.toBe(FILE_CLASH_MESSAGE)
+    } finally {
+      await thread.close()
+    }
   })
 
   // Checks that a value test's files are written into the scratch folder before that test, so open("log.txt") reads them, even after the first test deleted its copy, and that the next round starts in an empty scratch folder.

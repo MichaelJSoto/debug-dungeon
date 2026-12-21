@@ -1,16 +1,16 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-20
- * Version: 1.3
+ * Date: 2026-12-21
+ * Version: 1.4
  * Intent: Runs a player's answer against a typed challenge through harness.py in Pyodide, and holds the free one-line plain note shown with every error.
- * Decision: harness.py is compiled once per Pyodide instance and run with the builtin exec into a fresh namespace, then reused until resetHarness asks for a new one, so loading it never goes through Python code a round could have changed; it talks only in JSON text. The ?raw import type-checks in both tsconfigs through the vite/client reference below. Version 1.1 (stage 5): every round runs in a fresh scratch folder made and removed here from JavaScript, and harness.py gets the player's recursion limit and the scratch path in its payload; the limit lives here because the sandbox core imports this file, and the core re-exports it. Version 1.2 (stage 5, Task 9): these short lines are the free note every error gets; the Rubber Duck's longer lines live in duck.ts, which only the typed screen loads, so nothing here changed but these comments. Version 1.3 (stage 5): floor 3 teaches recursion, so RecursionError gets its own free line about a base case instead of the fallback, which told the player to read a message the screen doesn't show; it names the idea without giving the fix, and the Duck still explains it in full.
+ * Decision: harness.py is compiled once per Pyodide instance and run with the builtin exec into a fresh namespace, then reused until resetHarness asks for a new one, so loading it never goes through Python code a round could have changed; it talks only in JSON text. The ?raw import type-checks in both tsconfigs through the vite/client reference below. Version 1.1 (stage 5): every round runs in a fresh scratch folder made and removed here from JavaScript, and harness.py gets the player's recursion limit and the scratch path in its payload; the limit lives here because the sandbox core imports this file, and the core re-exports it. Version 1.2 (stage 5, Task 9): these short lines are the free note every error gets; the Rubber Duck's longer lines live in duck.ts, which only the typed screen loads, so nothing here changed but these comments. Version 1.3 (stage 5): floor 3 teaches recursion, so RecursionError gets its own free line about a base case instead of the fallback, which told the player to read a message the screen doesn't show; it names the idea without giving the fix, and the Duck still explains it in full. Version 1.4 (stage 6, Task 6): the payload names the file clash error, and a clash harness.py reports (a printed-output round whose tests need two different files with the same name) gets its own plain line saying the mistake is the dungeon's; only a clash with no line counts, so an exception the player names FileClash still gets the usual line.
  */
 /// <reference types="vite/client" />
 import type { PyodideInterface } from 'pyodide'
 import type { PyCallable, PyProxy } from 'pyodide/ffi'
 import type { Challenge } from '../challenges/types.ts'
 import type { RoundResult } from './types.ts'
-import { BLOCKED_MESSAGE } from './messages.ts'
+import { BLOCKED_MESSAGE, FILE_CLASH_ERROR, FILE_CLASH_MESSAGE } from './messages.ts'
 import { SCRATCH, enterScratch, fsOf, leaveScratch } from './files.ts'
 import harnessSource from './harness.py?raw'
 
@@ -93,6 +93,13 @@ export function plainError(name: string, line?: number | null): string {
   return PLAIN_ERRORS[name] ?? PLAIN_FALLBACK
 }
 
+// Picks a round error's free plain line: the blocker's line, the file clash line for a clash the harness found before the code ran (it has no line, while an exception the player names the same way always has one), or the line for Python's error.
+function plainLine(status: RoundResult['status'], error: NonNullable<RoundResult['error']>): string {
+  if (status === 'blocked') return BLOCKED_MESSAGE
+  if (error.name === FILE_CLASH_ERROR && error.line === null) return FILE_CLASH_MESSAGE
+  return plainError(error.name, error.line)
+}
+
 // Compiles harness.py once for this Pyodide instance and keeps the original builtin exec and dict next to it.
 function cacheFor(py: PyodideInterface): HarnessCache {
   let cache = caches.get(py)
@@ -134,6 +141,7 @@ export async function runChallenge(py: PyodideInterface, challenge: Challenge, c
     valueTests: challenge.valueTests,
     behaviorChecks: challenge.behaviorChecks,
     blockedMessage: BLOCKED_MESSAGE,
+    fileClash: FILE_CLASH_ERROR,
     recursionLimit: PLAYER_RECURSION_LIMIT,
     scratch: SCRATCH,
   })
@@ -146,8 +154,6 @@ export async function runChallenge(py: PyodideInterface, challenge: Challenge, c
     leaveScratch(fs, back)
   }
   const result = JSON.parse(text) as RoundResult
-  if (result.error) {
-    result.error.plain = result.status === 'blocked' ? BLOCKED_MESSAGE : plainError(result.error.name, result.error.line)
-  }
+  if (result.error) result.error.plain = plainLine(result.status, result.error)
   return result
 }

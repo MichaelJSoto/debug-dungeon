@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-20
- * Version: 1.2
+ * Date: 2026-12-21
+ * Version: 1.3
  * Intent: Checks the Rubber Duck's note for a failed typed round: the quoted line, the longer hand-written words with Python's names and values filled in, the first failed test, and the known mistake matched on results alone.
- * Decision: duckNote is a pure function of a round's result, the player's code, the challenge and the fingerprints, so these tests build results by hand, shaped like the ones real Pyodide gave (tests/python/fingerprints.test.ts runs the real ones). Cases with no line number, a line past the end of the code and a custom exception are here because a note must never read "line null" or quote an empty line. Version 1.1 (stage 5 fix round 1): the fingerprint holds each failing test's got string and a shared fingerprint names no mistake, so the known mistake tests check a different wrong output and a shared entry; new tests hold the wording fixes (general line's first line and cap, float, KeyError without a dictionary, a or an, %, the usual indent, no-line words and a double-quoted file name). Version 1.2 (stage 5, Task 11): a message that already trails off keeps exactly three dots, a cut after a period never shows four, and AttributeError says a value of type X, so a class name is never given a guessed a or an.
+ * Decision: duckNote is a pure function of a round's result, the player's code, the challenge and the fingerprints, so these tests build results by hand, shaped like the ones real Pyodide gave (tests/python/fingerprints.test.ts runs the real ones). Cases with no line number, a line past the end of the code and a custom exception are here because a note must never read "line null" or quote an empty line. Version 1.1 (stage 5 fix round 1): the fingerprint holds each failing test's got string and a shared fingerprint names no mistake, so the known mistake tests check a different wrong output and a shared entry; new tests hold the wording fixes (general line's first line and cap, float, KeyError without a dictionary, a or an, %, the usual indent, no-line words and a double-quoted file name). Version 1.2 (stage 5, Task 11): a message that already trails off keeps exactly three dots, a cut after a period never shows four, and AttributeError says a value of type X, so a class name is never given a guessed a or an. Version 1.3 (stage 6, Task 6): the Duck names the Golem's missed rule as "loud_parts() uses a comprehension".
  */
 import { expect, test } from 'vitest'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
@@ -197,7 +197,7 @@ test('failedRuleNamesTheRule', () => {
   }
   const note = duckNote(result, 'def loud_parts(parts):\n    return parts', golem, NONE)!
   expect(note.firstFailure).toBeUndefined()
-  expect(note.explain).toContain('Uses a comprehension')
+  expect(note.explain).toContain('loud_parts() uses a comprehension')
 })
 
 // Checks the known mistake comes from results alone (any code text), and a fingerprint two wrong answers share names neither.
