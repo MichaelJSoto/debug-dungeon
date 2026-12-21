@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 2.2
+ * Version: 2.3
  * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, floor 3 and the Memory Leak, banking, settings, the perks a run starts with and buying them, and passing a typed room in a browser that can't run Python.
- * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts. Version 1.9 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one and a shuffled run with none, the shop sells them up to three, askDuck spends one only after a failed run that isn't a timeout or a blocked import and only once per run, never touching the no-hints bonus, and ducks never reach the bank or the save. Version 2.0 (stage 5, Task 10 fix): an ask carries the code its run was sent with and the typed fight keeps it, an ask with no code (an older log's) still spends its duck and keeps no code, and the next result clears it. Version 2.1 (stage 5, Task 12 fix round 1): floor 3's tuned numbers: the Leak's misses cost 4, 5, 6, and floor 3's Imp and Rats are fought at floor 2 strength. Version 2.2 (stage 6, Task 1): a new Beginner run (started with the rules marker) opens the full hint for nothing, even with no Bug Bounty, and still loses the no-hints bonus; Student pays 10; a start with no marker, as an older log holds, pays 10 on Beginner; and the first day's full hint is free with rules 2 and costs 10 without.
+ * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts. Version 1.9 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one and a shuffled run with none, the shop sells them up to three, askDuck spends one only after a failed run that isn't a timeout or a blocked import and only once per run, never touching the no-hints bonus, and ducks never reach the bank or the save. Version 2.0 (stage 5, Task 10 fix): an ask carries the code its run was sent with and the typed fight keeps it, an ask with no code (an older log's) still spends its duck and keeps no code, and the next result clears it. Version 2.1 (stage 5, Task 12 fix round 1): floor 3's tuned numbers: the Leak's misses cost 4, 5, 6, and floor 3's Imp and Rats are fought at floor 2 strength. Version 2.2 (stage 6, Task 1): a new Beginner run (started with the rules marker) opens the full hint for nothing, even with no Bug Bounty, and still loses the no-hints bonus; Student pays 10; a start with no marker, as an older log holds, pays 10 on Beginner; and the first day's full hint is free with rules 2 and costs 10 without. Version 2.3 (stage 6, Task 2): walkthroughSeen adds a concept tier to the save's walkthroughsSeen once, kept sorted, on any screen and mid-run without touching the run; a tier outside 1 to 7 or one already seen returns the same state, and the list outlives the run's end.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -1057,4 +1057,30 @@ test('askDuckKeepsItsCode', () => {
   expect(s.run!.ducks).toBe(0)
   expect(s.typed!.duckAsked).toBe(true)
   expect(s.typed!.duckCode).toBeUndefined()
+})
+
+// Checks walkthroughSeen adds a tier to the save once and keeps the list sorted, mid-run without touching the run, and that the list outlives the run's end.
+test('walkthroughSeen adds once, sorted', () => {
+  const title = initialGame(freshSave(), false)
+  const one = send(title, { type: 'walkthroughSeen', tier: 5 })
+  expect(one.save.walkthroughsSeen).toEqual([5])
+  expect(one.screen).toBe('title')
+  const two = send(one, { type: 'walkthroughSeen', tier: 2 }, { type: 'walkthroughSeen', tier: 7 })
+  expect(two.save.walkthroughsSeen).toEqual([2, 5, 7])
+  expect(send(two, { type: 'walkthroughSeen', tier: 5 })).toBe(two)
+  expect(title.save.walkthroughsSeen).toEqual([])
+  const run = send(title, { type: 'startRun', seed: 'flow-walkthrough', difficulty: 'beginner', rules: RULES_VERSION })
+  const seen = send(run, { type: 'walkthroughSeen', tier: 4 })
+  expect(seen.save.walkthroughsSeen).toEqual([4])
+  expect(seen.run).toBe(run.run)
+  expect(seen.screen).toBe(run.screen)
+  expect(send(seen, { type: 'toTitle' }).save.walkthroughsSeen).toEqual([4])
+})
+
+// Checks a tier outside 1 to 7, or one that is not a whole number, changes nothing.
+test('walkthroughSeen ignores a tier outside 1 to 7', () => {
+  const title = initialGame(freshSave(), false)
+  for (const tier of [0, 8, -1, 2.5, Number.NaN]) {
+    expect(send(title, { type: 'walkthroughSeen', tier })).toBe(title)
+  }
 })

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.8
+ * Version: 1.9
  * Intent: Checks the run log: a run in progress is kept as its own list of actions and played back to the same state after a reload, on either floor, and a log from v0.3.0 (before floor 2) still replays on floor 1 or is dropped, never banked twice; the perks a run starts with are logged in its startRun, buying a perk is never logged and is refused while a run is saved; and Pass on this room is logged and replays after a reload.
- * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run. Version 1.4 (stage 5, Task 8): a run is three floors long, so a log can be on floor 3, and two logs recorded by v0.4.0 itself (tests/unit/fixtures/runLogV040.ts) are checked: one saved a turn into floor 2's first fight replays and goes on down to floor 3, and one saved on the Hydra's report is dropped whole with the dropped-run note once v0.4.0 banked the run or logged its Continue, never banked twice; one that was never banked replays only to the report, whose Continue now walks down to floor 3. Version 1.5: the Hydra's report check is split in two, named for what each asserts: a banked or past-Continue log is dropped, and an unbanked one replays and goes down to floor 3. Version 1.6 (stage 5, Task 9): askDuck is logged and a replay spends the same ducks, and a v0.4.0 log, which never knew ducks, replays with none. Version 1.7 (stage 5, Task 10 fix): an ask logged with its code is read back and replays with the same code, an ask with no code (as Task 9 logged it) is still read and replays, and an ask whose code isn't text is not read as a run log. Version 1.8 (stage 6, Task 1): two logs exactly as v0.5.0 stored them (tests/unit/fixtures/v050-beginner-full-hint.json and v050-tutorial-full-hint.json, recorded by playing v0.5.0's own reducer, each ending on a full hint bought for 10) still replay to their checkpoints, and the same logs with today's rules marker added would not, which shows the marker is what keeps the old price; a run started with the marker logs it and replays its free hint; and a rules marker that isn't a whole number is not read as a run log.
+ * Decision: The reducer is pure, so replaying the actions is the whole save; these tests play real runs, then replay them, and check every way a log can be stale, broken or already banked returns null instead of a wrong run. Version 1.4 (stage 5, Task 8): a run is three floors long, so a log can be on floor 3, and two logs recorded by v0.4.0 itself (tests/unit/fixtures/runLogV040.ts) are checked: one saved a turn into floor 2's first fight replays and goes on down to floor 3, and one saved on the Hydra's report is dropped whole with the dropped-run note once v0.4.0 banked the run or logged its Continue, never banked twice; one that was never banked replays only to the report, whose Continue now walks down to floor 3. Version 1.5: the Hydra's report check is split in two, named for what each asserts: a banked or past-Continue log is dropped, and an unbanked one replays and goes down to floor 3. Version 1.6 (stage 5, Task 9): askDuck is logged and a replay spends the same ducks, and a v0.4.0 log, which never knew ducks, replays with none. Version 1.7 (stage 5, Task 10 fix): an ask logged with its code is read back and replays with the same code, an ask with no code (as Task 9 logged it) is still read and replays, and an ask whose code isn't text is not read as a run log. Version 1.8 (stage 6, Task 1): two logs exactly as v0.5.0 stored them (tests/unit/fixtures/v050-beginner-full-hint.json and v050-tutorial-full-hint.json, recorded by playing v0.5.0's own reducer, each ending on a full hint bought for 10) still replay to their checkpoints, and the same logs with today's rules marker added would not, which shows the marker is what keeps the old price; a run started with the marker logs it and replays its free hint; and a rules marker that isn't a whole number is not read as a run log. Version 1.9 (stage 6, Task 2): walkthroughSeen is never logged, a walkthrough seen mid-run leaves the log as it was and the run still replays, and a stored log that holds one is not read as a run log.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -709,4 +709,20 @@ test('a log whose rules is not a whole number is refused', () => {
       expect(readRunLog(storage)).toBeNull()
     }
   }
+})
+
+// Checks seeing a walkthrough is not a run move: it is never logged, a walkthrough seen mid-run leaves the log alone and the run still replays to the same place, and a stored log holding one is not read as a run log.
+test('walkthroughSeen is not logged', () => {
+  expect(shouldLog({ type: 'walkthroughSeen', tier: 4 })).toBe(false)
+  const started = appReducer(loadAppState(memoryStorage()), { type: 'startRun', seed: 'walkthrough-log', difficulty: 'beginner', rules: RULES_VERSION })
+  const seen = appReducer(started, { type: 'walkthroughSeen', tier: 4 })
+  expect(seen.game.save.walkthroughsSeen).toEqual([4])
+  expect(seen.log).toBe(started.log)
+  const resumed = replayRun(seen.game.save, seen.log!)
+  expect(resumed).not.toBeNull()
+  expect(resumed!.run).toEqual(seen.game.run)
+  expect(resumed!.screen).toBe(seen.game.screen)
+  const storage = memoryStorage()
+  storage.setItem(RUN_LOG_KEY, JSON.stringify({ ...started.log!, actions: [...started.log!.actions, { type: 'walkthroughSeen', tier: 4 }] }))
+  expect(readRunLog(storage)).toBeNull()
 })
