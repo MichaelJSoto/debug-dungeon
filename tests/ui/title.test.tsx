@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.8
+ * Version: 1.9
  * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view, where focus goes, the plain Go to The Repo button, the sound and volume controls, and that a new run starts with the owned perks while the first day never does.
- * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here. Version 1.6 (stage 6, Task 1): the Beginner choice's line names all four things Beginner gives, word for word, Student's is unchanged, and New run and the first day both start with the rules marker in the run log. Version 1.7 (stage 6, Task 11): with a run in progress, the difficulty pick says above Start run that a new run ends it, and both first day buttons ask first, where Back keeps the run; with none saved, nothing extra shows and the first day starts at once. Version 1.8 (stage 6, Task 11): the stylesheet draws the choice controls' own ink edge, dot and fill, read as text since jsdom draws no controls.
+ * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here. Version 1.6 (stage 6, Task 1): the Beginner choice's line names all four things Beginner gives, word for word, Student's is unchanged, and New run and the first day both start with the rules marker in the run log. Version 1.7 (stage 6, Task 11): with a run in progress, the difficulty pick says above Start run that a new run ends it, and both first day buttons ask first, where Back keeps the run; with none saved, nothing extra shows and the first day starts at once. Version 1.8 (stage 6, Task 11): the stylesheet draws the choice controls' own ink edge, dot and fill, read as text since jsdom draws no controls. Version 1.9 (stage 6, Task 11): the Beginner line reads in its tightened form, with all four facts.
  */
 import { readFileSync } from 'node:fs'
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -48,9 +48,7 @@ test('New run asks for difficulty with Beginner checked', async () => {
   const beginner = screen.getByRole('radio', { name: /Beginner/ })
   expect(beginner).toBeChecked()
   expect(screen.getByRole('radio', { name: /Student/ })).not.toBeChecked()
-  expect(beginner).toHaveAccessibleDescription(
-    'The syntax hint shows from the start, the full hint is free, a walkthrough opens for each new idea, and you keep 50% of your Bug Bounty when a run ends.',
-  )
+  expect(beginner).toHaveAccessibleDescription('Syntax hint from the start, a free full hint, a walkthrough for each new idea, and you keep 50% of your Bug Bounty.')
   expect(screen.getByRole('radio', { name: /Student/ })).toHaveAccessibleDescription('Hints wait until you ask, and you keep 25% of your Bug Bounty when a run ends.')
   expect(accentButtons()).toEqual(['Start run'])
   expect(screen.getByRole('heading', { name: 'How hard should it be?' })).toHaveFocus()
