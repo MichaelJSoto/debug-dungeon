@@ -1,15 +1,19 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.6
+ * Version: 1.7
  * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view, where focus goes, the plain Go to The Repo button, the sound and volume controls, and that a new run starts with the owned perks while the first day never does.
- * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here. Version 1.6 (stage 6, Task 1): the Beginner choice's line names all four things Beginner gives, word for word, Student's is unchanged, and New run and the first day both start with the rules marker in the run log.
+ * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here. Version 1.6 (stage 6, Task 1): the Beginner choice's line names all four things Beginner gives, word for word, Student's is unchanged, and New run and the first day both start with the rules marker in the run log. Version 1.7 (stage 6, Task 11): with a run in progress, the difficulty pick says above Start run that a new run ends it, and both first day buttons ask first, where Back keeps the run; with none saved, nothing extra shows and the first day starts at once.
  */
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import App from '../../src/App.tsx'
+import { appReducer } from '../../src/app/appState.ts'
+import { DEFAULT_SAVE } from '../../src/core/save.ts'
 import { RULES_VERSION } from '../../src/game/actions.ts'
+import { initialGame } from '../../src/game/flow.ts'
+import { writeRunLog } from '../../src/game/runLog.ts'
 import { memoryStorage, storedSave } from './support/memoryStorage.ts'
 
 // Lists the accent buttons on the page by their names.
@@ -149,4 +153,57 @@ test('New run and the first day start with the rules marker', async () => {
   await user.click(screen.getByRole('button', { name: 'Start your first day' }))
   expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
   expect(JSON.parse(fresh.getItem('debug-dungeon:run:v1')!).actions[0]).toEqual({ type: 'startTutorial', rules: RULES_VERSION })
+})
+
+/** What the title says before a start that would end the run in progress. */
+const ENDS_RUN = 'Starting a new run ends the run you have going.'
+const FIRST_DAY_ENDS_RUN = 'Starting the first day ends the run you have going.'
+
+// Makes a storage holding a returning player's save and a run in progress, the way a reload finds them.
+function savedRunStorage(proved: number[]): Storage {
+  const storage = memoryStorage({ initial: storedSave(proved) })
+  const run = appReducer({ game: initialGame(structuredClone(DEFAULT_SAVE), false), log: null }, { type: 'startTutorial', rules: RULES_VERSION })
+  writeRunLog(storage, run.log!)
+  return storage
+}
+
+// Checks that with a run in progress the difficulty pick says, above Start run, that a new run ends it; with none saved it says nothing.
+test('the difficulty pick says a new run ends the run in progress', async () => {
+  const user = userEvent.setup()
+  const { unmount } = render(<App storage={savedRunStorage([1, 2, 3])} />)
+  await user.click(screen.getByRole('button', { name: 'New run' }))
+  const note = screen.getByText(ENDS_RUN)
+  expect(note.compareDocumentPosition(screen.getByRole('button', { name: 'Start run' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  unmount()
+  render(<App storage={memoryStorage({ initial: storedSave([1, 2, 3]) })} />)
+  await user.click(screen.getByRole('button', { name: 'New run' }))
+  expect(screen.queryByText(ENDS_RUN)).toBeNull()
+})
+
+// Checks that with a run in progress, Play the first day again asks first: Back keeps the run with focus on the button, and only Start the first day starts it.
+test('with a run in progress the first day asks before it ends the run', async () => {
+  const user = userEvent.setup()
+  render(<App storage={savedRunStorage([1, 2, 3])} />)
+  await user.click(screen.getByRole('button', { name: 'Play the first day again' }))
+  expect(screen.getByRole('heading', { level: 2, name: 'Start the first day?' })).toHaveFocus()
+  expect(screen.getByText(FIRST_DAY_ENDS_RUN)).toBeInTheDocument()
+  expect(accentButtons()).toEqual(['Start the first day'])
+  await user.click(screen.getByRole('button', { name: 'Back' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Play the first day again' })).toHaveFocus())
+  expect(screen.getByRole('button', { name: 'Continue run' })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Play the first day again' }))
+  await user.click(screen.getByRole('button', { name: 'Start the first day' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
+})
+
+// Checks a player who skipped the first day and has a run going is asked too before Start your first day ends it, and a player with no run saved starts at once.
+test('Start your first day asks only when a run is in progress', async () => {
+  const user = userEvent.setup()
+  const { unmount } = render(<App storage={savedRunStorage([])} />)
+  await user.click(screen.getByRole('button', { name: 'Start your first day' }))
+  expect(screen.getByText(FIRST_DAY_ENDS_RUN)).toBeInTheDocument()
+  unmount()
+  render(<App storage={memoryStorage()} />)
+  await user.click(screen.getByRole('button', { name: 'Start your first day' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'The floor map' })).toBeInTheDocument()
 })
