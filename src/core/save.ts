@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 2.2
+ * Version: 2.3
  * Intent: The browser save, version 2: proved tiers, banked Bug Bounty, owned perks and settings, read from and written to a Storage such as localStorage, with a move from the version 1 save.
- * Decision: Stored data is untrusted, so a version 2 value is checked field by field and rebuilt from known fields only, and anything wrong in it gives the defaults with the save failed note, except a perk id this build does not know, which is skipped: a rollback after a later stage adds a perk must not wipe the bank and proved tiers over one name. A version 1 value is never written or removed, so an older tab open during a deploy loses nothing; it is moved over leniently instead, keeping every valid field and filling defaults for the rest, because throwing away a returning player's bank over one odd setting would be worse than a default. Version 2 remembers the version 1 bank it has already taken in (v1BankSeen), so a bank an old tab adds later is picked up once and never counted twice. Every storage error is caught so a broken save never stops the game. Version 2.2 (stage 6, Task 2): the save remembers which concept walkthroughs have shown (walkthroughsSeen, tiers 1 to 7). The save stays version 2 under the same key, because the field only adds to it: an older build that reads it skips the field like any field it does not know, keeping the bank, perks and proved tiers, and at worst a walkthrough shows once more. The field is read leniently, unlike the rest: an entry that is not a tier from 1 to 7 is dropped, and a value that is not a list reads as none seen, because forgetting a walkthrough costs a player one more look while failing the save would cost them their bank. walkthroughTaught counts proved tiers 1 to 3 as taught, since the first day's senior dev notes teach them.
+ * Decision: Stored data is untrusted, so a version 2 value is checked field by field and rebuilt from known fields only, and anything wrong in it gives the defaults with the save failed note, except a perk id this build does not know, which is skipped: a rollback after a later stage adds a perk must not wipe the bank and proved tiers over one name. A version 1 value is never written or removed, so an older tab open during a deploy loses nothing; it is moved over leniently instead, keeping every valid field and filling defaults for the rest, because throwing away a returning player's bank over one odd setting would be worse than a default. Version 2 remembers the version 1 bank it has already taken in (v1BankSeen), so a bank an old tab adds later is picked up once and never counted twice. Every storage error is caught so a broken save never stops the game. Version 2.2 (stage 6, Task 2): the save remembers which concept walkthroughs have shown (walkthroughsSeen, tiers 1 to 7). The save stays version 2 under the same key, because the field only adds to it: an older build that reads it skips the field like any field it does not know, keeping the bank, perks and proved tiers, and at worst a walkthrough shows once more. The field is read leniently, unlike the rest: an entry that is not a tier from 1 to 7 is dropped, and a value that is not a list reads as none seen, because forgetting a walkthrough costs a player one more look while failing the save would cost them their bank. walkthroughTaught counts proved tiers 1 to 3 as taught, since the first day's senior dev notes teach them. Version 2.3 (stage 6, Task 5): TOP_TIER, the highest concept tier, is exported, so the game flow checks a tier against this one bound rather than a copy of its own.
  */
 import type { PerkId } from './perks.ts'
 import { PERK_IDS } from './perks.ts'
@@ -44,8 +44,8 @@ const TEXT_SCALES: readonly number[] = [1, 1.25, 1.5]
 const THEMES: readonly string[] = ['paper', 'afterHours']
 const VOLUMES: readonly Volume[] = ['quiet', 'medium', 'loud']
 
-/** The highest concept tier with a walkthrough: tier 7, Deeper. */
-const TOP_TIER = 7
+/** The highest concept tier, the last with a walkthrough: tier 7, Deeper. The game flow keeps The Repo's tiers and the walkthroughs seen inside the same bound. */
+export const TOP_TIER = 7
 
 /** The tiers the first day's senior dev notes teach, so a save that proved them counts their walkthroughs as taught. */
 const FIRST_DAY_TIERS: readonly number[] = [1, 2, 3]

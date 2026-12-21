@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.0
+ * Version: 1.1
  * Intent: Checks the walkthrough panel on its own: its heading and step count, the code with the step's new lines marked in words, stepping with Back and Next, the last step's output and Got it, tier 7's part tabs, the Other walkthroughs row, Basics leading on to the round's tier, where focus goes, its region name and reduced motion.
- * Decision: The panel only reads the walkthrough words and calls back, so it is rendered alone with spies for its callbacks, and every expected word comes from WALKTHROUGHS itself, so a later edit to a walkthrough's words needs no change here. The typed screen's own tests check that it opens and puts away in a real round.
+ * Decision: The panel only reads the walkthrough words and calls back, so it is rendered alone with spies for its callbacks, and every expected word comes from WALKTHROUGHS itself, so a later edit to a walkthrough's words needs no change here. The typed screen's own tests check that it opens and puts away in a real round. Version 1.1 (stage 6, Task 5): putting the panel away takes one press from any step, so a quiet Got it shows on every step but the last, where Got it is the step's own button; Basics' last step keeps On to its tier with the quiet Got it beside it. The stylesheet is read as text to check that a new line's wash runs the width of the widest line when the code scrolls sideways.
  */
+import { readFileSync } from 'node:fs'
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -93,7 +94,7 @@ test('going back to the first step keeps focus in the panel on Next', async () =
 test('the last step shows the output and Got it, which calls onDone', async () => {
   const { onDone } = show()
   const user = userEvent.setup()
-  for (let i = 0; i < 3; i++) await user.click(within(panel()).getByRole('button', { name: /^(Next|Got it)$/ }))
+  for (let i = 0; i < 3; i++) await user.click(within(panel()).getByRole('button', { name: 'Next' }))
   expect(within(panel()).getByText('Step 4 of 4')).toBeInTheDocument()
   expect(within(panel()).queryByRole('button', { name: 'Next' })).toBeNull()
   const gotIt = within(panel()).getByRole('button', { name: 'Got it' })
@@ -234,7 +235,7 @@ test('Basics with then leads on to the round tier', async () => {
   const user = userEvent.setup()
   const steps = WALKTHROUGHS[1].parts[0].steps.length
   for (let i = 1; i < steps; i++) await user.click(within(panel()).getByRole('button', { name: 'Next' }))
-  expect(within(panel()).queryByRole('button', { name: 'Got it' })).toBeNull()
+  expect(within(panel()).queryByRole('button', { name: 'Next' })).toBeNull()
   await user.click(within(panel()).getByRole('button', { name: 'On to Loops' }))
   expect(onTier).toHaveBeenCalledWith(3)
   expect(onDone).not.toHaveBeenCalled()
@@ -274,4 +275,47 @@ test('a picked tier the screen never shows pulls no focus later', async () => {
   await user.click(within(panel()).getByRole('button', { name: 'Lists' }))
   await user.click(within(panel()).getByRole('button', { name: 'Next' }))
   expect(within(panel()).getByRole('button', { name: 'Next' })).toHaveFocus()
+})
+
+// Checks a quiet Got it shows from the first step, so putting the panel away takes one press, never a walk to the last step.
+test('a quiet Got it on the first step puts the panel away in one press', async () => {
+  const { onDone } = show()
+  const gotIt = within(panel()).getByRole('button', { name: 'Got it' })
+  expect(gotIt).toHaveAttribute('data-variant', 'quiet')
+  expect(within(panel()).getByRole('button', { name: 'Next' })).toHaveAttribute('data-variant', 'plain')
+  await userEvent.setup().click(gotIt)
+  expect(onDone).toHaveBeenCalledOnce()
+})
+
+// Checks the last step has one Got it, the step's own plain button, with no Next and no quiet copy beside it.
+test('the last step has one Got it, as its main button', async () => {
+  show()
+  const user = userEvent.setup()
+  for (let i = 1; i < LOOPS.steps.length; i++) await user.click(within(panel()).getByRole('button', { name: 'Next' }))
+  const gotIts = within(panel()).getAllByRole('button', { name: 'Got it' })
+  expect(gotIts).toHaveLength(1)
+  expect(gotIts[0]).toHaveAttribute('data-variant', 'plain')
+  expect(within(panel()).queryByRole('button', { name: 'Next' })).toBeNull()
+})
+
+// Checks Basics leading on to a tier keeps On to that tier as its last step's main button, with the quiet Got it still beside it.
+test('Basics with then keeps the quiet Got it on its last step', async () => {
+  const { onDone } = show({ tier: 1, maxTier: 3, then: 3 })
+  const user = userEvent.setup()
+  for (let i = 1; i < WALKTHROUGHS[1].parts[0].steps.length; i++) await user.click(within(panel()).getByRole('button', { name: 'Next' }))
+  expect(within(panel()).getByRole('button', { name: 'On to Loops' })).toHaveAttribute('data-variant', 'plain')
+  const gotIt = within(panel()).getByRole('button', { name: 'Got it' })
+  expect(gotIt).toHaveAttribute('data-variant', 'quiet')
+  await user.click(gotIt)
+  expect(onDone).toHaveBeenCalledOnce()
+})
+
+// Checks the code block is a grid whose one column is at least its widest line, so a new line's wash runs the whole width when the code scrolls sideways, and the new label is set at 0.75rem.
+test('the new line wash follows code that scrolls sideways', () => {
+  const css = readFileSync('src/screens/typed/walkthrough.css', 'utf8')
+  const block = css.match(/\.walkthrough-block \{[^}]*\}/)?.[0] ?? ''
+  expect(block).toMatch(/display: grid;/)
+  expect(block).toMatch(/grid-template-columns: minmax\(max-content, 1fr\);/)
+  const label = css.match(/\.walkthrough-new \{[^}]*\}/)?.[0] ?? ''
+  expect(label).toMatch(/font-size: 0\.75rem;/)
 })

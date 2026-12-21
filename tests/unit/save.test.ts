@@ -1,6 +1,6 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
+ * Date: 2026-12-21
  * Version: 2.3
  * Intent: Unit tests for the browser save: loading, validating and writing the player's progress and settings, and moving a version 1 save to version 2.
  * Decision: A small hand-written fake Storage stands in for localStorage, so each failure mode (missing, corrupt, wrong shape, throwing storage) and each mix of version 1 and version 2 values is set up exactly and runs in Node. Version 2.3 (stage 6, Task 2): the save remembers which concept walkthroughs have shown (walkthroughsSeen). A missing field reads as none seen, a broken one keeps its good entries or reads as none and never fails the save, a save carrying the field still passes the field-by-field version 2 check an older build makes, and walkthroughTaught treats proved tiers 1 to 3 as taught by the first day.
