@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-16
- * Version: 1.1
+ * Version: 1.2
  * Intent: Checks the floor map in a real browser on laptop, tablet and phone sizes: it fits with no sideways scroll, rooms never overlap and are big enough to tap, the arrow keys move between the rooms ahead, the deck opens, entering a room opens its fight, and a screenshot is kept of each.
- * Decision: The map test page opens a fixed-seed run just after its first fight, so every device sees the same floor with two rooms open: an elite on the left and a fight on the right. Overlap is checked on the drawn boxes, which is the only place the text size and the screen width meet.
+ * Decision: The map test page opens a fixed-seed run just after its first fight, so every device sees the same floor with two rooms open: an elite on the left and a fight on the right. Overlap is checked on the drawn boxes, which is the only place the text size and the screen width meet. Version 1.2 (stage 6, Task 11): the open deck is measured on a 360 px phone, plain and at text size 1.5: its cards share one width of about half the list, and none spills its words.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -75,6 +75,28 @@ test('arrow keys move between rooms and entering one opens its fight', async ({ 
   await page.getByRole('button', { name: 'Deck, 10 cards' }).click()
   await page.getByRole('button', { name: 'Fight room, next' }).click()
   await expect(page.locator('.arena canvas')).toHaveCount(1)
+})
+
+// Checks the open deck on a 360 px phone, plain and at text size 1.5: every card is the same width, each takes about half the list, and no card's words run past it, where the cards once shrank to slivers with their words broken letter by letter.
+test('the deck list shows readable cards on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  for (const look of ['', '?scale=1.5']) {
+    await page.goto(`/tests/e2e/map.html${look}`)
+    await page.getByRole('button', { name: 'Deck, 10 cards' }).click()
+    const list = page.getByRole('list', { name: 'Your deck' })
+    await expect(list.getByRole('listitem')).toHaveCount(10)
+    const seen = await list.evaluate((ul) => {
+      const width = ul.getBoundingClientRect().width
+      const cards = [...ul.querySelectorAll('.card')].map((card) => ({ width: card.getBoundingClientRect().width, spills: card.scrollWidth > card.clientWidth + 1 }))
+      return { width, cards, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth }
+    })
+    const widths = seen.cards.map((c) => c.width)
+    expect(Math.max(...widths) - Math.min(...widths), `${look || 'plain'}: cards differ in width`).toBeLessThanOrEqual(1)
+    expect(Math.min(...widths), `${look || 'plain'}: a card's share of the list`).toBeGreaterThanOrEqual(seen.width * 0.45)
+    expect(seen.cards.filter((c) => c.spills), `${look || 'plain'}: cards whose words run past them`).toEqual([])
+    expect(seen.sideways).toBeLessThanOrEqual(0)
+  }
+  await saveShot(page, 'map-deck-large-text')
 })
 
 // Checks the after hours theme keeps the map free of axe problems, contrast included.

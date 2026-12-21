@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.4
+ * Version: 1.5
  * Intent: Styles for the shared pieces every screen uses: the page frame, the paper sheet, buttons, sticky notes, form choices and card faces, plus the title screen.
- * Decision: Every color is a palette variable, so themes and high contrast need nothing here. The hand-drawn edges come from uneven border radii, not images. Only the accent button is filled with the marker color; radios and checkboxes use ink, so the accent always means the one thing to press next; a picked card is marked with a thick ink outline for the same reason. Motion is color only (no moves, nothing bounces).
+ * Decision: Every color is a palette variable, so themes and high contrast need nothing here. The hand-drawn edges come from uneven border radii, not images. Only the accent button is filled with the marker color; radios and checkboxes use ink, so the accent always means the one thing to press next; a picked card is marked with a thick ink outline for the same reason. Motion is color only (no moves, nothing bounces). Version 1.5 (stage 6, Task 11): in a list of cards such as the deck, a phone sizes each list item to half a row and the card fills its item, the way the reward grid sizes its cards, since a card's half width once resolved against its own list item.
  */
 
 .app-main {
@@ -334,6 +334,15 @@
 @media (max-width: 47.99rem) {
   .card-grid .card {
     width: calc(50% - 0.3rem);
+  }
+
+  /* A list of cards (the deck) sizes each item to half a row, and its card fills the item. */
+  .card-grid > li {
+    width: calc(50% - 0.3rem);
+  }
+
+  .card-grid > li > .card {
+    width: 100%;
   }
 
   .key-hint {

@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-17
- * Version: 1.3
+ * Version: 1.4
  * Intent: Checks the floor map screen: its heading, which rooms can be entered, how each room is named, the boss room's icon on each floor, moving between rooms with the arrow keys, entering a room, and the deck list.
- * Decision: Runs start through the real game flow with a fixed seed, so the map is a real floor; the arena is faked because entering a fight here only needs the fight screen's heading. Version 1.3 (stage 5, Task 8): floor 3's map is headed "Floor 3 map" and its boss room draws the Memory Leak, not the Hydra or the bomb.
+ * Decision: Runs start through the real game flow with a fixed seed, so the map is a real floor; the arena is faked because entering a fight here only needs the fight screen's heading. Version 1.3 (stage 5, Task 8): floor 3's map is headed "Floor 3 map" and its boss room draws the Memory Leak, not the Hydra or the bomb. Version 1.4 (stage 6, Task 11): the deck list's style rules are read from the style sheets, since jsdom lays nothing out: the list takes the map's full width and a phone sizes each card to half a row.
  */
+import { readFileSync } from 'node:fs'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
@@ -156,4 +157,13 @@ test('floor 3 has its own heading and its own boss icon', () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Floor 3 map' })).toBeInTheDocument()
   expect(bossIcon()).not.toBe(bomb)
   expect(bossIcon()).not.toBe(hydra)
+})
+
+// Checks the deck list takes the map's full width and, on a phone, sizes each list item to half a row with its card filling it, as the reward grid sizes its cards, so no card shrinks to a sliver with its words broken letter by letter.
+test('the deck list takes the full width and its cards fill half a row on a phone', () => {
+  const map = readFileSync('src/screens/map/map.css', 'utf8')
+  expect(map).toMatch(/\n\.deck-list \{[^}]*align-self:\s*stretch;/)
+  const components = readFileSync('src/ui/components.css', 'utf8')
+  expect(components).toMatch(/\.card-grid > li \{[^}]*width:\s*calc\(50% - 0\.3rem\);/)
+  expect(components).toMatch(/\.card-grid > li > \.card \{[^}]*width:\s*100%;/)
 })
