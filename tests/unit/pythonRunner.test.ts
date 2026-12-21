@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-14
- * Version: 1.3
- * Intent: Checks how the Python runner treats messages it did not ask for (a late ready or bootFailed from a worker that already booted, and replies whose shape or id match no pending round, a behavior why line that isn't text included) a worker that reports its reset failed, and an interrupt that has to be written again.
- * Decision: A fake worker that answers only when the test says so stands in for the sandbox, so each stray message lands at a known moment without booting Pyodide. Version 1.2 (stage 5): the runner looks each round's challenge up through a lazy load, so rounds asked for in a row must still run in that order, an unknown id is still refused, and a runner disposed during the lookup refuses the round. Version 1.3: the words module is mocked with a switch that makes its load fail, so ready is shown to reject when the challenges can't load; with the switch off every other test uses the real load.
+ * Version: 1.4
+ * Intent: Checks how the Python runner treats messages it did not ask for (a late ready or bootFailed from a worker that already booted, and replies whose shape or id match no pending round, a behavior why line that isn't text included) a worker that reports its reset failed, an interrupt that has to be written again, and the fresh worker each round gets.
+ * Decision: A fake worker that answers only when the test says so stands in for the sandbox, so each stray message lands at a known moment without booting Pyodide. Version 1.2 (stage 5): the runner looks each round's challenge up through a lazy load, so rounds asked for in a row must still run in that order, an unknown id is still refused, and a runner disposed during the lookup refuses the round. Version 1.3: the words module is mocked with a switch that makes its load fail, so ready is shown to reject when the challenges can't load; with the switch off every other test uses the real load. Version 1.4 (stage 6, Task 9): a fresh Python for every round. The fake's boot can be held until the test finishes it, or fail, so a round can be made to wait for the worker that takes over. The checks: each round goes to a worker that never ran one, a worker is ended once it answers (a pass or a timeout), two rounds asked back to back both run once each and in order with the second waiting for the new worker's boot, that wait is never a timeout, a worker that fails to boot is replaced and the waiting round still runs while a second failure in a row refuses it, onWaiting says when a round waits, and the tests-only reuseWorker keeps one worker. The older checks now find each round on the worker that took it, and count the new spare each answer starts.
  */
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { createPythonRunner } from '../../src/runner/pythonRunner.ts'
@@ -24,29 +24,34 @@ vi.mock('../../src/challenges/words.ts', async (importOriginal) => {
   }
 })
 
-/** A fake sandbox worker: it boots at once, keeps run requests until the test answers them, and lets the test post anything. */
+/** A fake sandbox worker: it boots when the test says (at once by default), keeps run requests until the test answers them, and lets the test post anything. */
 interface FakeWorker extends RunnerWorker {
   runs: Extract<WorkerRequest, { type: 'run' }>[]
   terminated: boolean
   interrupt: Int32Array | null
   send(message: unknown): void
+  finishBoot(): void
 }
+
+/** How a fake worker's boot goes: ready at once, held until the test calls finishBoot, or failed at once. */
+type Boot = 'ready' | 'held' | 'fail'
 
 /** The answer the fake gives a round. */
 const PASSED: RoundResult = { status: 'passed', tests: [], behavior: [], stdout: 'ok\n' }
 
-// Makes a fake worker that replies ready to its boot message and records every run request.
-function fakeWorker(): FakeWorker {
+// Makes a fake worker that answers its boot message as the test asked and records every run request.
+function fakeWorker(boot: Boot = 'ready'): FakeWorker {
   let deliver: (reply: unknown) => void = () => {}
   const fake: FakeWorker = {
     runs: [],
     terminated: false,
     interrupt: null,
-    // Takes a message from the runner: keeps the interrupt flag and answers boot with ready, keeps run requests for the test.
+    // Takes a message from the runner: keeps the interrupt flag and answers boot as asked, keeps run requests for the test.
     postMessage(message) {
       if (message.type === 'boot') {
         fake.interrupt = new Int32Array(message.interrupt)
-        queueMicrotask(() => deliver({ type: 'ready' }))
+        if (boot === 'ready') queueMicrotask(() => deliver({ type: 'ready' }))
+        if (boot === 'fail') queueMicrotask(() => deliver({ type: 'bootFailed', message: 'no wasm' }))
       } else fake.runs.push(message)
     },
     // Records that the runner stopped this worker; the fake has no thread to stop.
@@ -61,6 +66,10 @@ function fakeWorker(): FakeWorker {
     send(message) {
       deliver(message)
     },
+    // Finishes a held boot.
+    finishBoot() {
+      deliver({ type: 'ready' })
+    },
   }
   return fake
 }
@@ -68,13 +77,13 @@ function fakeWorker(): FakeWorker {
 let runner: PythonRunner | null = null
 let workers: FakeWorker[] = []
 
-// Starts a runner on fake workers (with the given time limits, if any) and waits for its boot.
-async function startRunner(limits: { timeoutMs?: number; graceMs?: number } = {}): Promise<PythonRunner> {
+// Starts a runner on fake workers (with the given time limits, if any) and waits for its boot; boots says how each new worker's boot goes, in the order they are made, and every worker past the list boots at once.
+async function startRunner(limits: { timeoutMs?: number; graceMs?: number; reuseWorker?: boolean } = {}, boots: Boot[] = []): Promise<PythonRunner> {
   workers = []
   runner = createPythonRunner({
     ...limits,
     createWorker: () => {
-      const fake = fakeWorker()
+      const fake = fakeWorker(boots[workers.length])
       workers.push(fake)
       return fake
     },
@@ -88,11 +97,11 @@ async function settle(ms = 0): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-// Answers the active worker's latest run request with a passing result.
+// Answers the latest run request on the one live worker running a round (a used worker is ended as soon as it answers).
 function answerLatest(): void {
-  const active = workers[0]
-  const request = active.runs[active.runs.length - 1]
-  active.send({ type: 'result', id: request.id, result: PASSED })
+  const live = workers.filter((worker) => !worker.terminated && worker.runs.length > 0)
+  expect(live).toHaveLength(1)
+  answerOn(live[0])
 }
 
 // Answers the given worker's latest run request with a passing result.
@@ -121,10 +130,10 @@ describe('python runner message guard', () => {
     await settle()
     answerLatest()
     await expect(next).resolves.toEqual(PASSED)
-    expect(workers).toHaveLength(2)
+    expect(workers).toHaveLength(4)
   })
 
-  // Checks that a second ready, sent while a round runs and after it, neither starts another round nor breaks the next one.
+  // Checks that a second ready, sent while a round runs and by the next worker after it, neither starts another round nor breaks the next one.
   test('a late ready from a booted worker is ignored', async () => {
     const r = await startRunner()
     const round = r.run('spider-range', 'print(1)')
@@ -134,7 +143,7 @@ describe('python runner message guard', () => {
     expect(workers[0].runs).toHaveLength(1)
     answerLatest()
     await expect(round).resolves.toEqual(PASSED)
-    workers[0].send({ type: 'ready' })
+    workers[1].send({ type: 'ready' })
     const next = r.run('spider-range', 'print(2)')
     await settle()
     answerLatest()
@@ -175,7 +184,7 @@ describe('python runner message guard', () => {
     expect(settled).toBe(false)
     answerLatest()
     await expect(round).resolves.toEqual(PASSED)
-    expect(workers).toHaveLength(2)
+    expect(workers).toHaveLength(3)
   })
 
   // Checks that a worker whose reset fails before a round is replaced, and the same round then runs on the promoted spare and gets its real result.
@@ -193,7 +202,7 @@ describe('python runner message guard', () => {
     await expect(round).resolves.toEqual(PASSED)
     const next = r.run('spider-range', 'print(2)')
     await settle()
-    answerOn(workers[1])
+    answerOn(workers[2])
     await expect(next).resolves.toEqual(PASSED)
   })
 
@@ -224,7 +233,8 @@ describe('python runner message guard', () => {
     Atomics.store(flag, 0, 0)
     await settle(200)
     expect(Atomics.load(flag, 0)).toBe(0)
-    expect(workers).toHaveLength(2)
+    expect(workers[0].terminated).toBe(true)
+    expect(workers).toHaveLength(3)
   })
 
   // Checks that rounds asked for in a row reach the worker in that order, even though each looks its challenge up first.
@@ -237,7 +247,7 @@ describe('python runner message guard', () => {
     answerLatest()
     await expect(first).resolves.toEqual(PASSED)
     await settle()
-    expect(workers[0].runs.map((run) => [run.challenge.id, run.code])).toEqual([
+    expect([...workers[0].runs, ...workers[1].runs].map((run) => [run.challenge.id, run.code])).toEqual([
       ['spider-range', 'print(1)'],
       ['bomb-1', 'print(2)'],
     ])
@@ -267,5 +277,147 @@ describe('python runner message guard', () => {
       },
     })
     await expect(runner.ready).rejects.toThrow('The challenge words failed to load.')
+  })
+})
+
+describe('a fresh Python for every round', () => {
+  // Checks that three rounds in a row each go to a worker that had run nothing before, never to one that already ran a round.
+  test('each round runs on a worker that has never run a round', async () => {
+    const r = await startRunner()
+    for (const code of ['print(1)', 'print(2)', 'print(3)']) {
+      const round = r.run('spider-range', code)
+      await settle()
+      answerLatest()
+      await expect(round).resolves.toEqual(PASSED)
+    }
+    expect(workers.map((worker) => worker.runs.map((run) => run.code))).toEqual([['print(1)'], ['print(2)'], ['print(3)'], [], []])
+  })
+
+  // Checks that a worker is ended as soon as it answers, whether the round passed or ran out of time, and a new spare is started each time.
+  test('a used worker is terminated after its answer', async () => {
+    const r = await startRunner({ timeoutMs: 20, graceMs: 5000 })
+    const round = r.run('spider-range', 'print(1)')
+    await settle()
+    expect(workers[0].terminated).toBe(false)
+    answerLatest()
+    await expect(round).resolves.toEqual(PASSED)
+    expect(workers[0].terminated).toBe(true)
+    expect(workers).toHaveLength(3)
+    const loop = r.run('spider-range', 'while True:\n    pass')
+    await expect(loop).resolves.toMatchObject({ status: 'timeout' })
+    expect(workers[1].terminated).toBe(false)
+    workers[1].send({ type: 'interrupted', id: workers[1].runs[0].id })
+    expect(workers[1].terminated).toBe(true)
+    expect(workers).toHaveLength(4)
+  })
+
+  // Checks Review Focus 2 in the runner: two rounds asked for back to back both run, in order, once each, the second only after the worker that takes over has booted.
+  test('two rounds asked back to back both run, in order, the second after the new worker boots', async () => {
+    const r = await startRunner({}, ['ready', 'held'])
+    const first = r.run('spider-range', 'print(1)')
+    const second = r.run('bomb-1', 'print(2)')
+    await settle()
+    expect(workers[0].runs.map((run) => run.code)).toEqual(['print(1)'])
+    answerLatest()
+    await expect(first).resolves.toEqual(PASSED)
+    await settle()
+    expect(workers[0].terminated).toBe(true)
+    expect(workers[1].runs).toEqual([])
+    workers[1].finishBoot()
+    await settle()
+    expect(workers[1].runs.map((run) => [run.challenge.id, run.code])).toEqual([['bomb-1', 'print(2)']])
+    answerLatest()
+    await expect(second).resolves.toEqual(PASSED)
+    expect(workers.flatMap((worker) => worker.runs.map((run) => run.code))).toEqual(['print(1)', 'print(2)'])
+  })
+
+  // Checks that a round's time limit starts when it is sent to a booted worker: waiting longer than the limit for the new worker to boot is no timeout.
+  test('a timeout during the wait is not charged', async () => {
+    const r = await startRunner({ timeoutMs: 30, graceMs: 5000 }, ['ready', 'held'])
+    const first = r.run('spider-range', 'print(1)')
+    const second = r.run('spider-range', 'print(2)')
+    await settle()
+    answerLatest()
+    await expect(first).resolves.toEqual(PASSED)
+    let settled = false
+    second.then(
+      () => (settled = true),
+      () => (settled = true),
+    )
+    await settle(150)
+    expect(settled).toBe(false)
+    workers[1].finishBoot()
+    await settle()
+    answerLatest()
+    await expect(second).resolves.toEqual(PASSED)
+  })
+
+  // Checks that a worker that fails to boot when its turn comes is replaced by the next one, and the round waiting for it still runs.
+  test('a worker that fails to boot is replaced and the queued round still runs', async () => {
+    const r = await startRunner({}, ['ready', 'held'])
+    const first = r.run('spider-range', 'print(1)')
+    const second = r.run('spider-range', 'print(2)')
+    await settle()
+    answerLatest()
+    await expect(first).resolves.toEqual(PASSED)
+    await settle()
+    workers[1].send({ type: 'bootFailed', message: 'download dropped' })
+    await settle()
+    expect(workers[1].terminated).toBe(true)
+    expect(workers[1].runs).toEqual([])
+    expect(workers[2].runs.map((run) => run.code)).toEqual(['print(2)'])
+    answerLatest()
+    await expect(second).resolves.toEqual(PASSED)
+  })
+
+  // Checks that when the worker that takes over fails to boot as well (two failed boots in a row) the waiting round is refused with the start error, instead of the runner making workers forever.
+  test('two failed boots in a row refuse the waiting round', async () => {
+    const r = await startRunner({}, ['ready', 'held', 'held', 'held'])
+    const first = r.run('spider-range', 'print(1)')
+    const second = r.run('spider-range', 'print(2)')
+    await settle()
+    answerLatest()
+    await expect(first).resolves.toEqual(PASSED)
+    await settle()
+    workers[1].send({ type: 'bootFailed', message: 'download dropped' })
+    await settle()
+    expect(workers).toHaveLength(4)
+    workers[2].send({ type: 'bootFailed', message: 'download dropped again' })
+    await expect(second).rejects.toThrow('The Python sandbox could not start: download dropped again')
+    expect(workers).toHaveLength(4)
+    expect(workers.flatMap((worker) => worker.runs)).toHaveLength(1)
+  })
+
+  // Checks that the runner says when a round is waiting for a worker to boot, and stops saying so once the round is sent.
+  test('onWaiting says when a round waits for a worker to boot', async () => {
+    const r = await startRunner({}, ['ready', 'held'])
+    const heard: boolean[] = []
+    r.onWaiting?.((waiting) => heard.push(waiting))
+    const first = r.run('spider-range', 'print(1)')
+    const second = r.run('spider-range', 'print(2)')
+    await settle()
+    expect(heard).toEqual([])
+    answerLatest()
+    await expect(first).resolves.toEqual(PASSED)
+    expect(heard).toEqual([true])
+    workers[1].finishBoot()
+    await settle()
+    expect(heard).toEqual([true, false])
+    answerLatest()
+    await expect(second).resolves.toEqual(PASSED)
+    expect(heard).toEqual([true, false])
+  })
+
+  // Checks the test-only setting the reset tests use: with reuseWorker one worker runs every round, so the reset inside it can be tested alone.
+  test('reuseWorker keeps one worker for every round', async () => {
+    const r = await startRunner({ reuseWorker: true })
+    for (const code of ['print(1)', 'print(2)']) {
+      const round = r.run('spider-range', code)
+      await settle()
+      answerLatest()
+      await expect(round).resolves.toEqual(PASSED)
+    }
+    expect(workers[0].runs.map((run) => run.code)).toEqual(['print(1)', 'print(2)'])
+    expect(workers).toHaveLength(2)
   })
 })
