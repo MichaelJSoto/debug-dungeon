@@ -143,7 +143,7 @@ All randomness in the rules comes from a seeded RNG, and rule functions return n
 | First screen CSS | 5.3 kB | 6 kB |
 | Phaser, loaded when the first fight opens | 411.2 kB | 430 kB |
 | CodeMirror editor, loaded when the first typed round opens | 121.3 kB | 130 kB |
-| Each screen past the title, fetched in the background | 0.6 to 11.3 kB (the typed round, with the walkthroughs, is the largest) | none |
+| Each screen past the title, fetched in the background | 0.6 to 11.5 kB (the typed round, with the walkthroughs, is the largest) | none |
 | The Repo, loaded when it opens | 3.1 kB | none |
 | The Rubber Duck's note, loaded when Ask the duck appears | 8.1 kB | none |
 | Sound recipes, loaded on the first press | 1.1 kB | none |
