@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-21
- * Version: 1.13
+ * Date: 2026-12-22
+ * Version: 1.14
  * Intent: Checks the card fight screen: what it shows, playing and taking back cards, Compute, the End turn playback, input during playback, focus and the accent rule, how a raise and for h in hits show, a tougher floor 2 bug's own numbers and words, the Linter perk's next two moves, and floor 3's live Topple words and Vanish warning.
- * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules. Version 1.8 (stage 5): the Ogre's Topple words are checked with the live plate count, and an armed Vanish is warned about in the program panel and read out on the turn it hits, like the null pointer. Version 1.9 (stage 5, Task 6): the hand comprehension in the hand prints how many cards would stay in hand if it were played now, and the number drops as other cards are played. Version 1.10 (stage 5, Task 7): the Ogre's plates show on the player's side as a pile that says its count in words, with the drawn stack hidden from screen readers, and the count steps with the playback, up on a Stack and gone on a Topple. Version 1.11 (stage 6, Task 11): the screen audit's fight fixes: program lines keep their leading spaces, a folded program keeps the newest card's line with the headers that hold it and its real line numbers, the toggle counts the lines, and a hand card's code is drawn in pieces that keep each comparison whole and wrap only between pieces. Style rules are read from the style sheet, since jsdom lays nothing out. Version 1.12 (stage 6, Task 11 fix round 1): the arena's caps grow with the text size once, never multiplied by it again, and a laptop keeps the caps it had before the audit. Version 1.13 (stage 6, Task 11): a hand card's key hint reads Key 1 to Key 5, and the Linter's intent lines are compared with the code marks taken out, as they are drawn.
+ * Decision: The real game flow runs under a fake arena, and each test starts from a fight with a hand chosen for it, so every number on screen can be predicted from the card and bug rules. Version 1.8 (stage 5): the Ogre's Topple words are checked with the live plate count, and an armed Vanish is warned about in the program panel and read out on the turn it hits, like the null pointer. Version 1.9 (stage 5, Task 6): the hand comprehension in the hand prints how many cards would stay in hand if it were played now, and the number drops as other cards are played. Version 1.10 (stage 5, Task 7): the Ogre's plates show on the player's side as a pile that says its count in words, with the drawn stack hidden from screen readers, and the count steps with the playback, up on a Stack and gone on a Topple. Version 1.11 (stage 6, Task 11): the screen audit's fight fixes: program lines keep their leading spaces, a folded program keeps the newest card's line with the headers that hold it and its real line numbers, the toggle counts the lines, and a hand card's code is drawn in pieces that keep each comparison whole and wrap only between pieces. Style rules are read from the style sheet, since jsdom lays nothing out. Version 1.12 (stage 6, Task 11 fix round 1): the arena's caps grow with the text size once, never multiplied by it again, and a laptop keeps the caps it had before the audit. Version 1.13 (stage 6, Task 11): a hand card's key hint reads Key 1 to Key 5, and the Linter's intent lines are compared with the code marks taken out, as they are drawn. Version 1.14 (stage 7): Take back names the line on screen, print(x) after x = 5, and a break inside a def keeps its own name.
  */
 import { readFileSync } from 'node:fs'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
@@ -125,6 +125,21 @@ test('Take back returns the last card and refunds Compute', async () => {
   await user.keyboard('{Backspace}')
   expect(screen.getByText('Compute 3 of 3')).toBeInTheDocument()
   expect(within(programPanel()).queryAllByRole('listitem')).toHaveLength(0)
+})
+
+// Checks Take back names the last card as its line reads in the program, so after x = 5 a print is taken back as print(x), aloud too, and that a break a def turns into a note keeps its own name.
+test('Take back names the line on screen', async () => {
+  const user = userEvent.setup()
+  renderFight(fightWith(['assign', 'print', 'defStrike', 'break', 'tryExcept']))
+  await user.click(handCard('assign'))
+  await user.click(handCard('print'))
+  expect(within(programPanel()).getByText('print(x)')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Take back print(x)' }))
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent('Took back print(x).'))
+  await user.keyboard('{Backspace}')
+  await user.click(handCard('defStrike'))
+  await user.click(handCard('break'))
+  expect(screen.getByRole('button', { name: 'Take back break' })).toBeInTheDocument()
 })
 
 // Checks number keys play hand cards and carry the shortcut for assistive tech.

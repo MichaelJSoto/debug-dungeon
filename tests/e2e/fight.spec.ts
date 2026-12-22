@@ -3,7 +3,7 @@
  * Date: 2026-12-22
  * Version: 1.8
  * Intent: Checks the card fight screen in a real browser on laptop, tablet and phone sizes: the layout fits, the arena draws, a turn plays out, and a screenshot is kept of each; with the Linter perk, the taller bug header still leaves a card and End turn on screen; and the UnboundLocalError word that floats over the bug fits the arena on a 360 px phone.
- * Decision: The fight test page opens the real app on the tutorial's moth fight, so these checks run through the real game flow, the real Phaser arena and the site's Content Security Policy. The fight screen now loads on its own after the page, so a key press waits for the moth's note and a playable card first; a player can't press before the screen is there, and a press sent earlier would be lost. Version 1.4 (stage 6, Task 8): the UnboundLocalError word is drawn on the arena's canvas, which clips anything past its edges, so it is measured from the box the arena writes on its canvas in a test build, turned into page pixels by the canvas's own place on the page. It runs on the two phone projects, Chrome and Safari's WebKit, at 360 by 640, where the arena is smallest, plain and with the Linter's taller header, at text size 1 and 1.5. The iPhone project runs only that check from this file; the rest of the fight is checked in Chrome at every size. Version 1.5 (stage 6, Task 11): the screen audit's fight fixes are measured here: the program panel keeps its lines' leading spaces, no piece of a hand card's code wraps over two lines or runs past its card at 360 px plain and at text size 1.5, the first card shows above End turn's bar on a 500 px phone with the senior dev's note open and at text size 1.5, and a 768 by 1024 tablet keeps End turn on screen with the note open. Version 1.6 (stage 6, Task 11 fix round 1): a 1280 by 800 laptop at text size 1.5 keeps the arena height it had before the audit, with the note open and put away, since the caps once multiplied by the text size twice and dropped it to its floor. Version 1.7 (stage 6): at four phone sizes the cards show under both of the moth's notes, the picture is back above them while a turn plays, and the usual order returns once the note is put away. Version 1.8 (stage 7): phones at the largest text are measured with each note open and put away, on an iPhone too, and a lifted card with its focus outline must fit inside the scrolling hand.
+ * Decision: The fight test page opens the real app on the tutorial's moth fight, so these checks run through the real game flow, the real Phaser arena and the site's Content Security Policy. The fight screen now loads on its own after the page, so a key press waits for the moth's note and a playable card first; a player can't press before the screen is there, and a press sent earlier would be lost. Version 1.4 (stage 6, Task 8): the UnboundLocalError word is drawn on the arena's canvas, which clips anything past its edges, so it is measured from the box the arena writes on its canvas in a test build, turned into page pixels by the canvas's own place on the page. It runs on the two phone projects, Chrome and Safari's WebKit, at 360 by 640, where the arena is smallest, plain and with the Linter's taller header, at text size 1 and 1.5. The iPhone project runs only that check from this file; the rest of the fight is checked in Chrome at every size. Version 1.5 (stage 6, Task 11): the screen audit's fight fixes are measured here: the program panel keeps its lines' leading spaces, no piece of a hand card's code wraps over two lines or runs past its card at 360 px plain and at text size 1.5, the first card shows above End turn's bar on a 500 px phone with the senior dev's note open and at text size 1.5, and a 768 by 1024 tablet keeps End turn on screen with the note open. Version 1.6 (stage 6, Task 11 fix round 1): a 1280 by 800 laptop at text size 1.5 keeps the arena height it had before the audit, with the note open and put away, since the caps once multiplied by the text size twice and dropped it to its floor. Version 1.7 (stage 6): at four phone sizes the cards show under both of the moth's notes, the picture is back above them while a turn plays, and the usual order returns once the note is put away. Version 1.8 (stage 7): phones at the largest text are measured with each note open and put away, on an iPhone too, and a lifted card with its focus outline must fit inside the scrolling hand. Only the bug's HP bar is the damage red, and the reshuffle note, reached by ending turns, keeps a gap from the cards.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -285,6 +285,45 @@ test('a lifted card and its focus outline fit inside a phone hand', async ({ pag
   expect(seen.outline, 'the focus outline').toBeGreaterThan(0)
   expect(seen.top, 'room above the outline').toBeGreaterThanOrEqual(0)
   expect(seen.left, 'room left of the outline').toBeGreaterThanOrEqual(0)
+})
+
+// Checks the player's HP bar is ink, so the damage red means the bug's HP alone.
+test("only the bug's HP bar is red", async ({ page }) => {
+  await page.goto('/tests/e2e/fight.html')
+  await expect(page.locator('.you .hp-fill')).toHaveCount(1)
+  const [bug, you, damage, ink] = await page.evaluate(() => {
+    // Gives a palette variable's color as the browser writes it.
+    const color = (name: string) => {
+      const probe = document.createElement('span')
+      probe.style.color = `var(${name})`
+      document.body.append(probe)
+      const seen = getComputedStyle(probe).color
+      probe.remove()
+      return seen
+    }
+    const fill = (selector: string) => getComputedStyle(document.querySelector(selector)!).backgroundColor
+    return [fill('.bug-header .hp-fill'), fill('.you .hp-fill'), color('--damage'), color('--ink')]
+  })
+  expect(bug).toBe(damage)
+  expect(you).toBe(ink)
+})
+
+// Ends turns until the draw pile runs out and the reshuffle note shows, then checks it keeps clear of the cards under it on a laptop and a phone.
+test('the reshuffle note keeps a gap from the cards', async ({ page }) => {
+  await page.goto('/?seed=e2e-screens&room=start')
+  await expect(page.locator('.arena canvas')).toHaveCount(1)
+  const note = page.locator('.fight-hand .note')
+  for (let turn = 1; (await note.count()) === 0; turn++) {
+    expect(turn, 'turns before the draw pile runs out').toBeLessThan(6)
+    await page.getByRole('button', { name: 'End turn' }).click()
+    await expect(page.getByText(`Turn ${turn + 1}`, { exact: true })).toBeVisible({ timeout: 8000 })
+    await page.waitForTimeout(500)
+  }
+  for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size)
+    const gap = await note.evaluate((el) => document.querySelector('.hand .card')!.getBoundingClientRect().top - el.getBoundingClientRect().bottom)
+    expect(gap, `at ${size.width} px`).toBeGreaterThanOrEqual(10)
+  }
 })
 
 // Checks a laptop at text size 1.5 keeps the arena it had before the screen audit, with the senior dev's note open and put away: the caps grow with the text size once, so a 1280 by 800 window still shows about 220 px of arena with the note put away, not its floor.

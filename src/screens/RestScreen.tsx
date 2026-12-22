@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-17
- * Version: 1.3
+ * Date: 2026-12-22
+ * Version: 1.4
  * Intent: The rest stop: heal 30% of max HP, with the HP before and after shown, or a plain note when the player is already at full health.
- * Decision: The heal amount and the HP after are worked out with the same rest rule the game flow uses, so the button never promises a number the game won't give. At full HP the rest button would do nothing, so it isn't offered and Continue becomes the accent. In the tutorial the senior dev note explains the 30% heal under the header. Resting plays the same heal chirp a bug's heal plays, as the press heals. The heal line is written the same way as the walk down's: its HP pair joined with non-breaking spaces so a wrap never splits it, and no wider than a note (between-heal).
+ * Decision: The heal amount and the HP after are worked out with the same rest rule the game flow uses, so the button never promises a number the game won't give. At full HP the rest button would do nothing, so it isn't offered and Continue becomes the accent. In the tutorial the senior dev note explains the 30% heal under the header. Resting plays the same heal chirp a bug's heal plays, as the press heals. The heal line is written the same way as the walk down's: its HP pair joined with non-breaking spaces so a wrap never splits it, and no wider than a note (between-heal). Version 1.4 (stage 7): the button says only Rest, since the line above it already gives the heal and the HP after.
  */
 import { useGame } from '../app/GameProvider.tsx'
 import { useSound } from '../app/SoundProvider.tsx'
@@ -55,7 +55,7 @@ export function RestScreen() {
         ) : (
           <>
             <Button variant="accent" onClick={takeRest}>
-              Rest (heal {heal} HP)
+              Rest
             </Button>
             <Button variant="quiet" onClick={() => dispatch({ type: 'continue' })}>
               Leave without resting
