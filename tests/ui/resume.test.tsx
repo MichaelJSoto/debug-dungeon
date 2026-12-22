@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.1
+ * Date: 2026-12-21
+ * Version: 1.3
  * Intent: Checks Continue run on the title: it shows when a run is saved, it takes the player back to where they were, and a stale run is dropped with a reassuring note.
- * Decision: Runs are saved through the same pure reducer the page uses, then the app is mounted on that storage, which is what a reload does. Version 1.1 (stage 5, Task 11): Continue run onto a saved bug report shows it without the won fight's flourish, before and after a trip to The Repo; the fake sound is loaded by a first press before Continue, so a flourish asked for would be heard.
+ * Decision: Runs are saved through the same pure reducer the page uses, then the app is mounted on that storage, which is what a reload does. Version 1.1 (stage 5, Task 11): Continue run onto a saved bug report shows it without the won fight's flourish, before and after a trip to The Repo; the fake sound is loaded by a first press before Continue, so a flourish asked for would be heard. Version 1.2 (stage 6, Task 11): the report's concept link is found by either of its wordings, See the Loops card in The Repo or See how to prove Loops, since it now says how to prove a tier the save hasn't proved. Version 1.3 (stage 6, Task 11 fix round 1): the report's concept link is found by any of its three wordings, since a tier this run has proved now reads See the Loops card, yours when this run ends.
  */
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -142,7 +142,7 @@ test('resumeOnReportDoesNotPlayFlourish', async () => {
   expect(await screen.findByRole('heading', { level: 2, name: 'What it did' })).toBeInTheDocument()
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
   expect(sound.played).not.toContain('fightWon')
-  await user.click(screen.getByRole('button', { name: /card in The Repo/ }))
+  await user.click(screen.getByRole('button', { name: /^See (the .* card|how to prove )/ }))
   await user.click(await screen.findByRole('button', { name: 'Back to the bug report' }))
   expect(await screen.findByRole('heading', { level: 2, name: 'What it did' })).toBeInTheDocument()
   expect(sound.played).not.toContain('fightWon')

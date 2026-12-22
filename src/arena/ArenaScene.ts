@@ -1,15 +1,15 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.6
+ * Date: 2026-12-21
+ * Version: 1.7
  * Intent: The Phaser scene behind the fight screen: draws the current bug and plays each step of a turn (wobbles, floating numbers, the squash, a skipped bug turn, floor 3's plates, Topple, Vanish misses and a with block's end).
- * Decision: The scene only decorates. React owns every button and all the text, the canvas is hidden from screen readers, and each step's meaning is also read out by the live region. Commands that arrive before Phaser is ready wait in a queue. Reduced motion swaps every movement for a fade of the same length. Version 1.4 (stage 5): a plate and a Topple float a word by the player, and a Vanish miss floats missed by the bug the way a fizzle does; the pile drawn on the player's side is the fight screen's, in Task 7. Version 1.5 (stage 5, Task 6): a with block's end floats plates cleared by the player when it cleared any, and closed when there was nothing to clear. Version 1.6 (stage 5, Task 11): a local nameError floats UnboundLocalError, the word Python uses, in place of NameError.
+ * Decision: The scene only decorates. React owns every button and all the text, the canvas is hidden from screen readers, and each step's meaning is also read out by the live region. Commands that arrive before Phaser is ready wait in a queue. Reduced motion swaps every movement for a fade of the same length. Version 1.4 (stage 5): a plate and a Topple float a word by the player, and a Vanish miss floats missed by the bug the way a fizzle does; the pile drawn on the player's side is the fight screen's, in Task 7. Version 1.5 (stage 5, Task 6): a with block's end floats plates cleared by the player when it cleared any, and closed when there was nothing to clear. Version 1.6 (stage 5, Task 11): a local nameError floats UnboundLocalError, the word Python uses, in place of NameError. Version 1.7 (stage 6, Task 8): a floating word wider than the whole arena, which a tiny arena on a short phone with the Linter can make of UnboundLocalError, shrinks just enough to fit, and a word floated by its middle moves in from an edge only as far as it must, so the canvas never cuts a word off. In a test build only, each float writes its box in game pixels on the canvas as data-float, so the fight spec can measure the word on a real phone layout; a production build strips that line.
  */
 import Phaser from 'phaser'
 import { PALETTES } from '../ui/tokens.ts'
 import type { Palette } from '../ui/tokens.ts'
 import { drawSketch } from './drawSketch.ts'
-import { floatLeft, floatSize, hpChange } from './floatText.ts'
+import { floatFit, floatLeft, floatMiddle, floatSize, hpChange } from './floatText.ts'
 import { SKETCHES } from './sketches.ts'
 import type { ArenaCommand, ArenaSubject, StageStep } from './types.ts'
 
@@ -171,11 +171,16 @@ export class ArenaScene extends Phaser.Scene {
     this.tweens.add({ targets: bug, x: BUG_AT.x + 8, duration: ms / 4, yoyo: true, repeat: 1, ease: 'Cubic.easeOut', onComplete: () => bug.setX(BUG_AT.x) })
   }
 
-  // Floats a short word or number that rises and fades over ms, or only fades under reduced motion; x is its middle, or its left edge when asked.
+  // Floats a short word or number that rises and fades over ms, or only fades under reduced motion; x is its middle, or its left edge when asked. A word wider than the arena shrinks to fit it, and either kind stays inside the arena's edges.
   private float(text: string, color: string, x: number, y: number, ms: number, fontFamily: string, from: 'middle' | 'left' = 'middle'): void {
     const fontSize = `${floatSize(this.scale.displayScale.y)}px`
     const label = this.add.text(x, y, text, { fontFamily, fontSize, color }).setOrigin(from === 'left' ? 0 : 0.5, 0.5)
-    if (from === 'left') label.setX(floatLeft(x, label.width, ARENA_WIDTH))
+    label.setScale(floatFit(label.width, ARENA_WIDTH))
+    label.setX(from === 'left' ? floatLeft(x, label.displayWidth, ARENA_WIDTH) : floatMiddle(x, label.displayWidth, ARENA_WIDTH))
+    if (import.meta.env.MODE === 'test') {
+      const box = label.getBounds()
+      this.game.canvas.dataset.float = JSON.stringify({ text, x: box.x, y: box.y, width: box.width, height: box.height })
+    }
     this.tweens.add({
       targets: label,
       alpha: 0,

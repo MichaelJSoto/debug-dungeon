@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-20
- * Version: 1.2
+ * Date: 2026-12-21
+ * Version: 1.5
  * Intent: The Rubber Duck's note on a failed typed round: the line Python stopped on, a longer hand-written explanation of the error with Python's names and values filled in, the first test that missed, and the known mistake the run's results match.
- * Decision: duckNote is a pure function of the round's result, the player's code, the challenge and the fingerprints, so the typed screen (the only importer, which loads later) works it out from what it already holds and the game flow only counts ducks; none of these words reach the first screen, and the entry check lists the lines below to hold that. The lines are templates with {names} so the entry check can search their fixed words. A known mistake is matched on results only (each test's pass flag, each failing test's got, each behavior check's pass flag and the error's name), never on the code's text, so a differently written version of the same mistake still matches. The closest defined name for a NameError comes from a scan of the player's own code for names it defines (assignments, defs and their parameters, loops, with and except targets, imports, lambdas and :=), with strings and comments taken out first, and is offered only within two edits (never all of a short name) or as a shared start of at least three letters. Nothing here reads the challenge's reference, and the words never point at "this line", so a note with no line number reads the same. Version 1.1 (stage 5 fix round 1): a fingerprint also holds each failing test's got display string, since pass flags alone let two different mistakes (or any wrong printed output) match the same entry and the Duck named a mistake the player hadn't made; a fingerprint shared by more than one wrong answer of a challenge names no mistake at all. Wording fixes: the general line uses only the first line of a custom message, cut at 120 characters with three dots, and never doubles a period; the number line is true for float() too; KeyError no longer assumes a dictionary and reads sensibly with no key; AttributeError picks a or an; ZeroDivisionError names % as well as /; IndentationError calls 4 spaces the usual rather than the rule; SyntaxError and NameError have words for a note with no line that point at no place; a file name holding a single quote is filled in too. Version 1.2 (stage 5, Task 11): a message that already ends in three dots keeps all three, and a cut that lands after a period still ends in exactly three; AttributeError says a value of type X, so a player's own class never reads An Unit; the first sentence above names each failing test's got as part of a fingerprint.
+ * Decision: duckNote is a pure function of the round's result, the player's code, the challenge and the fingerprints, so the typed screen (the only importer, which loads later) works it out from what it already holds and the game flow only counts ducks; none of these words reach the first screen, and the entry check lists the lines below to hold that. The lines are templates with {names} so the entry check can search their fixed words. A known mistake is matched on results only (each test's pass flag, each failing test's got, each behavior check's pass flag and the error's name), never on the code's text, so a differently written version of the same mistake still matches. The closest defined name for a NameError comes from a scan of the player's own code for names it defines (assignments, defs and their parameters, loops, with and except targets, imports, lambdas and :=), with strings and comments taken out first, and is offered only within two edits (never all of a short name) or as a shared start of at least three letters. Nothing here reads the challenge's reference, and the words never point at "this line", so a note with no line number reads the same. Version 1.1 (stage 5 fix round 1): a fingerprint also holds each failing test's got display string, since pass flags alone let two different mistakes (or any wrong printed output) match the same entry and the Duck named a mistake the player hadn't made; a fingerprint shared by more than one wrong answer of a challenge names no mistake at all. Wording fixes: the general line uses only the first line of a custom message, cut at 120 characters with three dots, and never doubles a period; the number line is true for float() too; KeyError no longer assumes a dictionary and reads sensibly with no key; AttributeError picks a or an; ZeroDivisionError names % as well as /; IndentationError calls 4 spaces the usual rather than the rule; SyntaxError and NameError have words for a note with no line that point at no place; a file name holding a single quote is filled in too. Version 1.2 (stage 5, Task 11): a message that already ends in three dots keeps all three, and a cut that lands after a period still ends in exactly three; AttributeError says a value of type X, so a player's own class never reads An Unit; the first sentence above names each failing test's got as part of a fingerprint. Version 1.3 (stage 6, Task 7): the scan also reads the one-line body after the colon of a line that opens a block (if, elif, else, for, while, with, try, except, finally, def, class), so a name set only after else: is offered as the closest name, and nothing in the header before that colon, such as the error name after except, is taken for a defined name; the colon is the first one at bracket depth 0 that isn't part of := or a lambda. A message that ends in the single ellipsis character is treated like one that ends in three dots: no period of the template's own goes after it, and a cut keeps it rather than adding three more dots. Version 1.4 (stage 6, Task 11): the screen audit found the Duck repeating the free note that sits just above it. The TypeError, ValueError and IndexError lines now open with Python's own words and go straight to what to look for, and the ZeroDivisionError and RecursionError lines drop the sentence that said again what the free note says; the advice that is the Duck's own is unchanged. Version 1.5 (stage 6, final review): the NameError later line no longer says the value is set only after the reading code ran, which was wrong for a name set inside an if that didn't run; it now says the setting hadn't run yet when the name was read, because it comes later, sits inside an if, else or loop that didn't run, or lives only inside a different function.
  */
 import type { Challenge } from '../challenges/types.ts'
 import { TYPED_BUGS } from '../core/bugs.ts'
@@ -41,21 +41,21 @@ export const DUCK_LINES: Record<string, string> = {
     "Python reached {name} and had no value for it. A name only gets a value from name = ..., a def, a for loop or a function's own parameters, and that has to happen before any line reads it. The spelling has to match exactly too, capitals included.",
   'NameError.closest': 'The nearest name your code does define is {closest}. Is that the one you meant?',
   'NameError.later':
-    "Your code does give {name} a value, but only after the code that reads it has run, or only inside a different function, which code outside that function can't see.",
+    "Your code does give {name} a value, but that hadn't run yet when {name} was read: it is set later, inside an if, else or loop that didn't run, or only inside a different function, which code outside that function can't see.",
   UnboundLocalError:
     "Your function gives {name} a value somewhere, so Python treats {name} as the function's own name all through it, and it was read before that value was set. Set it at the top of the function, or pass the value in as a parameter.",
   TypeError:
-    "Python can't do that with the kinds of values it was given. Its own words were: {message}. Mixing kinds is the usual cause, like adding a number to text, so turn one into the other first with int() or str(). Giving a function more or fewer values than its def lists ends up here too, so count them against the def.",
+    "Python's own words were: {message}. They name the kinds of values it got, so find the value that isn't the kind you meant, and where it got that kind. If they count arguments instead, count the values in the call against its def.",
   ValueError:
-    "The value is the right kind but Python still couldn't use it. Its own words were: {message}. Work out what the value really holds when your code uses it, by hand or with a print just before, and handle the odd one before you use it.",
+    "Python's own words were: {message}. Work out what the value really holds when your code uses it, by hand or with a print just before, and handle the odd one before you use it.",
   'ValueError.number':
     "The text {value} can't be turned into a number, so the conversion gave up on it. Text only converts when it is a number written out: int() takes whole numbers like \"12\", and float() also takes a decimal point, like \"1.5\". Check where {value} came from, and skip it or handle it before you convert.",
   IndexError:
-    "Your code asked for a position that isn't there. Its own words were: {message}. Positions start at 0, so a list of 3 items has positions 0, 1 and 2, and asking for 3 is one past the end. Check the biggest position your code can ask for, and what happens when the list is empty.",
+    "Python's own words were: {message}. A list of 3 items has positions 0, 1 and 2, so asking for 3 is one past the end. Check the biggest position your code can ask for, and what happens when the list is empty.",
   ZeroDivisionError:
-    'Your code divided by zero, with / or //, or took a remainder by zero with %, which Python refuses to do. Work out which number ended up as 0, often a count or the length of an empty list, and check for zero before you divide or use %.',
+    'Work out which number ended up as 0, often a count or the length of an empty list, and check for zero before you divide with / or //, or take a remainder with %.',
   RecursionError:
-    "The function kept calling itself and never stopped, until Python ran out of room for all the calls waiting on each other. A recursive function needs a base case: an if that returns an answer without calling itself again. Check the base case is there, that it's checked before the call, and that each call moves its value closer to it.",
+    "Python ran out of room for all the calls waiting on each other. Check the base case is there, that it's checked before the call, and that each call moves its value closer to it.",
   KeyError:
     "Your code looked up the key {key}, and the dictionary or set it looked in doesn't hold it. Check the key's spelling and kind (the text '1' and the number 1 are different keys). When a key might be missing, use .get() with a default on a dictionary, or .discard() in place of .remove() on a set.",
   'KeyError.noKey':
@@ -169,6 +169,27 @@ function assignedNames(line: string): string[] {
   })
 }
 
+/** The words that open a block and end their header with a colon, after which a one-line body may follow. */
+const BLOCK_OPENERS = /^\s*(?:async\s+)?(if|elif|else|for|while|with|try|except|finally|def|class)\b/
+
+// Returns where a block's one-line body starts: just past the colon that ends its header, at bracket depth 0, skipping := and each lambda's own colon; null for a line that opens no block or has no such colon.
+function bodyStart(line: string): number | null {
+  if (!BLOCK_OPENERS.test(line)) return null
+  let depth = 0
+  let lambdas = 0
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if ('([{'.includes(ch)) depth++
+    else if (')]}'.includes(ch)) depth--
+    else if (depth === 0 && /^lambda\b/.test(line.slice(i)) && !/\w/.test(line[i - 1] ?? '')) lambdas++
+    else if (ch === ':' && depth === 0 && line[i + 1] !== '=') {
+      if (lambdas === 0) return i + 1
+      lambdas--
+    }
+  }
+  return null
+}
+
 // Lists every name the player's code defines, in the order they appear, once each: assignments and :=, defs, classes and their parameters, lambda parameters, for targets (comprehensions too), with, except and import names.
 export function definedNames(code: string): string[] {
   const text = codeOnly(code)
@@ -186,7 +207,10 @@ export function definedNames(code: string): string[] {
   add(/([A-Za-z_]\w*)\s*:=/g, (m) => [m[1]])
   let offset = 0
   for (const line of text.split('\n')) {
-    if (!/^\s*(def|class|for|while|if|elif|with|return|import|from|lambda)\b/.test(line)) {
+    const body = bodyStart(line)
+    if (body !== null) {
+      for (const name of assignedNames(line.slice(body))) found.push([offset + body, name])
+    } else if (!/^\s*(def|class|for|while|if|elif|else|try|except|finally|with|return|import|from|lambda)\b/.test(line)) {
       for (const name of assignedNames(line)) found.push([offset, name])
     }
     offset += line.length + 1
@@ -257,9 +281,10 @@ function firstLine(message: string): string {
   return more && text !== '' ? trailOff(text) : text
 }
 
-// Ends a cut piece of a message with exactly three dots, dropping the spaces and dots it already ends with.
+// Ends a cut piece of a message with exactly three dots, dropping the spaces and dots it already ends with; a piece that ends in the single ellipsis character already trails off and keeps it.
 function trailOff(text: string): string {
-  return `${text.replace(/[\s.]+$/, '')}...`
+  const bare = text.replace(/[\s.]+$/, '')
+  return bare.endsWith('\u2026') ? bare : `${bare}...`
 }
 
 // Writes Python's own message as a sentence part, or plain words when it gave none.
@@ -268,9 +293,9 @@ function said(message: string): string {
   return text === '' ? 'nothing more than the error\'s name' : text
 }
 
-// Drops a period the template adds after a filled part that already ends in ?, ! or three dots, so a sentence never ends twice.
+// Drops a period the template adds after a filled part that already ends in ?, ! or an ellipsis (three dots or the single character), so a sentence never ends twice.
 function tidy(words: string): string {
-  return words.replace(/(\?|!|\.\.\.)\./g, '$1')
+  return words.replace(/(\?|!|\.\.\.|\u2026)\./g, '$1')
 }
 
 // Writes the KeyError explanation: the key when Python showed one, or words for an empty dictionary or set, or for a key it couldn't show.
@@ -313,7 +338,7 @@ function errorWords(error: NonNullable<RoundResult['error']>, code: string, hasL
     default: {
       const text = message.trim() === NO_MESSAGE ? '' : firstLine(message)
       const shown = text === '' ? error.name : `${error.name}: ${text}`
-      return fill(DUCK_LINES[hasLine ? 'general' : 'general.noLine'], { error: /[.?!]$/.test(shown) ? shown : `${shown}.` })
+      return fill(DUCK_LINES[hasLine ? 'general' : 'general.noLine'], { error: /[.?!\u2026]$/.test(shown) ? shown : `${shown}.` })
     }
   }
 }

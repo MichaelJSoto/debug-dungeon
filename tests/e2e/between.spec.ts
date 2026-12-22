@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-20
- * Version: 1.10
+ * Date: 2026-12-21
+ * Version: 1.12
  * Intent: Checks the screens between rooms in a real browser on laptop, tablet and phone sizes: each fits with no sideways scroll, shows at most one accent, passes an axe check in both themes, keeps every button and card big enough to tap, and a screenshot is kept of each. The between floors screen is also checked at 360 px wide with the largest text and high contrast, where the senior dev's longest line must wrap inside its note and the heal line must keep its HP pair on one row, and its heal line must be no wider than the note above it. The Repo's code examples are checked at 360 px with the largest text, where each line's code must start on that line's first row, a wrapped line must carry on right of its own code and never read as a dedent, no wrap may split a name, a number or a string or leave a comment's # alone at the end of a row, and no row may run past its example's edge.
- * Decision: The between rooms test page opens each screen from the same fixed-seed run, so every device sees the same state. Buying in the shop is checked here too, since it is the one screen where a press changes the page in place and the layout must still hold afterwards. Version 1.6 (stage 5, Task 8): the walk down after the Hydra gets the 360 px, largest text and high contrast checks with floor 3's note, keeps its heal line's HP pair on one row, and its one accent, Go down to floor 3, lands on the Floor 3 map; the map is a lazy screen, so the test waits for its own heading and first room before anything else. The Memory Leak's room with two misses is checked at 360 px and the largest text in all three looks: its words name the next cost, its sketch stays on screen, and with reduced motion its water has no transform transition, so the line stands still at its new level. Version 1.7 (stage 5 fix round 1): the leak line is found by its own class, so the screen reader live region, which can repeat the same words, never makes the match find two. Version 1.8 (stage 5, Task 10 fix round 3): the senior dev's note is found by its exact name, since a role search otherwise matches any part of a name and the Rubber Duck's gift note is a second note region in the tutorial. Version 1.9 (stage 5, Task 12 fix round 1): after two misses the Leak's next miss costs 6 (4, rising by 1). Version 1.10 (stage 5): each screen is checked only once it has replaced its loading stand-in, which shares the reward, shop and rest headings.
+ * Decision: The between rooms test page opens each screen from the same fixed-seed run, so every device sees the same state. Buying in the shop is checked here too, since it is the one screen where a press changes the page in place and the layout must still hold afterwards. Version 1.6 (stage 5, Task 8): the walk down after the Hydra gets the 360 px, largest text and high contrast checks with floor 3's note, keeps its heal line's HP pair on one row, and its one accent, Go down to floor 3, lands on the Floor 3 map; the map is a lazy screen, so the test waits for its own heading and first room before anything else. The Memory Leak's room with two misses is checked at 360 px and the largest text in all three looks: its words name the next cost, its sketch stays on screen, and with reduced motion its water has no transform transition, so the line stands still at its new level. Version 1.7 (stage 5 fix round 1): the leak line is found by its own class, so the screen reader live region, which can repeat the same words, never makes the match find two. Version 1.8 (stage 5, Task 10 fix round 3): the senior dev's note is found by its exact name, since a role search otherwise matches any part of a name and the Rubber Duck's gift note is a second note region in the tutorial. Version 1.9 (stage 5, Task 12 fix round 1): after two misses the Leak's next miss costs 6 (4, rising by 1). Version 1.10 (stage 5): each screen is checked only once it has replaced its loading stand-in, which shares the reward, shop and rest headings. Version 1.11 (stage 6, Task 11): on a 360 px phone, picking an offered card with the upgrade list open closes the list and Add to deck shows on screen. Version 1.12 (stage 6, Task 11): the remove button is found by its new words, Remove a card, 25 Bug Bounty.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -81,7 +81,7 @@ test('buying in the shop updates the page in place and it still fits', async ({ 
   await forSale.first().click()
   await expect(forSale).toHaveCount(2)
   await expect(page.getByText('Bug Bounty 25', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Remove a card (25)' }).click()
+  await page.getByRole('button', { name: 'Remove a card, 25 Bug Bounty' }).click()
   await expect(page.getByRole('group', { name: 'Cards you can remove' }).getByRole('button')).toHaveCount(11)
   await expectNoSidewaysScroll(page)
   await expectTappable(page)
@@ -97,6 +97,18 @@ test('picking a reward card makes Add to deck the one accent', async ({ page }) 
   await expect(page.locator('[data-variant="accent"]')).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'Add to deck' })).toHaveAttribute('data-variant', 'accent')
   await saveShot(page, 'between-reward-picked')
+})
+
+// Checks that on a phone, with the upgrade list open, picking an offered card closes the list and Add to deck shows on screen, where it once appeared below the whole upgrade grid.
+test('picking an offer with the upgrade list open shows Add to deck on screen', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await open(page, 'reward', 'Pick a card')
+  await page.getByRole('button', { name: 'Upgrade a card instead' }).click()
+  await expect(page.getByRole('group', { name: 'Cards you can upgrade' })).toBeVisible()
+  await page.getByRole('group', { name: 'Cards on offer' }).getByRole('button').first().click()
+  await expect(page.getByRole('group', { name: 'Cards you can upgrade' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add to deck' })).toBeInViewport()
+  await saveShot(page, 'between-reward-picked-phone')
 })
 
 // Checks the between floors screen at 360 px wide with the largest text and high contrast: no sideways scroll, every note line wraps inside the note, one accent, and axe passes.

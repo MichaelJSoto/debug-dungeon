@@ -1,13 +1,27 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.3
- * Intent: Checks the card fight screen in a real browser on laptop, tablet and phone sizes: the layout fits, the arena draws, a turn plays out, and a screenshot is kept of each; with the Linter perk, the taller bug header still leaves a card and End turn on screen.
- * Decision: The fight test page opens the real app on the tutorial's moth fight, so these checks run through the real game flow, the real Phaser arena and the site's Content Security Policy. The fight screen now loads on its own after the page, so a key press waits for the moth's note and a playable card first; a player can't press before the screen is there, and a press sent earlier would be lost.
+ * Date: 2026-12-21
+ * Version: 1.7
+ * Intent: Checks the card fight screen in a real browser on laptop, tablet and phone sizes: the layout fits, the arena draws, a turn plays out, and a screenshot is kept of each; with the Linter perk, the taller bug header still leaves a card and End turn on screen; and the UnboundLocalError word that floats over the bug fits the arena on a 360 px phone.
+ * Decision: The fight test page opens the real app on the tutorial's moth fight, so these checks run through the real game flow, the real Phaser arena and the site's Content Security Policy. The fight screen now loads on its own after the page, so a key press waits for the moth's note and a playable card first; a player can't press before the screen is there, and a press sent earlier would be lost. Version 1.4 (stage 6, Task 8): the UnboundLocalError word is drawn on the arena's canvas, which clips anything past its edges, so it is measured from the box the arena writes on its canvas in a test build, turned into page pixels by the canvas's own place on the page. It runs on the two phone projects, Chrome and Safari's WebKit, at 360 by 640, where the arena is smallest, plain and with the Linter's taller header, at text size 1 and 1.5. The iPhone project runs only that check from this file; the rest of the fight is checked in Chrome at every size. Version 1.5 (stage 6, Task 11): the screen audit's fight fixes are measured here: the program panel keeps its lines' leading spaces, no piece of a hand card's code wraps over two lines or runs past its card at 360 px plain and at text size 1.5, the first card shows above End turn's bar on a 500 px phone with the senior dev's note open and at text size 1.5, and a 768 by 1024 tablet keeps End turn on screen with the note open. Version 1.6 (stage 6, Task 11 fix round 1): a 1280 by 800 laptop at text size 1.5 keeps the arena height it had before the audit, with the note open and put away, since the caps once multiplied by the text size twice and dropped it to its floor. Version 1.7 (stage 6): at four phone sizes the cards show under both of the moth's notes, the picture is back above them while a turn plays, and the usual order returns once the note is put away.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { saveShot } from './support/shots.ts'
+
+/** The error word's check, one of the two tests in this file the iPhone project runs. */
+const ERROR_WORD_TEST = 'the UnboundLocalError line fits at 360 px'
+
+/** The phone layout's test, which the iPhone project runs too, since an iPhone is where the cards were lost. */
+const CARDS_UNDER_NOTE_TEST = 'on a phone the cards sit under the note, and the picture is back while a turn plays'
+
+/** The phone projects, one in Chrome and one in Safari's WebKit, which measure the error word. */
+const PHONE_PROJECTS = ['phone', 'webkit-phone']
+
+// Leaves every test but the error word's check and the cards under a note to the Chrome projects; the iPhone project is here for those two.
+test.beforeEach(async ({ browserName }, testInfo) => {
+  test.skip(browserName === 'webkit' && testInfo.title !== ERROR_WORD_TEST && testInfo.title !== CARDS_UNDER_NOTE_TEST, 'The iPhone project only measures the error word and the cards under a note in this file.')
+})
 
 // Checks the fight fits the screen, draws the arena, shows at most one accent and passes an axe check.
 test('the moth fight fits the screen and passes an axe check', async ({ page }) => {
@@ -105,6 +119,124 @@ test('card code does not join symbols', async ({ page }) => {
   expect(await code.evaluate((el) => getComputedStyle(el).fontVariantLigatures)).toBe('none')
 })
 
+// Checks the program panel keeps the spaces before a line, which are Python's indentation, where a browser would fold them away in normal text.
+test("the program panel keeps Python's indentation", async ({ page }) => {
+  await page.goto('/tests/e2e/fight.html')
+  await expect(page.locator('.arena canvas')).toHaveCount(1)
+  await page.locator('.card[data-playable="true"]').first().click()
+  const line = page.getByRole('region', { name: "This turn's program" }).locator('li code').first()
+  expect(await line.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('pre-wrap')
+})
+
+// Checks a hand card's code never wraps inside one of its pieces, so a string or a comparison is never split over two lines, and never runs past its card, at 360 px plain and at text size 1.5.
+test('hand card code wraps only between whole pieces', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  for (const look of ['', '?scale=1.5']) {
+    await page.goto(`/tests/e2e/fight.html${look}`)
+    await expect(page.locator('.hand .card').first()).toBeVisible()
+    const broken = await page.locator('.hand .card').evaluateAll((cards) =>
+      cards.flatMap((card) => {
+        const found: string[] = []
+        for (const chunk of card.querySelectorAll('.code-chunk')) {
+          if (chunk.getClientRects().length > 1) found.push(`${chunk.textContent} breaks over two lines`)
+        }
+        const code = card.querySelector('.card-code')!
+        if (code.getBoundingClientRect().right > card.getBoundingClientRect().right + 1) found.push(`${code.textContent} runs past its card`)
+        return found
+      }),
+    )
+    expect(broken, look || 'plain').toEqual([])
+  }
+})
+
+/** Sizes where the first card once sat under the fold: a 500 px phone with the senior dev's note open, and the same phone at text size 1.5 with the note put away. */
+const FOLD_CASES = [
+  { width: 500, height: 900, look: '', note: true },
+  { width: 500, height: 900, look: '?scale=1.5', note: false },
+] as const
+
+// Checks the first card shows on the first screen, above End turn's pinned bar, with the senior dev's note open and at text size 1.5, and that a tablet keeps End turn on screen with the note open and its hand on two rows.
+test('a card shows on the first screen with a note open and at text size 1.5', async ({ page }) => {
+  for (const c of FOLD_CASES) {
+    const name = `${c.width} by ${c.height}${c.look === '' ? '' : ' at text size 1.5'}${c.note ? ' with the note open' : ''}`
+    await page.setViewportSize({ width: c.width, height: c.height })
+    await page.goto(`/tests/e2e/fight.html${c.look}`)
+    await expect(page.locator('.arena canvas')).toHaveCount(1)
+    await expect(page.locator('[data-note="tut-moth"]')).toBeVisible()
+    if (!c.note) await page.getByRole('button', { name: 'Got it' }).click()
+    // Measures how much of the first card shows above the bottom of the screen, and above End turn's bar when the bar is pinned over the hand.
+    const shows = await page.evaluate(() => {
+      const card = document.querySelector('.hand .card')!.getBoundingClientRect()
+      const end = document.querySelector('.end-bar')!.getBoundingClientRect()
+      const floor = end.left < card.right ? Math.min(innerHeight, end.top) : innerHeight
+      return floor - card.top
+    })
+    expect(shows, `the first card's visible height at ${name}`).toBeGreaterThanOrEqual(44)
+  }
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await page.goto('/tests/e2e/fight.html')
+  await expect(page.locator('[data-note="tut-moth"]')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'End turn' }), 'End turn at 768 by 1024 with the note open').toBeInViewport({ ratio: 1 })
+})
+
+/** Phone screens as a browser leaves them, where the cards once sat under the fold for as long as a senior dev note was open. */
+const NOTE_PHONES = [
+  { width: 360, height: 640 },
+  { width: 360, height: 720 },
+  { width: 393, height: 659 },
+  { width: 412, height: 780 },
+]
+
+// Checks that on a phone the cards show right under the senior dev's note, for the first note and the longer second one, that the picture comes back above them while a turn plays, and that putting the note away brings back the usual order.
+test(CARDS_UNDER_NOTE_TEST, async ({ page }) => {
+  // Gives how much of the first card shows above End turn's bar with the page at its top, and whether the cards or the picture come first.
+  const look = () =>
+    page.evaluate(() => {
+      const card = document.querySelector('.hand .card')?.getBoundingClientRect()
+      const hand = document.querySelector('.fight-hand')!.getBoundingClientRect()
+      const picture = document.querySelector('.arena')!.getBoundingClientRect()
+      const floor = Math.min(innerHeight, document.querySelector('.end-bar')!.getBoundingClientRect().top)
+      return { shows: card === undefined ? 0 : floor - (card.top + scrollY), first: hand.top < picture.top ? 'cards' : 'picture' }
+    })
+  for (const size of NOTE_PHONES) {
+    const name = `${size.width} by ${size.height}`
+    await page.setViewportSize(size)
+    await page.goto('/tests/e2e/fight.html')
+    await expect(page.locator('.arena canvas')).toHaveCount(1)
+    await expect(page.locator('[data-note="tut-moth"]')).toBeVisible()
+    expect((await look()).shows, `the first card under the first note at ${name}`).toBeGreaterThanOrEqual(44)
+    await page.locator('.hand .card').first().click()
+    await expect(page.locator('[data-note="tut-moth-intent"]')).toBeVisible()
+    expect((await look()).shows, `the first card under the second note at ${name}`).toBeGreaterThanOrEqual(44)
+  }
+  expect((await look()).first).toBe('cards')
+  await page.getByRole('button', { name: 'End turn' }).click()
+  await expect.poll(async () => (await look()).first, { message: 'the picture while the turn plays', intervals: [50] }).toBe('picture')
+  await expect.poll(async () => (await look()).first, { message: 'the cards once the turn is over', timeout: 15_000 }).toBe('cards')
+  await page.getByRole('button', { name: 'Got it' }).click()
+  await expect.poll(async () => (await look()).first, 'the usual order once the note is away').toBe('picture')
+})
+
+// Checks a laptop at text size 1.5 keeps the arena it had before the screen audit, with the senior dev's note open and put away: the caps grow with the text size once, so a 1280 by 800 window still shows about 220 px of arena with the note put away, not its floor.
+test('a laptop arena at text size 1.5 keeps its height', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/tests/e2e/fight.html?scale=1.5')
+  await expect(page.locator('.arena canvas')).toHaveCount(1)
+  await expect(page.locator('[data-note="tut-moth"]')).toBeVisible()
+  for (const note of [true, false]) {
+    if (!note) await page.getByRole('button', { name: 'Got it' }).click()
+    // Measures the arena and works out the height the caps from before the audit gave it: the larger of the floor and the window less the room the rest of the fight needs, both in rem, and no taller than its 16 by 9 shape allows.
+    const { height, old } = await page.evaluate((open) => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+      const [floor, room] = open ? [5.5, 30.5] : [6, 21.5]
+      const box = document.querySelector('.arena')!.getBoundingClientRect()
+      return { height: box.height, old: Math.min((box.width * 9) / 16, Math.max(floor * rem, innerHeight - room * rem)) }
+    }, note)
+    if (!note) expect(old, 'the height the old caps gave with the note put away').toBeGreaterThan(200)
+    expect(height, `the arena at 1280 by 800, text size 1.5${note ? ', note open' : ''}`).toBeGreaterThanOrEqual(old - 1)
+  }
+})
+
 // Plays a card, ends the turn, and checks the turn plays out and the next turn starts.
 test('playing a card and ending the turn plays the turn out', async ({ page }) => {
   await page.goto('/tests/e2e/fight.html')
@@ -126,4 +258,45 @@ test('the fight in the after hours theme passes an axe check', async ({ page }) 
   const results = await new AxeBuilder({ page }).analyze()
   expect(results.violations.map((v) => v.id)).toEqual([])
   await saveShot(page, 'fight-after-hours')
+})
+
+/** The fights the error word is measured in: plain and with the Linter's taller header, at text size 1 and 1.5. */
+const ERROR_WORD_LOOKS = ['', 'scale=1.5', 'linter', 'linter&scale=1.5']
+
+// Checks the UnboundLocalError word floats wholly inside the arena's canvas, which would clip it, and inside the page, with no sideways scroll, on a 360 by 640 phone.
+test(ERROR_WORD_TEST, async ({ page }) => {
+  test.skip(!PHONE_PROJECTS.includes(test.info().project.name), 'The phone in Chrome and the iPhone in WebKit cover both engines a phone uses.')
+  await page.setViewportSize({ width: 360, height: 640 })
+  for (const look of ERROR_WORD_LOOKS) {
+    const name = `at 360 by 640${look === '' ? '' : ` with ${look}`}`
+    await page.goto(`/tests/e2e/fight.html?${look}`)
+    const canvas = page.locator('.arena canvas')
+    await expect(canvas).toHaveCount(1)
+    await page.evaluate(() => document.fonts.load('34px "Patrick Hand"').then(() => undefined))
+    await page.waitForFunction(() => window.fightArenas.length > 0)
+    await page.evaluate(() => {
+      for (const arena of window.fightArenas) arena.send({ kind: 'step', step: { kind: 'nameError', line: null, local: true, ms: 200, say: '' } })
+    })
+    await expect(canvas, `the error word's box ${name}`).toHaveAttribute('data-float', /UnboundLocalError/)
+    // Turns the box the arena wrote, in game pixels, into page pixels by the canvas's place and size on the page.
+    const seen = await canvas.evaluate((el: HTMLCanvasElement) => {
+      const box = JSON.parse(el.dataset.float!) as { x: number; y: number; width: number; height: number }
+      const rect = el.getBoundingClientRect()
+      const across = rect.width / el.width
+      const down = rect.height / el.height
+      return {
+        canvas: { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom },
+        word: { left: rect.left + box.x * across, right: rect.left + (box.x + box.width) * across, top: rect.top + box.y * down, bottom: rect.top + (box.y + box.height) * down },
+        width: innerWidth,
+        scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      }
+    })
+    expect(seen.word.left, `the error word's left edge inside the arena ${name}`).toBeGreaterThanOrEqual(seen.canvas.left)
+    expect(seen.word.right, `the error word's right edge inside the arena ${name}`).toBeLessThanOrEqual(seen.canvas.right)
+    expect(seen.word.top, `the error word's top inside the arena ${name}`).toBeGreaterThanOrEqual(seen.canvas.top)
+    expect(seen.word.bottom, `the error word's bottom inside the arena ${name}`).toBeLessThanOrEqual(seen.canvas.bottom)
+    expect(seen.word.left, `the error word on the page ${name}`).toBeGreaterThanOrEqual(0)
+    expect(seen.word.right, `the error word on the page ${name}`).toBeLessThanOrEqual(seen.width)
+    expect(seen.scroll, `no sideways scroll ${name}`).toBeLessThanOrEqual(0)
+  }
 })

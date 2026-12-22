@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-17
- * Version: 1.2
+ * Date: 2026-12-21
+ * Version: 1.4
  * Intent: Layout and look of the floor map: the heading and numbers, the deck list, the pencil lines and the room buttons placed over them.
- * Decision: The board's height grows with its number of rows, and rooms sit at percentages of it, so the same floor fits a phone and a laptop without sideways scroll. A room is never wider than 40% of the board, so the two rooms of a row can't touch even at text size 1.5. Lines are drawn in the text colors: the path taken is solid ink, the ways ahead are ink, and links out of reach are dashed and lighter, so state never rests on color alone. Rooms out of reach keep their words in full ink with a dashed edge.
+ * Decision: The board's height grows with its number of rows, and rooms sit at percentages of it, so the same floor fits a phone and a laptop without sideways scroll. A room is never wider than 40% of the board, so the two rooms of a row can't touch even at text size 1.5. Lines are drawn in the text colors: the path taken is solid ink, the ways ahead are ink, and links out of reach are dashed and lighter, so state never rests on color alone. Rooms out of reach keep their words in full ink with a dashed edge. Version 1.3 (stage 6, Task 11): the deck list stretches to the map's full width instead of shrinking to its cards, which on a phone left each card a sliver with its words broken letter by letter. Version 1.4 (stage 6, Task 11): the deck button and the quiet Settings button share a row with the open deck list under it at full width, and every open room has a 3 px ink edge, so a choice of rooms reads the same without the accent.
  */
 .map-screen {
   width: min(100%, 36rem);
@@ -38,7 +38,16 @@
   gap: 0.5rem;
 }
 
+/* The deck button and the quiet Settings button share a row; the open deck list goes under it at full width. */
+.deck-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
 .deck-list {
+  align-self: stretch;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -89,6 +98,11 @@
   max-width: 40%;
   padding-inline: 0.8rem;
   background: var(--paper);
+}
+
+/* With a choice of rooms none takes the accent, so every open room has the same solid, thicker ink edge, set apart from the dashed rooms out of reach without color. */
+.room[data-state='next'] {
+  border-width: 3px;
 }
 
 .room.btn-accent {

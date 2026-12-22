@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.0
+ * Date: 2026-12-21
+ * Version: 1.1
  * Intent: The Off-by-One Spider's floor 2 list round: return the last egg in a nest of any length.
- * Decision: One challenge, tier 4 (collections), tested on nests of 1, 3 and 5 eggs. A nest is never empty, since an empty list has no last item, so it has no empty-list test. eggs[len(eggs)] is the design's own off-by-one example, and eggs[4] passes only the five-egg nest, so each wrong answer stops with an IndexError on a shorter nest.
+ * Decision: One challenge, tier 4 (collections), tested on nests of 1, 3 and 5 eggs. A nest is never empty, since an empty list has no last item, so it has no empty-list test. eggs[len(eggs)] is the design's own off-by-one example, and eggs[4] passes only the five-egg nest, so each wrong answer stops with an IndexError on a shorter nest. Version 1.1 (stage 6, Task 11): the hints mark their code with backticks, which the typed screen draws as code, so an expression is never set as prose or wrapped in the middle; the words are otherwise unchanged.
  */
 import type { Challenge } from '../types.ts'
 
@@ -36,8 +36,8 @@ export const SPIDER_EGGS_CHALLENGES: Record<string, Challenge> = {
       },
     ],
     hints: {
-      syntax: 'Lists count from 0, so the last spot is len(eggs) - 1. A negative index counts from the end: eggs[-1] is the last item.',
-      full: 'Return eggs[-1], the last item at any length. eggs[len(eggs)] is one spot past the end.',
+      syntax: 'Lists count from 0, so the last spot is `len(eggs) - 1`. A negative index counts from the end: `eggs[-1]` is the last item.',
+      full: 'Return `eggs[-1]`, the last item at any length. `eggs[len(eggs)]` is one spot past the end.',
     },
     damageOnFail: EGGS_DAMAGE,
   },

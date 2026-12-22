@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-20
- * Version: 1.0
+ * Date: 2026-12-21
+ * Version: 1.1
  * Intent: Turns the arena's sketch shapes into pencil paths for a small SVG on a screen, for the Memory Leak's water line and the Rubber Duck.
- * Decision: Moved out of the leak's sketch when the Duck needed the same drawing, so both draw a shape the same way, with Rough.js's path generator and a wobble fixed by the shape's place, and each paints the paths with its own classes. Only lazy parts import this file, so Rough.js stays out of the first screen. Each path says how it is painted (an ink line, a soft hatch, or a solid ink or paper fill), never a color, so the sketches follow the theme and high contrast through CSS.
+ * Decision: Moved out of the leak's sketch when the Duck needed the same drawing, so both draw a shape the same way, with Rough.js's path generator and a wobble fixed by the shape's place, and each paints the paths with its own classes. Only lazy parts import this file, so Rough.js stays out of the first screen. Each path says how it is painted (an ink line, a soft hatch, or a solid ink or paper fill), never a color, so the sketches follow the theme and high contrast through CSS. Version 1.1 (stage 6, Task 8): the pencil every sketch draws with (its wobble, bow and line weight) is SKETCH_OPTIONS, kept here once; the shape drawing, the arena's canvas drawing and the Memory Leak's pool all start from it, and the pool overrides only what makes it a sparse, steady hatch, so no sketch copies the settings by hand.
  */
 import * as roughModule from 'roughjs'
 import type { RoughGenerator } from 'roughjs/bin/generator.js'
@@ -26,6 +26,9 @@ export interface SketchPath {
   kind: PathKind
 }
 
+/** The pencil every sketch draws with: how much its lines wobble and bow, and how heavy they are. */
+export const SKETCH_OPTIONS = Object.freeze({ roughness: 1.4, bowing: 1.2, strokeWidth: 2.5 })
+
 // Makes a Rough.js path generator.
 export function sketchGenerator(): RoughGenerator {
   return rough.generator()
@@ -41,7 +44,7 @@ export function pathsOf(generator: RoughGenerator, drawable: Drawable, solid: 'i
 
 // Draws one sketch shape with a wobble fixed by its place in the sketch.
 export function drawShape(generator: RoughGenerator, shape: SketchShape, place: number): SketchPath[] {
-  const base = { seed: place + 1, roughness: 1.4, bowing: 1.2, strokeWidth: 2.5 }
+  const base = { ...SKETCH_OPTIONS, seed: place + 1 }
   if (shape.kind === 'eye') {
     return [
       ...pathsOf(generator, generator.circle(shape.x, shape.y, shape.r * 2, { ...base, fill: 'paper', fillStyle: 'solid' }), 'paper-fill'),

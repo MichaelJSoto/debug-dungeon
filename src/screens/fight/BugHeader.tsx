@@ -1,11 +1,12 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.4
+ * Date: 2026-12-21
+ * Version: 1.5
  * Intent: The top of the fight screen: the bug's name, its HP in words and as a bar, the turn number, and its next move as an icon with the move written out in full, or a pause icon when a raise will make it skip that move; with the Linter perk, the move after that too.
- * Decision: The bar and the icon are decoration for sighted players; the words beside them carry everything, so nothing depends on color or a picture. The bug's name is the screen's heading, so focus lands on it when the fight opens. The Linter's second move gets its own line with a visible After that: label, so sighted players and screen readers both read it as the later of the two. Version 1.4 (stage 5): icons for floor 3's moves, a pile of plates for Stack, plates sliding off for Topple, and a broken outline for Vanish; the words beside them still carry the meaning.
+ * Decision: The bar and the icon are decoration for sighted players; the words beside them carry everything, so nothing depends on color or a picture. The bug's name is the screen's heading, so focus lands on it when the fight opens. The Linter's second move gets its own line with a visible After that: label, so sighted players and screen readers both read it as the later of the two. Version 1.4 (stage 5): icons for floor 3's moves, a pile of plates for Stack, plates sliding off for Topple, and a broken outline for Vanish; the words beside them still carry the meaning. Version 1.5 (stage 6, Task 11): a bug's next move and the Linter's look ahead are drawn through CodeText, so the code in them (if x is not None, print(x)) is set as code and never wraps mid-expression.
  */
 import type { Intent } from '../../core/bugs.ts'
+import { CodeText } from '../../ui/CodeText.tsx'
 
 // Draws a small line icon for a bug's next move, or a pause sign for a move it will skip.
 export function IntentIcon({ kind }: { kind: Intent['kind'] | 'interrupted' }) {
@@ -71,14 +72,16 @@ export function BugHeader(props: {
       <p className="intent">
         <IntentIcon kind={props.interrupted ? 'interrupted' : props.intent.kind} />
         <span className="visually-hidden">Next move: </span>
-        <span>{props.intentText}</span>
+        <span>
+          <CodeText text={props.intentText} />
+        </span>
       </p>
       {props.after && (
         <p className="intent intent-after">
           <IntentIcon kind={props.after.kind} />
           <span>
             <span className="intent-label">After that: </span>
-            {props.after.text}
+            <CodeText text={props.after.text} />
           </span>
         </p>
       )}

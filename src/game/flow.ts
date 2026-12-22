@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 2.2
+ * Date: 2026-12-21
+ * Version: 2.9
  * Intent: The game flow: one reducer that takes the player from the title through a run's rooms, fights, typed rounds, reports, rewards, shop and rest, down the stairs between floors, to the end of the run, and keeps the save up to date.
- * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it. A shuffled run is two floors long: Continue from the Logic Bomb's report counts floor 1 as cleared and opens the between floors screen (nothing is banked yet, so a run is banked once, at its end), and descend heals 30% of max HP and builds floor 2 from the run's seed forked with floor:2, so it replays exactly. The tutorial stays one floor long and ends at its Logic Bomb. A tough room fights toughen() of its bug, and bugForFight gives the fight screen that same bug, so the words it shows always match the numbers the fight uses. Rewards and the shop pass the run's floor, so floor 2 offers the floor 2 cards while floor 1 offers stay as they were. startRun builds the run with the perks the action carries, never the save's, so a replay builds the same run whatever the save owns later; the tutorial never takes perks. buyPerk is handled here only between runs (the title, or a run that has ended): mid-run it is refused with a note, and the app refuses it too while a run is saved for Continue, which only the app can see. The Repo is a screen of its own: it opens from the title, from the end of a run (which leaves the finished run behind, since it is banked) or from a bug report's concept link (which keeps the run and comes back to the same report), at a tier when one is named; it never opens in the middle of a room, and opening or closing it changes nothing but the screen, so it is never logged and a reload there resumes where the run was. passRoom is Pass on this room: on a typed screen it clears the whole room (every challenge in it, so all three Hydra heads at once) for moving on with no Bug Bounty, bonuses, proof, card offers or HP lost, and marks the run as having passed a typed room. A passed boss still moves on (between floors on floor 1 of a shuffled run, the run end as won otherwise) but is not a floor cleared, and a tutorial with a pass proves nothing. The reducer never asks whether Python can run here, so a logged pass replays to the same run on any browser; only the typed screen limits the button to a browser that can't run Python. Version 1.8 (stage 5): the proved tiers come from the words-free CHALLENGE_RULES table, so the reducer carries no challenge prompts, hints or answers into the first screen. Version 1.9 (stage 5, Task 7): The Repo opens at any of the seven concept tiers, so a floor 3 report's concept link lands on the tier 7 card. Version 2.0 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report counts floor 2 and opens the between floors screen again, and descend goes down one floor at a time, building floor 3 from the run's seed forked with floor:3 the way floor 2 uses floor:2, so floors 1 and 2 replay exactly as before. Only the last floor's boss (the Memory Leak) ends the run won, with three floors cleared; a passed Hydra walks down like a passed Logic Bomb, and a passed Memory Leak ends the run won without counting floor 3. bossPassed tells the between floors screen whether the boss behind it was passed or beaten, which floorsCleared alone can't say once floor 1 may have been passed; it is false everywhere else. Version 2.1 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one free duck and a shuffled run with none, so an old run log replays with the same count. The shop sells ducks (a full desk changes nothing, since the shop shows its own note in place of Buy), and askDuck spends one only on the typed screen after a failed run that isn't a timeout or a blocked import, once per run; it handles counts and flags only, since the Duck's words load with the typed screen, and it never touches the no-hints bonus. Version 2.2 (stage 5, Task 10 fix): askDuck may carry the code the asked-about run was sent with, and the typed fight keeps it beside duckAsked, so a reload that replays the ask shows the same note; an ask with no code, as an older log holds, still spends the duck and shows no note.
+ * Decision: The reducer is pure. It never reads the clock, storage or the Python runner; callers pass seeds, times and runner results in actions, and every random choice comes from a fork of the run's seed (room:<id> for a room's fight and offers, room:<id>:turn:<n> for each End turn), so a run replays exactly. An action that does not fit the current screen returns the same state object, so a double tap does nothing. A tutorial typed room is a note from the senior dev, not a bug, so solving it goes straight back to the map with no report or pay; finishing the tutorial proves tiers 1, 2 and 3 at the end. fightAfterTurn gives the fight screen the same after-turn fight the reducer will make, so it can play the turn out before the screen changes. Continue run is the app's job (it replays the stored run log), so the flow itself ignores it. A shuffled run is two floors long: Continue from the Logic Bomb's report counts floor 1 as cleared and opens the between floors screen (nothing is banked yet, so a run is banked once, at its end), and descend heals 30% of max HP and builds floor 2 from the run's seed forked with floor:2, so it replays exactly. The tutorial stays one floor long and ends at its Logic Bomb. A tough room fights toughen() of its bug, and bugForFight gives the fight screen that same bug, so the words it shows always match the numbers the fight uses. Rewards and the shop pass the run's floor, so floor 2 offers the floor 2 cards while floor 1 offers stay as they were. startRun builds the run with the perks the action carries, never the save's, so a replay builds the same run whatever the save owns later; the tutorial never takes perks. buyPerk is handled here only between runs (the title, or a run that has ended): mid-run it is refused with a note, and the app refuses it too while a run is saved for Continue, which only the app can see. The Repo is a screen of its own: it opens from the title, from the end of a run (which leaves the finished run behind, since it is banked) or from a bug report's concept link (which keeps the run and comes back to the same report), at a tier when one is named; it never opens in the middle of a room, and opening or closing it changes nothing but the screen, so it is never logged and a reload there resumes where the run was. passRoom is Pass on this room: on a typed screen it clears the whole room (every challenge in it, so all three Hydra heads at once) for moving on with no Bug Bounty, bonuses, proof, card offers or HP lost, and marks the run as having passed a typed room. A passed boss still moves on (between floors on floor 1 of a shuffled run, the run end as won otherwise) but is not a floor cleared, and a tutorial with a pass proves nothing. The reducer never asks whether Python can run here, so a logged pass replays to the same run on any browser; only the typed screen limits the button to a browser that can't run Python. Version 1.8 (stage 5): the proved tiers come from the words-free CHALLENGE_RULES table, so the reducer carries no challenge prompts, hints or answers into the first screen. Version 1.9 (stage 5, Task 7): The Repo opens at any of the seven concept tiers, so a floor 3 report's concept link lands on the tier 7 card. Version 2.0 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report counts floor 2 and opens the between floors screen again, and descend goes down one floor at a time, building floor 3 from the run's seed forked with floor:3 the way floor 2 uses floor:2, so floors 1 and 2 replay exactly as before. Only the last floor's boss (the Memory Leak) ends the run won, with three floors cleared; a passed Hydra walks down like a passed Logic Bomb, and a passed Memory Leak ends the run won without counting floor 3. bossPassed tells the between floors screen whether the boss behind it was passed or beaten, which floorsCleared alone can't say once floor 1 may have been passed; it is false everywhere else. Version 2.1 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one free duck and a shuffled run with none, so an old run log replays with the same count. The shop sells ducks (a full desk changes nothing, since the shop shows its own note in place of Buy), and askDuck spends one only on the typed screen after a failed run that isn't a timeout or a blocked import, once per run; it handles counts and flags only, since the Duck's words load with the typed screen, and it never touches the no-hints bonus. Version 2.2 (stage 5, Task 10 fix): askDuck may carry the code the asked-about run was sent with, and the typed fight keeps it beside duckAsked, so a reload that replays the ask shows the same note; an ask with no code, as an older log holds, still spends the duck and shows no note. Version 2.3 (stage 6, Task 1): startRun and startTutorial pass the rules marker they carry to the run, which fixes the full hint's price when it starts (free on Beginner under rules 2), and a hint charges the run's own price and is refused only when the run holds less; a start with no marker, as an older log holds, charges 10, so it replays to the same Bug Bounty. A free full hint still costs the no-hints bonus. Version 2.4 (stage 6, Task 2): walkthroughSeen adds a concept tier to the save's walkthroughsSeen, once and kept sorted, on any screen and without touching the run, since seeing a walkthrough is not a run move; a tier outside 1 to 7, or one already seen, returns the same state, so the save is not written again for nothing. Version 2.5 (stage 6, Task 5): a concept tier is checked against the save's own TOP_TIER, so The Repo, the walkthroughs and the save share one bound. Version 2.6 (stage 6, Task 11): a typed miss that takes the last HP no longer jumps straight to the run end, where the player never saw the round that ended the run. The round stays on screen, lost, with the run's HP at 0 and nothing more to play, hint or pass, and Continue there ends the run lost and banks it, as a card fight's loss does at once. The losing result is logged as it lands, so a reload can't take the miss back: it replays to the same lost round. An older log never holds a typed loss, since the run end clears the log. Version 2.7 (stage 6, Task 11 fix round 1): the count of free ducks the first day starts with is shared with the typed screen, which shows the senior dev's gift note while that duck is still unspent. Version 2.8 (stage 6, Task 11): TUTORIAL_TIERS is exported, so the first day's last bug report names the same tiers the run end proves; the rule itself is unchanged. Version 2.9 (stage 6, Task 11 fix round 1): tiersProvedThisRun gives the tiers the run in hand will add to the save when it ends, the first day's own included on its last report, so the report's concept link and The Repo mid-run can say a card is yours when the run ends rather than how to prove it; it reads the state and changes nothing.
  */
 import { BUGS, toughen } from '../core/bugs.ts'
 import type { AnyBugId, BugDef, BugId } from '../core/bugs.ts'
@@ -20,8 +20,9 @@ import { createRng } from '../core/rng.ts'
 import type { Rng } from '../core/rng.ts'
 import { bankOnEnd, fightReward, healBetweenFloors, newRun, proveTiers, rest } from '../core/run.ts'
 import type { FightBonuses, FightKind, RunState } from '../core/run.ts'
+import { TOP_TIER } from '../core/save.ts'
 import type { SaveData } from '../core/save.ts'
-import { FULL_HINT_COST, applyRound, askDuck, canAskDuck, startTypedFight, typedBonuses, useHint } from '../core/typedFight.ts'
+import { applyRound, askDuck, canAskDuck, startTypedFight, typedBonuses, useHint } from '../core/typedFight.ts'
 import type { TypedFightState } from '../core/typedFight.ts'
 import { CHALLENGE_RULES } from '../challenges/rules.ts'
 import type { GameAction } from './actions.ts'
@@ -38,11 +39,11 @@ export interface RepoView {
 /** The tutorial's fixed seed, so it plays the same for everyone. */
 export const TUTORIAL_SEED = 'first-day'
 
-/** The Rubber Ducks the tutorial gives for free, ready for its first typed room. */
-const TUTORIAL_DUCKS = 1
+/** The Rubber Ducks the tutorial gives for free, ready for its first typed room; the typed screen reads it to tell the free duck is still unspent. */
+export const TUTORIAL_DUCKS = 1
 
 /** Tiers the tutorial proves when it is finished: 1 basics, 2 decisions, 3 loops. */
-const TUTORIAL_TIERS = [1, 2, 3]
+export const TUTORIAL_TIERS = [1, 2, 3]
 
 /** Cards drawn each turn; a turn that starts with fewer in the draw pile reshuffles the discard. */
 const HAND_SIZE = 5
@@ -192,6 +193,24 @@ function endRun(state: GameState, outcome: 'won' | 'lost', bossPassed = false): 
   return { ...state, screen: 'runEnd', run, save, outcome, banked, fight: null, typed: null, offers: [] }
 }
 
+// Tells whether a bug report is in view: on its own screen, or behind The Repo opened from its concept link.
+function reportInView(state: GameState): boolean {
+  return state.report !== null && (state.screen === 'report' || (state.screen === 'repo' && state.repo?.from === 'report'))
+}
+
+// Tells whether the bug report in view is the first day's last: its boss is won, and the run end proves the first day's tiers unless a typed room was passed.
+export function firstDayEndsHere(state: GameState): boolean {
+  return reportInView(state) && state.tutorial && state.run !== null && !state.run.passedTyped && state.roomId === state.floor?.bossId
+}
+
+// Returns the tiers the run in hand has proved so far, as its end will add them to the save: the ones its rooms proved (the report in view's included), and on the first day's last report the first day's own; none once the run is over or with no run.
+export function tiersProvedThisRun(state: GameState): number[] {
+  if (state.run === null || state.screen === 'runEnd') return []
+  const reported = reportInView(state) ? state.report!.provedTiers : []
+  const firstDay = firstDayEndsHere(state) ? TUTORIAL_TIERS : []
+  return [...new Set([...state.run.provedTiers, ...reported, ...firstDay])].sort((a, b) => a - b)
+}
+
 // Handles a won room: pays Bug Bounty, proves the room's typed tiers and shows the bug report with the bonuses that paid, or for a tutorial note goes straight back to the map.
 function winRoom(state: GameState, bonuses: FightBonuses): GameState {
   const room = currentRoom(state)!
@@ -222,24 +241,23 @@ function fightEndTurn(state: GameState): GameState {
   return next
 }
 
-// Applies a typed round's result, keeps the run's HP in step, and moves on if the room was won or the player fell.
+// Applies a typed round's result and keeps the run's HP in step; a won room moves on, and a miss that takes the last HP stays on the round with the fight lost until Continue.
 function typedResult(state: GameState, action: Extract<GameAction, { type: 'typedResult' }>): GameState {
   const { state: typed } = applyRound(state.typed!, action.result, action.nowMs)
   if (typed === state.typed) return state
   const next: GameState = { ...state, typed, run: { ...state.run!, hp: typed.playerHp }, notes: [] }
   if (typed.status === 'won') return winRoom(next, typedBonuses(typed))
-  if (typed.status === 'lost') return endRun(next, 'lost')
   return next
 }
 
-// Opens a hint; the full hint costs Bug Bounty once and is refused with a note when the player is short.
+// Opens a hint; the full hint costs the run's own price once (nothing on a new Beginner run) and is refused with a note when the player is short.
 function hint(state: GameState, kind: 'syntax' | 'full'): GameState {
   const typed = state.typed!
   const run = state.run!
   if (typed.hints[kind]) return { ...state, notes: [] }
   if (kind === 'syntax') return { ...state, typed: useHint(typed, 'syntax'), notes: [] }
-  if (run.bounty < FULL_HINT_COST) return { ...state, notes: ['notEnoughBounty'] }
-  return { ...state, typed: useHint(typed, 'full'), run: { ...run, bounty: run.bounty - FULL_HINT_COST }, notes: [] }
+  if (run.bounty < run.fullHintCost) return { ...state, notes: ['notEnoughBounty'] }
+  return { ...state, typed: useHint(typed, 'full'), run: { ...run, bounty: run.bounty - run.fullHintCost }, notes: [] }
 }
 
 // Spends one Rubber Duck on the typed round's latest failed run and keeps the code it was sent with, if given; anything else (no duck, already asked, no failed run) returns the same state.
@@ -327,17 +345,14 @@ function perk(state: GameState, id: PerkId): GameState {
   return { ...state, notes: [result.reason === 'run_in_progress' ? 'perksAfterRun' : 'notEnoughBounty'] }
 }
 
-/** The highest concept tier: floor 3's tier 7 (recursion, comprehensions and with). */
-const TOP_TIER = 7
-
-// Keeps a tier The Repo is asked to open at only when it is one of the seven concept tiers.
-function repoTier(tier: number | undefined): number | null {
+// Keeps a tier (one The Repo is asked to open at, or a walkthrough seen) only when it is one of the seven concept tiers.
+function conceptTier(tier: number | undefined): number | null {
   return tier !== undefined && Number.isInteger(tier) && tier >= 1 && tier <= TOP_TIER ? tier : null
 }
 
 // Opens The Repo: from the title, from the end of a run (leaving the banked run behind, so Back goes to the title), or from a bug report (keeping the run, so Back returns to it).
 function openRepo(state: GameState, tier: number | undefined): GameState {
-  const at = repoTier(tier)
+  const at = conceptTier(tier)
   if (state.screen === 'title' || state.screen === 'report') {
     return { ...state, screen: 'repo', repo: { tier: at, from: state.screen }, notes: [] }
   }
@@ -351,9 +366,18 @@ function closeRepo(state: GameState): GameState {
   return { ...state, screen: state.repo.from, repo: null, notes: [] }
 }
 
-// Answers Continue on each screen that has one; anywhere else it does nothing.
+// Remembers in the save that a concept tier's walkthrough has shown, keeping the list sorted; a tier outside 1 to 7 or one already seen changes nothing.
+function walkthroughSeen(state: GameState, tier: number): GameState {
+  const at = conceptTier(tier)
+  if (at === null || state.save.walkthroughsSeen.includes(at)) return state
+  const walkthroughsSeen = [...state.save.walkthroughsSeen, at].sort((a, b) => a - b)
+  return { ...state, save: { ...state.save, walkthroughsSeen } }
+}
+
+// Answers Continue on each screen that has one, a lost typed round's ending the run; anywhere else it does nothing.
 function continueOn(state: GameState): GameState {
   if (state.screen === 'report') return continueFromReport(state)
+  if (state.screen === 'typed' && state.typed?.status === 'lost') return endRun(state, 'lost')
   if (state.screen === 'runEnd') return initialGame(state.save, state.saveFailed)
   if (state.screen === 'shop' || state.screen === 'rest') return { ...state, screen: 'map', offers: [], notes: [] }
   return state
@@ -363,10 +387,10 @@ function continueOn(state: GameState): GameState {
 export function gameReducer(state: GameState, action: GameAction): GameState {
   switch (action.type) {
     case 'startTutorial':
-      return state.screen === 'title' ? beginRun(state, { ...newRun(TUTORIAL_SEED, 'beginner'), ducks: TUTORIAL_DUCKS }, tutorialFloor(), true) : state
+      return state.screen === 'title' ? beginRun(state, { ...newRun(TUTORIAL_SEED, 'beginner', [], action.rules), ducks: TUTORIAL_DUCKS }, tutorialFloor(), true) : state
     case 'startRun': {
       if (state.screen !== 'title') return state
-      const run = newRun(action.seed, action.difficulty, action.perks ?? [])
+      const run = newRun(action.seed, action.difficulty, action.perks ?? [], action.rules)
       return beginRun(state, run, generateFloor(createRng(action.seed).fork('floor'), { rooms: 8 }), false)
     }
     case 'enterRoom':
@@ -418,5 +442,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return openRepo(state, action.tier)
     case 'closeRepo':
       return closeRepo(state)
+    case 'walkthroughSeen':
+      return walkthroughSeen(state, action.tier)
   }
 }

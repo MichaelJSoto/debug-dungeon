@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 2.1
+ * Date: 2026-12-21
+ * Version: 2.6
  * Intent: Checks the game flow from the title to the end of a run: entering rooms, card fights, typed rounds, reports, rewards, the shop, rest, the walk down between floors, floor 2 and the Hydra, floor 3 and the Memory Leak, banking, settings, the perks a run starts with and buying them, and passing a typed room in a browser that can't run Python.
- * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts. Version 1.9 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one and a shuffled run with none, the shop sells them up to three, askDuck spends one only after a failed run that isn't a timeout or a blocked import and only once per run, never touching the no-hints bonus, and ducks never reach the bank or the save. Version 2.0 (stage 5, Task 10 fix): an ask carries the code its run was sent with and the typed fight keeps it, an ask with no code (an older log's) still spends its duck and keeps no code, and the next result clears it. Version 2.1 (stage 5, Task 12 fix round 1): floor 3's tuned numbers: the Leak's misses cost 4, 5, 6, and floor 3's Imp and Rats are fought at floor 2 strength.
+ * Decision: The flow is one pure reducer, so whole runs are played here in Node with scripted actions: card fights by the shared greedy player, typed rounds by hand-built passing or failing results. Version 1.5 (stage 5): the reducer reads only the words-free rules table, so the challenge words stay out of the first screen; a test reads the source to hold that. Version 1.6 (stage 5, Task 7): The Repo opens at tier 7, so a floor 3 report's concept link lands on the Deeper card; 8 is refused. Version 1.7 (stage 5, Task 8): a shuffled run is three floors long. Continue from the Hydra's report opens the between floors screen with floor 2 counted, descend builds floor 3 from the run's seed forked with floor:3, and beating the Memory Leak ends the run won with three floors cleared; a passed Hydra or Memory Leak moves on without counting its floor, and the between floors screen knows whether the boss behind it was passed. Version 1.8: the three-floor run's seed carries a note that it was picked for this simple player, and that balance across seeds lives in balance.test.ts. Version 1.9 (stage 5, Task 9): the Rubber Duck. The tutorial starts with one and a shuffled run with none, the shop sells them up to three, askDuck spends one only after a failed run that isn't a timeout or a blocked import and only once per run, never touching the no-hints bonus, and ducks never reach the bank or the save. Version 2.0 (stage 5, Task 10 fix): an ask carries the code its run was sent with and the typed fight keeps it, an ask with no code (an older log's) still spends its duck and keeps no code, and the next result clears it. Version 2.1 (stage 5, Task 12 fix round 1): floor 3's tuned numbers: the Leak's misses cost 4, 5, 6, and floor 3's Imp and Rats are fought at floor 2 strength. Version 2.2 (stage 6, Task 1): a new Beginner run (started with the rules marker) opens the full hint for nothing, even with no Bug Bounty, and still loses the no-hints bonus; Student pays 10; a start with no marker, as an older log holds, pays 10 on Beginner; and the first day's full hint is free with rules 2 and costs 10 without. Version 2.3 (stage 6, Task 2): walkthroughSeen adds a concept tier to the save's walkthroughsSeen once, kept sorted, on any screen and mid-run without touching the run; a tier outside 1 to 7 or one already seen returns the same state, and the list outlives the run's end. Version 2.4 (stage 6, Task 10): every floor 3 typed room, its elite as well as the Memory Leak, charges a miss its missCost in HP, the guard the balance player's floor 3 misses lean on. Version 2.5 (stage 6, Task 11): a typed miss that takes the last HP holds the round, lost, at HP 0 with nothing more to play, hint or pass, and Continue then ends the run, so every typed loss here sends Continue after it. Version 2.6 (stage 6, Task 11 fix round 1): tiersProvedThisRun gives the run's own tiers mid-run, adds the first day's on its last report and in The Repo opened from it, leaves them out after a passed typed room, and gives none once the run is over.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -17,11 +17,13 @@ import { BUGS, toughen } from '../../src/core/bugs.ts'
 import type { BugId } from '../../src/core/bugs.ts'
 import { generateFloor } from '../../src/core/floor.ts'
 import { createRng } from '../../src/core/rng.ts'
-import { TUTORIAL_SEED, bugForFight, fightAfterTurn, gameReducer, initialGame, reachable } from '../../src/game/flow.ts'
+import { TUTORIAL_SEED, bugForFight, fightAfterTurn, gameReducer, initialGame, reachable, tiersProvedThisRun } from '../../src/game/flow.ts'
 import type { GameState } from '../../src/game/flow.ts'
+import { RULES_VERSION } from '../../src/game/actions.ts'
 import type { GameAction } from '../../src/game/actions.ts'
 import { greedyPlays } from '../support/greedyPlayer.ts'
 import { cardFace } from '../../src/core/cardText.ts'
+import { missCost } from '../../src/core/typedFight.ts'
 
 const TURN_LIMIT = 40
 
@@ -247,10 +249,19 @@ test('winningFloor1BossInAShuffledRunGoesBetweenFloors', () => {
   expect(send(s, { type: 'rest' })).toBe(s)
 })
 
-// Checks a fatal wrong answer ends the run lost and banks half of the Bug Bounty on Beginner.
-test('losing at 0 HP ends the run lost and banks 50% on Beginner', () => {
+// Checks a fatal wrong answer holds the typed round on its result with the run's HP at 0, where nothing more can be played or bought, and Continue then ends the run lost and banks half of the Bug Bounty on Beginner.
+test('losing at 0 HP holds the round on its result, then Continue ends the run lost and banks 50% on Beginner', () => {
   let s = send(beforeBoss('flow-lose', { hp: 5, bounty: 21 }), { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
   s = send(s, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  expect(s.screen).toBe('typed')
+  expect(s.typed!.status).toBe('lost')
+  expect(s.typed!.last!.status).toBe('failed')
+  expect(s.run!.hp).toBe(0)
+  expect(s.save.bankedBounty).toBe(0)
+  expect(send(s, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 2000 })).toBe(s)
+  expect(send(s, { type: 'useHint', kind: 'full' })).toBe(s)
+  expect(send(s, { type: 'passRoom' })).toBe(s)
+  s = send(s, { type: 'continue' })
   expect(s.screen).toBe('runEnd')
   expect(s.outcome).toBe('lost')
   expect(s.run!.hp).toBe(0)
@@ -263,7 +274,7 @@ test('losing at 0 HP ends the run lost and banks 50% on Beginner', () => {
 // Checks pressing Continue again after the run ended never banks a second time.
 test('run end adds to save.bankedBounty once even if continue is sent twice', () => {
   let s = send(beforeBoss('flow-twice', { hp: 5, bounty: 10 }), { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
-  s = send(s, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  s = send(s, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 }, { type: 'continue' })
   expect(s.screen).toBe('runEnd')
   const banked = s.save.bankedBounty
   expect(banked).toBeGreaterThan(0)
@@ -299,6 +310,65 @@ test('a full hint with 10 Bug Bounty costs 10 and the syntax hint is free', () =
   expect(s.typed!.hints.full).toBe(true)
   expect(s.run!.bounty).toBe(0)
   expect(s.notes).toEqual([])
+})
+
+// Starts a seeded run on a difficulty, with or without the rules marker, and stands it in the floor 1 boss room with the Bug Bounty given.
+function bossWithRules(difficulty: 'beginner' | 'student', rules: number | undefined, bounty: number): GameState {
+  const start: GameAction = rules === undefined ? { type: 'startRun', seed: 'flow-free-hint', difficulty } : { type: 'startRun', seed: 'flow-free-hint', difficulty, rules }
+  const s = send(initialGame(freshSave(), false), start)
+  const standing = { ...s, roomId: 'r3a', visited: ['start', 'r1a', 'r2a', 'r3a'], run: { ...s.run!, bounty } }
+  return send(standing, { type: 'enterRoom', roomId: 'boss' })
+}
+
+// Checks a new Beginner run opens the full hint for no Bug Bounty, even with none to spend, and the hint still costs the no-hints bonus.
+test('full hint is free on a new Beginner run and still costs the no-hints bonus', () => {
+  const s = send(bossWithRules('beginner', RULES_VERSION, 0), { type: 'useHint', kind: 'full' })
+  expect(s.typed!.hints.full).toBe(true)
+  expect(s.run!.bounty).toBe(0)
+  expect(s.notes).toEqual([])
+  expect(s.typed!.cleanSoFar.noHints).toBe(false)
+  const rich = send(bossWithRules('beginner', RULES_VERSION, 25), { type: 'useHint', kind: 'full' })
+  expect(rich.run!.bounty).toBe(25)
+})
+
+// Checks Student pays 10 for the full hint on a new run, and is still refused when short.
+test('full hint still costs 10 on Student', () => {
+  const s = send(bossWithRules('student', RULES_VERSION, 10), { type: 'useHint', kind: 'full' })
+  expect(s.typed!.hints.full).toBe(true)
+  expect(s.run!.bounty).toBe(0)
+  const short = send(bossWithRules('student', RULES_VERSION, 9), { type: 'useHint', kind: 'full' })
+  expect(short.notes).toEqual(['notEnoughBounty'])
+  expect(short.typed!.hints.full).toBe(false)
+})
+
+// Checks a startRun with no rules marker, as every log from before stage 6 holds, charges the old price of 10 on Beginner.
+test('a startRun with no rules charges 10 on Beginner', () => {
+  const s = send(bossWithRules('beginner', undefined, 10), { type: 'useHint', kind: 'full' })
+  expect(s.typed!.hints.full).toBe(true)
+  expect(s.run!.bounty).toBe(0)
+  const short = send(bossWithRules('beginner', undefined, 9), { type: 'useHint', kind: 'full' })
+  expect(short.notes).toEqual(['notEnoughBounty'])
+  expect(short.run!.bounty).toBe(9)
+})
+
+// Checks the first day's full hint is free when the tutorial starts with the rules marker, and costs 10 when it starts without one.
+test("the first day's full hint is free with rules 2 and costs 10 without", () => {
+  // Starts the first day and stands it in its first typed room with the Bug Bounty given.
+  const firstNote = (start: GameAction, bounty: number): GameState => {
+    const s = send(initialGame(freshSave(), false), start)
+    const standing = { ...s, roomId: 'tut-moth', visited: ['tut-moth'], run: { ...s.run!, bounty } }
+    return send(standing, { type: 'enterRoom', roomId: 'tut-t1' })
+  }
+  const free = send(firstNote({ type: 'startTutorial', rules: 2 }, 0), { type: 'useHint', kind: 'full' })
+  expect(free.screen).toBe('typed')
+  expect(free.typed!.hints.full).toBe(true)
+  expect(free.run!.bounty).toBe(0)
+  expect(free.typed!.cleanSoFar.noHints).toBe(false)
+  const refused = send(firstNote({ type: 'startTutorial' }, 0), { type: 'useHint', kind: 'full' })
+  expect(refused.notes).toEqual(['notEnoughBounty'])
+  const paid = send(firstNote({ type: 'startTutorial' }, 10), { type: 'useHint', kind: 'full' })
+  expect(paid.typed!.hints.full).toBe(true)
+  expect(paid.run!.bounty).toBe(0)
 })
 
 // Checks a turn whose draw shuffled the discard pile back in says so, and only for that turn.
@@ -514,6 +584,23 @@ test('the leak fight charges its rising miss cost', () => {
   expect(s.typed!.misses).toBe(3)
 })
 
+// Checks every floor 3 typed room charges a miss: its elite and the Memory Leak each lower the run's HP by the fight's missCost, the guard the balance player's floor 3 misses lean on.
+test('floor 3 typed misses cost HP', () => {
+  const floor3 = onFloor3('flow-floor3-miss', { hp: 40 })
+  const typedIds = floor3.floor!.rooms.filter((r) => r.kind === 'elite' || r.kind === 'boss').map((r) => r.id)
+  expect(typedIds).toContain('f3-boss')
+  expect(typedIds.length).toBeGreaterThan(1)
+  for (const roomId of typedIds) {
+    const rooms = floor3.floor!.rooms.map((r) => (r.id === 'f3-start' ? { ...r, next: [roomId] } : r))
+    let s = send({ ...floor3, floor: { ...floor3.floor!, rooms }, roomId: 'f3-start', visited: ['f3-start'] }, { type: 'enterRoom', roomId }, { type: 'typedStart', nowMs: 0 })
+    expect(s.screen).toBe('typed')
+    const cost = missCost(s.typed!)
+    expect(cost).toBeGreaterThan(0)
+    s = send(s, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES[s.typed!.challengeIds[0]]), nowMs: 1000 })
+    expect(s.run!.hp).toBe(40 - cost)
+  }
+})
+
 // Checks floor 3 fights the plan's bugs as they are: floor 2's Imp and Rats at floor 2 strength, and the Ogre and the Heisenbug unchanged.
 test('floor 3 rooms fight their plan, every bug as it is', () => {
   for (const [bugId, tough] of [['indentationImp', false], ['raceConditionRats', false], ['stackOverflowOgre', false], ['heisenbug', false]] as [BugId, boolean][]) {
@@ -636,12 +723,12 @@ test('a Warm cache run banks only what the run earned', () => {
   const start = send(initialGame(freshSave(), false), { type: 'startRun', seed: 'warm-bank', difficulty: 'beginner', perks: ['warmCache'] })
   const atBoss = { ...start, roomId: 'r3a', visited: ['start', 'r1a', 'r2a', 'r3a'], run: { ...start.run!, hp: 5 } }
   let s = send(atBoss, { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
-  s = send(s, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  s = send(s, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 }, { type: 'continue' })
   expect(s.screen).toBe('runEnd')
   expect(s.banked).toBe(0)
   expect(s.save.bankedBounty).toBe(0)
   let e = send({ ...atBoss, run: { ...atBoss.run!, bounty: 35 } }, { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
-  e = send(e, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  e = send(e, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 }, { type: 'continue' })
   expect(e.banked).toBe(10)
 })
 
@@ -654,7 +741,7 @@ test('buyPerk on the title or after a run spends the bank and records the perk',
   expect(bought.screen).toBe('title')
   expect(title.save.bankedBounty).toBe(100)
   let ended = send(beforeBoss('perk-end', { hp: 5 }), { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
-  ended = send(ended, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  ended = send(ended, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 }, { type: 'continue' })
   expect(ended.screen).toBe('runEnd')
   const afterEnd = send({ ...ended, save: { ...ended.save, bankedBounty: 60 } }, { type: 'buyPerk', perk: 'extraRam' })
   expect(afterEnd.save).toMatchObject({ bankedBounty: 0, perks: ['extraRam'] })
@@ -710,7 +797,7 @@ test('openRepo from a report keeps the run and closeRepo returns to it', () => {
 // Checks The Repo from the run end leaves the finished run behind, keeps what it banked, and Back goes to the title.
 test('openRepo from the run end leaves the finished run behind', () => {
   let ended = send(beforeBoss('repo-end', { hp: 5, bounty: 40 }), { type: 'enterRoom', roomId: 'boss' }, { type: 'typedStart', nowMs: 0 })
-  ended = send(ended, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+  ended = send(ended, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 }, { type: 'continue' })
   expect(ended.screen).toBe('runEnd')
   const repo = send(ended, { type: 'openRepo' })
   expect(repo).toMatchObject({ screen: 'repo', run: null, floor: null, repo: { tier: null, from: 'title' } })
@@ -973,7 +1060,7 @@ test('the shop sells ducks up to three', () => {
 test('ducksDoNotBank', () => {
   const end = (ducks: number) => {
     const s = beforeBoss('flow-duck-bank', { bounty: 40, ducks })
-    return send({ ...s, run: { ...s.run!, hp: 1 } }, { type: 'enterRoom', roomId: 'boss' }, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 })
+    return send({ ...s, run: { ...s.run!, hp: 1 } }, { type: 'enterRoom', roomId: 'boss' }, { type: 'typedResult', result: failFor(PYTHON_CHALLENGES['bomb-1']), nowMs: 1000 }, { type: 'continue' })
   }
   const none = end(0)
   const three = end(3)
@@ -997,4 +1084,43 @@ test('askDuckKeepsItsCode', () => {
   expect(s.run!.ducks).toBe(0)
   expect(s.typed!.duckAsked).toBe(true)
   expect(s.typed!.duckCode).toBeUndefined()
+})
+
+// Checks walkthroughSeen adds a tier to the save once and keeps the list sorted, mid-run without touching the run, and that the list outlives the run's end.
+test('walkthroughSeen adds once, sorted', () => {
+  const title = initialGame(freshSave(), false)
+  const one = send(title, { type: 'walkthroughSeen', tier: 5 })
+  expect(one.save.walkthroughsSeen).toEqual([5])
+  expect(one.screen).toBe('title')
+  const two = send(one, { type: 'walkthroughSeen', tier: 2 }, { type: 'walkthroughSeen', tier: 7 })
+  expect(two.save.walkthroughsSeen).toEqual([2, 5, 7])
+  expect(send(two, { type: 'walkthroughSeen', tier: 5 })).toBe(two)
+  expect(title.save.walkthroughsSeen).toEqual([])
+  const run = send(title, { type: 'startRun', seed: 'flow-walkthrough', difficulty: 'beginner', rules: RULES_VERSION })
+  const seen = send(run, { type: 'walkthroughSeen', tier: 4 })
+  expect(seen.save.walkthroughsSeen).toEqual([4])
+  expect(seen.run).toBe(run.run)
+  expect(seen.screen).toBe(run.screen)
+  expect(send(seen, { type: 'toTitle' }).save.walkthroughsSeen).toEqual([4])
+})
+
+// Checks a tier outside 1 to 7, or one that is not a whole number, changes nothing.
+test('walkthroughSeen ignores a tier outside 1 to 7', () => {
+  const title = initialGame(freshSave(), false)
+  for (const tier of [0, 8, -1, 2.5, Number.NaN]) {
+    expect(send(title, { type: 'walkthroughSeen', tier })).toBe(title)
+  }
+})
+
+// Checks the tiers the run in hand has proved, as its end will bank them: the run's own list mid-run, the first day's tiers once its boss's report (or The Repo opened from it) is on screen, and nothing once the run is over.
+test('tiersProvedThisRun counts what the run end will bank', () => {
+  const day = send(initialGame(freshSave(), false), { type: 'startTutorial' })
+  const inBossRoom: GameState = { ...day, roomId: day.floor!.bossId, run: { ...day.run!, provedTiers: [2] } }
+  expect(tiersProvedThisRun({ ...inBossRoom, screen: 'typed' })).toEqual([2])
+  const bossReport: GameState = { ...inBossRoom, screen: 'report', report: { bugId: 'logicBomb', bounty: 30, provedTiers: [2, 3], bonuses: [] } }
+  expect(tiersProvedThisRun(bossReport)).toEqual([1, 2, 3])
+  expect(tiersProvedThisRun(send(bossReport, { type: 'openRepo', tier: 2 }))).toEqual([1, 2, 3])
+  expect(tiersProvedThisRun({ ...bossReport, run: { ...bossReport.run!, passedTyped: true } })).toEqual([2, 3])
+  expect(tiersProvedThisRun({ ...bossReport, screen: 'runEnd' })).toEqual([])
+  expect(tiersProvedThisRun(initialGame(freshSave(), false))).toEqual([])
 })

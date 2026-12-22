@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.0
+ * Date: 2026-12-21
+ * Version: 1.1
  * Intent: Scope Creep's floor 2 elite typed round: a function that works only with what it is given and hands its answer back.
- * Decision: One challenge, tier 5 (functions), with a noGlobal check. The global wrong answer gets every value right, so only the behavior check catches it, which is the lesson. Python refuses global on a name that is also a parameter, so that wrong answer names its parameter start and keeps size as the outside name it reaches.
+ * Decision: One challenge, tier 5 (functions), with a noGlobal check. The global wrong answer gets every value right, so only the behavior check catches it, which is the lesson. Python refuses global on a name that is also a parameter, so that wrong answer names its parameter start and keeps size as the outside name it reaches. Version 1.1 (stage 6, Task 11): the hints mark their code with backticks, which the typed screen draws as code, so an expression is never set as prose or wrapped in the middle; the words are otherwise unchanged.
  */
 import type { Challenge } from '../types.ts'
 
@@ -37,7 +37,7 @@ export const CREEP_CHALLENGES: Record<string, Challenge> = {
     ],
     hints: {
       syntax: 'A function gets what it needs through its parameters and hands its answer back with return.',
-      full: 'Add step to size and return the result. Leave global and nonlocal out: everything grow needs comes in as size and step.',
+      full: 'Add `step` to `size` and return the result. Leave `global` and `nonlocal` out: everything `grow` needs comes in as `size` and `step`.',
     },
     damageOnFail: CREEP_DAMAGE,
   },

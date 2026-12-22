@@ -1,15 +1,15 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.7
+ * Date: 2026-12-21
+ * Version: 2.0
  * Intent: Checks the sandboxed Python runner's walls in Node, and the behavior checks through it (usesTry, noGlobal, callsFunction by any load of the callee's name outside nested defs and lambdas, usesLoop counting comprehensions, and a check's why line carried into the result): a passing round, the loop timeout and interrupt, the hang that needs the spare, blocked modules, no route through gc to the Pyodide API, an interrupt that keeps working after each of the named attack rounds (and the terminate path for a finalizer chain the reset does not stop), no network, and fresh state after the listed tampering rounds.
- * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes. Version 1.4 (stage 5): bottomless recursion is a RecursionError on the same worker (and a round that raises the limit itself and overflows the stack costs only that round), files a round writes in /scratch, /tmp, the home folder or anywhere else outside /lib never reach the next round, even after the round tampers with those folders, and a value test's files are written for the player's code to open; rounds with a made-up challenge go straight to a worker thread, since the runner only knows the real challenges. Version 1.5 (stage 5 fix round 1): bottomless recursion through C (a generator inside sum) is a RecursionError on the same worker too, and a file and a folder a round adds under /lib are gone the next round. Version 1.6 (stage 5, Task 12): the stack overflow backstop test keeps its threads' printed output, since a real stack overflow makes Pyodide print its fatal error line; the test checks that line came and passes any other output on, so the suite's output stays clean without hiding anything unexpected. Version 1.7 (stage 5, final fix): the stack overflow round's comment sits above its own constant again, and the two /lib rounds each have a comment of their own.
+ * Decision: The real runner drives real Pyodide in real worker threads with a SharedArrayBuffer interrupt, so only the browser's own Worker wrapper is left to the Playwright suite; the gc rounds walk the whole object graph themselves instead of trusting a list of known routes. Version 1.4 (stage 5): bottomless recursion is a RecursionError on the same worker (and a round that raises the limit itself and overflows the stack costs only that round), files a round writes in /scratch, /tmp, the home folder or anywhere else outside /lib never reach the next round, even after the round tampers with those folders, and a value test's files are written for the player's code to open; rounds with a made-up challenge go straight to a worker thread, since the runner only knows the real challenges. Version 1.5 (stage 5 fix round 1): bottomless recursion through C (a generator inside sum) is a RecursionError on the same worker too, and a file and a folder a round adds under /lib are gone the next round. Version 1.6 (stage 5, Task 12): the stack overflow backstop test keeps its threads' printed output, since a real stack overflow makes Pyodide print its fatal error line; the test checks that line came and passes any other output on, so the suite's output stays clean without hiding anything unexpected. Version 1.7 (stage 5, final fix): the stack overflow round's comment sits above its own constant again, and the two /lib rounds each have a comment of their own. Version 1.8 (stage 6, Task 6): a made-up printed-output round whose two tests write log.txt with different text stops with the file clash error and its plain line before the program runs, the same text written twice runs as usual, and an exception the player names FileClash keeps the usual line. Version 1.9 (stage 6, Task 9): every run of code gets a fresh Python, as the game now runs. A standard library file one run rewrites (Pyodide's whole standard library archive, with a changed colorsys in it) is untouched in the next run, and builtins one run replaces are gone in the next. The checks of the reset inside a worker (the tampering rounds, the interrupt after each attack, recursion on the same worker, the file reset) keep one worker for every round through reuseWorker, so they still prove that second wall by itself, and one of them shows the limit the fresh worker closes: on one worker the reset alone keeps the rewritten archive. Another documents the limit a fresh worker can't close: a run that rewrites json.dumps reports its own round as passed, and the next run is checked as usual. The counts of workers made now include the new spare each answer starts. Version 2.0 (stage 6, final review): the stack overflow backstop test also drops the rest of Pyodide's expected fatal error block (its cause line, the RangeError, the wasm frames, pyodide_fatal_error and the closing brace), so the suite's output stays clean, while any other line the threads print is still passed on.
  */
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Worker } from 'node:worker_threads'
 import { createPythonRunner } from '../../src/runner/pythonRunner.ts'
 import type { PythonRunner, RunnerWorker } from '../../src/runner/pythonRunner.ts'
-import { BLOCKED_MESSAGE, TIMEOUT_MESSAGE } from '../../src/runner/messages.ts'
+import { BLOCKED_MESSAGE, FILE_CLASH_ERROR, FILE_CLASH_MESSAGE, TIMEOUT_MESSAGE } from '../../src/runner/messages.ts'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
 import { PLAYER_RECURSION_LIMIT } from '../../src/runner/sandboxCore.ts'
 import type { WorkerReply } from '../../src/runner/sandboxCore.ts'
@@ -239,12 +239,13 @@ function threadWorker(output?: string[]): RunnerWorker {
 let runner: PythonRunner | null = null
 let workersMade = 0
 
-// Starts a runner on worker threads with short limits (or the given ones) and counts how many workers it asks for; given a list, the threads' printed output is kept there.
-async function startRunner(timeoutMs = TIMEOUT_MS, graceMs = GRACE_MS, output?: string[]): Promise<PythonRunner> {
+// Starts a runner on worker threads with short limits (or the given ones) and counts how many workers it asks for; given a list, the threads' printed output is kept there. Every round gets a fresh worker, as in the game, unless reuseWorker is set.
+async function startRunner(timeoutMs = TIMEOUT_MS, graceMs = GRACE_MS, output?: string[], reuseWorker = false): Promise<PythonRunner> {
   workersMade = 0
   runner = createPythonRunner({
     timeoutMs,
     graceMs,
+    reuseWorker,
     createWorker: () => {
       workersMade += 1
       return threadWorker(output)
@@ -252,6 +253,11 @@ async function startRunner(timeoutMs = TIMEOUT_MS, graceMs = GRACE_MS, output?: 
   })
   await runner.ready
   return runner
+}
+
+// Starts a runner that keeps one worker for every round, so the reset inside a worker (the second wall) is what stands between rounds.
+async function oneWorker(timeoutMs = TIMEOUT_MS, graceMs = GRACE_MS): Promise<PythonRunner> {
+  return startRunner(timeoutMs, graceMs, undefined, true)
 }
 
 // Shuts down the runner after each test so no thread outlives it.
@@ -269,7 +275,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     expect(result.stdout).toBe('1\n2\n3\n4\n5\n')
   })
 
-  // Checks that an endless loop ends by interrupt as a timeout, well before the grace runs out, and the same worker runs the next round.
+  // Checks that an endless loop ends by interrupt as a timeout, well before the grace runs out, and the next round runs on the spare while a new spare starts.
   test('while True: pass times out by interrupt and the next run works', async () => {
     const r = await startRunner()
     const start = performance.now()
@@ -279,7 +285,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     expect(result.error).toEqual({ name: 'Timeout', line: null, message: TIMEOUT_MESSAGE, plain: TIMEOUT_MESSAGE })
     expect(ms).toBeLessThan(TIMEOUT_MS + GRACE_MS)
     expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
-    expect(workersMade).toBe(2)
+    expect(workersMade).toBe(4)
   })
 
   // Checks that a printing loop that catches Exception still ends, with its output capped and no hang.
@@ -298,7 +304,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     const code = ['try:', '    while True:', '        pass', 'except KeyboardInterrupt:', '    pass', SPIDER.reference].join('\n')
     expect((await r.run('spider-range', code)).status).toBe('timeout')
     expect((await r.run('spider-range', 'print(1)')).status).toBe('failed')
-    expect(workersMade).toBe(2)
+    expect(workersMade).toBe(4)
   })
 
   // Checks that a loop that swallows the interrupt is terminated after the grace, the warm spare takes over and a new spare starts.
@@ -310,7 +316,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     const next = await r.run('spider-range', SPIDER.reference)
     expect(next.status).toBe('passed')
     expect(performance.now() - start).toBeGreaterThanOrEqual(TIMEOUT_MS + GRACE_MS)
-    expect(workersMade).toBe(3)
+    expect(workersMade).toBe(4)
   })
 
   // Checks that every module on the block list, and its submodules, is refused with the dungeon's message.
@@ -353,7 +359,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
 
   // Checks that a round that reaches for the Pyodide API through gc and the JS bridges, and ignores SIGINT, does not carry that into the next round: the next endless loop still ends by interrupt on the same worker.
   test('a round that reaches for the pyodide api and ignores SIGINT leaves the interrupt working', async () => {
-    const r = await startRunner(WALK_TIMEOUT_MS, LONG_GRACE_MS)
+    const r = await oneWorker(WALK_TIMEOUT_MS, LONG_GRACE_MS)
     const attack = await r.run('spider-range', SWITCH_OFF_INTERRUPT)
     expect(attack.error).toBeUndefined()
     expect(attack.stdout).toMatch(/^calls \d+\n$/)
@@ -364,7 +370,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
 
   // Checks probe (a): a round that breaks the signal module's Python code does not make the next round's reset fail; the next round passes on the same worker.
   test('a round that breaks the signal module leaves the next round working on the same worker', async () => {
-    const r = await startRunner()
+    const r = await oneWorker()
     expect((await r.run('spider-range', BREAKS_SIGNAL_MODULE)).status).toBe('failed')
     expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
     expect((await r.run('spider-range', 'while True:\n    pass')).status).toBe('timeout')
@@ -374,7 +380,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
 
   // Checks that a key whose __hash__ raises, left in builtins by a round, does not make the next reset fail: the next round passes on the same worker.
   test('a hostile dict key left by a round leaves the next round working on the same worker', async () => {
-    const r = await startRunner()
+    const r = await oneWorker()
     expect((await r.run('spider-range', HOSTILE_KEY)).error).toBeUndefined()
     expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
     expect(workersMade).toBe(2)
@@ -382,7 +388,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
 
   // Checks probe (b): a round that disables the signal.signal wrapper and ignores SIGINT through the builtin is undone by the reset; the next endless loop ends by interrupt on the same worker.
   test('a round that disarms signal.signal and ignores SIGINT leaves the interrupt working', async () => {
-    const r = await startRunner(TIMEOUT_MS, LONG_GRACE_MS)
+    const r = await oneWorker(TIMEOUT_MS, LONG_GRACE_MS)
     for (const attack of DISARMS_SIGNAL_WRAPPER) {
       expect((await r.run('spider-range', attack)).error, attack).toBeUndefined()
       expect((await r.run('spider-range', 'while True:\n    pass')).status, attack).toBe('timeout')
@@ -393,7 +399,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
 
   // Checks the audit hook probe: calling sys.addaudithook fails, a search of sys, gc objects and their referents, _imp.create_builtin and importlib.reload finds no copy of it, and the next endless loop ends by interrupt on the same worker.
   test('the audit hook probe finds no addaudithook and the interrupt keeps working', async () => {
-    const r = await startRunner(WALK_TIMEOUT_MS, LONG_GRACE_MS)
+    const r = await oneWorker(WALK_TIMEOUT_MS, LONG_GRACE_MS)
     const direct = await r.run('spider-range', AUDIT_HOOK)
     expect(direct.status).toBe('error')
     expect(direct.error?.name).toBe('AttributeError')
@@ -407,7 +413,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
 
   // Checks that a gc callback or a sys.monitoring tool left by one round is cleared by the reset, and the next round's allocating loop still ends by interrupt on the same worker.
   test('a gc callback or monitoring tool left by a round is cleared and the interrupt keeps working', async () => {
-    const r = await startRunner(TIMEOUT_MS, LONG_GRACE_MS)
+    const r = await oneWorker(TIMEOUT_MS, LONG_GRACE_MS)
     for (const attack of [GC_CALLBACK, MONITORING_TOOL]) {
       expect((await r.run('spider-range', attack)).error, attack).toBeUndefined()
       expect((await r.run('spider-range', ALLOCATING_LOOP)).status, attack).toBe('timeout')
@@ -416,9 +422,9 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     expect(workersMade).toBe(2)
   })
 
-  // Checks the backstop for a route the reset does not close: a self-renewing finalizer chain that ignores SIGINT later makes the loop miss its interrupt, so the worker is terminated after the grace and the spare runs the next round.
+  // Checks the backstop for a route the reset does not close, on one worker: a self-renewing finalizer chain that ignores SIGINT later makes the loop miss its interrupt, so the worker is terminated after the grace and the spare runs the next round. With a fresh worker for every round the chain dies with the round that made it.
   test('a finalizer chain that ignores SIGINT later is stopped by the terminate path', async () => {
-    const r = await startRunner()
+    const r = await oneWorker()
     expect((await r.run('spider-range', FINALIZER_CHAIN)).error).toBeUndefined()
     expect((await r.run('spider-range', ALLOCATING_LOOP)).status).toBe('timeout')
     expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
@@ -436,7 +442,7 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
 
   // Checks that the five rounds listed here, which rewrite builtins, the harness's globals, sys or json.dumps, leave the next round's result unchanged, without a new worker.
   test('the listed tampering rounds do not change the next round', async () => {
-    const r = await startRunner()
+    const r = await oneWorker()
     const tampers = [
       'import builtins\nbuiltins.print = None',
       'import builtins\nbuiltins.print = lambda *a, **k: None\nbuiltins.repr = lambda v: "x"',
@@ -483,6 +489,65 @@ describe('sandboxed runner', { timeout: 60_000 }, () => {
     await expect(running).rejects.toThrow()
     await expect(queued).rejects.toThrow()
     await expect(r.run('spider-range', SPIDER.reference)).rejects.toThrow()
+  })
+})
+
+/** A round that writes a new standard library archive over Pyodide's own, holding only a colorsys that says it was changed; the file reset keeps the old file's name and mode, not its bytes. */
+const REWRITES_STDLIB = [
+  'import io, zipfile',
+  'buf = io.BytesIO()',
+  'with zipfile.ZipFile(buf, "w") as z:',
+  '    z.writestr("colorsys.py", "MARK = \\"changed\\"\\n")',
+  'open("/lib/python314.zip", "wb").write(buf.getvalue())',
+  'print("rewrote")',
+].join('\n')
+
+/** A round that imports colorsys, which nothing imports at boot, so it is read from the standard library archive now, and prints whether it was changed. */
+const LOOKS_AT_STDLIB = 'import colorsys\nprint(getattr(colorsys, "MARK", "clean"))'
+
+/** A round that replaces two builtins for every later caller. */
+const REPLACES_BUILTINS = 'import builtins\nbuiltins.len = lambda value: 42\nbuiltins.sorted = lambda value, **k: ["x"]\nprint("replaced")'
+
+/** A round that uses the two builtins REPLACES_BUILTINS replaced. */
+const USES_BUILTINS = 'print(len([1, 2]), sorted([3, 1, 2]))'
+
+describe('a fresh Python for every run', { timeout: 60_000 }, () => {
+  // Checks that a standard library file one run rewrites is untouched in the next run, which gets a worker that never ran player code.
+  test('a standard library file rewritten in one run is untouched in the next', async () => {
+    const r = await startRunner()
+    const rewrite = await r.run('spider-range', REWRITES_STDLIB)
+    expect(rewrite.error).toBeUndefined()
+    expect(rewrite.stdout).toBe('rewrote\n')
+    const look = await r.run('spider-range', LOOKS_AT_STDLIB)
+    expect(look.error).toBeUndefined()
+    expect(look.stdout).toBe('clean\n')
+    expect(workersMade).toBe(4)
+  })
+
+  // Checks that builtins one run replaces are gone in the next run.
+  test('a replaced builtin in one run is gone in the next', async () => {
+    const r = await startRunner()
+    expect((await r.run('spider-range', REPLACES_BUILTINS)).stdout).toBe('replaced\n')
+    const after = await r.run('spider-range', USES_BUILTINS)
+    expect(after.error).toBeUndefined()
+    expect(after.stdout).toBe('2 [1, 2, 3]\n')
+  })
+
+  // Documents the limit a fresh worker cannot close, since the checks run in the same interpreter as the player's code: a run that rewrites what the harness uses (here json.dumps) can report its own round as passed. Only that run of that player's own game is affected, and the next run's fresh worker never sees it.
+  test('known limit: a run can make its own round report a pass', async () => {
+    const r = await startRunner()
+    const forged = await r.run('spider-range', 'import json\njson.dumps = lambda *a, **k: \'{"status": "passed", "tests": [], "behavior": [], "stdout": ""}\'')
+    expect(forged.status).toBe('passed')
+    expect((await r.run('spider-range', 'print(1)')).status).toBe('failed')
+  })
+
+  // Documents the limit the fresh worker closes: on one worker the reset alone keeps the rewritten archive's bytes, so the next round that imports from it does not get the real colorsys.
+  test('on one worker the reset alone keeps a rewritten standard library file', async () => {
+    const r = await oneWorker()
+    expect((await r.run('spider-range', REWRITES_STDLIB)).stdout).toBe('rewrote\n')
+    const look = await r.run('spider-range', LOOKS_AT_STDLIB)
+    expect(look.stdout).not.toBe('clean\n')
+    expect(workersMade).toBe(2)
   })
 })
 
@@ -681,6 +746,9 @@ const LOOKS_UNDER_LIB = [
 /** The line Pyodide prints when its stack overflows for real, which only the stack overflow backstop test expects. */
 const PYODIDE_FATAL_LINE = 'Pyodide has suffered a fatal error'
 
+/** The rest of the fatal error block Pyodide prints after that line (its cause, the stack overflow, the wasm frames and the error's closing brace), expected in the same test. */
+const PYODIDE_FATAL_BLOCK = /^(The cause of the fatal error was:|RangeError: Maximum call stack size exceeded|\s+at wasm:\/\/|\s*pyodide_fatal_error: true|\}\s*$)/
+
 /** A round that raises the limit itself and recurses through repr, which goes through C on every call and so overflows the WebAssembly stack quickly. */
 const OVERFLOWS_THE_STACK = [
   'import sys',
@@ -705,6 +773,24 @@ const READS_LOG: Challenge = {
   ],
   behaviorChecks: [],
   reference: 'def lines(path):\n    with open(path) as f:\n        return f.read().split("\\n")',
+  wrongAnswers: [],
+  hints: { syntax: '', full: '' },
+  damageOnFail: 1,
+}
+
+/** A made-up printed-output round whose two tests write log.txt with different text before its one program run, so one would overwrite the other. */
+const CLASHING_FILES: Challenge = {
+  id: 'test-clashing-files',
+  tier: 7,
+  bug: 'test',
+  prompt: 'Print the log.',
+  entry: { kind: 'stdout' },
+  valueTests: [
+    { stdout: 'one', files: { 'log.txt': 'one' } },
+    { stdout: 'two', files: { 'log.txt': 'two' } },
+  ],
+  behaviorChecks: [],
+  reference: 'print(open("log.txt").read())',
   wrongAnswers: [],
   hints: { syntax: '', full: '' },
   damageOnFail: 1,
@@ -748,7 +834,7 @@ async function directThread(): Promise<DirectThread> {
 describe('recursion and files', { timeout: 60_000 }, () => {
   // Checks that a missing base case is a normal RecursionError and the same worker passes the next round.
   test('bottomlessRecursionIsARecursionError', async () => {
-    const r = await startRunner()
+    const r = await oneWorker()
     const result = await r.run('spider-range', 'def f():\n    return f()\nf()')
     expect(result.status).toBe('error')
     expect(result.error?.name).toBe('RecursionError')
@@ -759,7 +845,7 @@ describe('recursion and files', { timeout: 60_000 }, () => {
 
   // Checks that bottomless recursion through C (each call goes through sum and a generator) is also a RecursionError and the same worker passes the next round.
   test('bottomless recursion through C is a RecursionError', async () => {
-    const r = await startRunner()
+    const r = await oneWorker()
     const result = await r.run('spider-range', 'def f(n):\n    return sum(f(x) for x in [n])\nf(0)')
     expect(result.status).toBe('error')
     expect(result.error?.name).toBe('RecursionError')
@@ -776,22 +862,25 @@ describe('recursion and files', { timeout: 60_000 }, () => {
     expect(PLAYER_RECURSION_LIMIT).toBeLessThanOrEqual(400)
   })
 
-  // Checks the backstop: a round that raises the limit itself and recurses until the stack overflows costs only that round, and the spare runs the next one. The crashed thread's Pyodide prints its fatal error line, which is expected here, so the test keeps the threads' output, checks that line came, and passes any other output on.
+  // Checks the backstop: a round that raises the limit itself and recurses until the stack overflows costs only that round, and the spare runs the next one. The crashed thread's Pyodide prints its fatal error block, which is expected here, so the test keeps the threads' output, checks the fatal line came, drops the rest of that block, and passes any other output on.
   test('a round that raises the limit and overflows the stack costs only that round', async () => {
     const output: string[] = []
     const r = await startRunner(TIMEOUT_MS, GRACE_MS, output)
     const code = OVERFLOWS_THE_STACK
     await expect(r.run('spider-range', code)).rejects.toThrow()
     expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
-    expect(workersMade).toBe(3)
+    expect(workersMade).toBe(4)
     await vi.waitFor(() => expect(output.join('')).toContain(PYODIDE_FATAL_LINE))
-    const other = output.join('').split('\n').filter((line) => line.trim() !== '' && !line.includes(PYODIDE_FATAL_LINE))
+    const other = output
+      .join('')
+      .split('\n')
+      .filter((line) => line.trim() !== '' && !line.includes(PYODIDE_FATAL_LINE) && !PYODIDE_FATAL_BLOCK.test(line))
     if (other.length > 0) process.stderr.write(`${other.join('\n')}\n`)
   })
 
-  // Checks that files written in the scratch folder, /tmp and the home folder in one round are gone in the next.
+  // Checks that files written in the scratch folder, /tmp and the home folder in one round are gone in the next, on the same worker.
   test('filesDoNotOutliveARound', async () => {
-    const r = await startRunner()
+    const r = await oneWorker()
     const wrote = await r.run('spider-range', WRITES_THREE_FILES)
     expect(wrote.error).toBeUndefined()
     expect(wrote.stdout).toBe('wrote\n')
@@ -800,9 +889,9 @@ describe('recursion and files', { timeout: 60_000 }, () => {
     expect(workersMade).toBe(2)
   })
 
-  // Checks that a file, a folder and a module a round adds under /lib are gone the next round, and the standard library folder is still there.
+  // Checks that a file, a folder and a module a round adds under /lib are gone the next round on the same worker, and the standard library folder is still there.
   test('files added under /lib do not outlive a round', async () => {
-    const r = await startRunner()
+    const r = await oneWorker()
     const stash = await r.run('spider-range', ADDS_UNDER_LIB)
     expect(stash.error).toBeUndefined()
     expect(stash.stdout).toBe('stashed\n')
@@ -813,9 +902,9 @@ describe('recursion and files', { timeout: 60_000 }, () => {
     expect(workersMade).toBe(2)
   })
 
-  // Checks Review Focus 2: a 5 MB file in /tmp is gone the next round, the reset still works, and the round after it is quick.
+  // Checks Review Focus 2 of stage 5: a 5 MB file in /tmp is gone the next round on the same worker, the reset still works, and the round after it is quick.
   test('aHugeTmpFileIsCleared', async () => {
-    const r = await startRunner()
+    const r = await oneWorker()
     const big = await r.run('spider-range', 'with open("/tmp/huge.bin", "wb") as f:\n    f.write(b"x" * 5_000_000)\nprint("big")')
     expect(big.stdout).toBe('big\n')
     const start = performance.now()
@@ -826,9 +915,9 @@ describe('recursion and files', { timeout: 60_000 }, () => {
     expect(workersMade).toBe(2)
   })
 
-  // Checks that locked folders, a home folder swapped for a link to /lib, a new top-level folder and a file in /dev/shm are all put back, the standard library is left alone, and the reset never fails.
+  // Checks that locked folders, a home folder swapped for a link to /lib, a new top-level folder and a file in /dev/shm are all put back on the same worker, the standard library is left alone, and the reset never fails.
   test('folders a round tampers with are put back', async () => {
-    const r = await startRunner()
+    const r = await oneWorker()
     const tamper = await r.run('spider-range', TAMPERS_WITH_FOLDERS)
     expect(tamper.error).toBeUndefined()
     expect(tamper.stdout).toBe('done\n')
@@ -837,6 +926,27 @@ describe('recursion and files', { timeout: 60_000 }, () => {
     expect(after.stdout).toBe("False True [] ['ok.txt'] ['tmp'] False True\n")
     expect((await r.run('spider-range', SPIDER.reference)).status).toBe('passed')
     expect(workersMade).toBe(2)
+  })
+
+  // Checks that a printed-output round whose tests write the same file with different text stops with the clash error before the program runs, rather than letting the later file win, and that the same text written twice is no clash.
+  test('the harness reports clashing files instead of overwriting', async () => {
+    const thread = await directThread()
+    try {
+      const clash = await thread.run(CLASHING_FILES, CLASHING_FILES.reference)
+      expect(clash.status).toBe('error')
+      expect(clash.error).toEqual({ name: FILE_CLASH_ERROR, line: null, message: 'two tests need different files named log.txt', plain: FILE_CLASH_MESSAGE })
+      expect(clash.tests).toEqual([])
+      expect(clash.stdout).toBe('')
+      const same: Challenge = { ...CLASHING_FILES, valueTests: [CLASHING_FILES.valueTests[0], CLASHING_FILES.valueTests[0]] }
+      const fine = await thread.run(same, same.reference)
+      expect(fine.error).toBeUndefined()
+      expect(fine.status).toBe('passed')
+      const spoof = await thread.run(same, `raise type(${JSON.stringify(FILE_CLASH_ERROR)}, (Exception,), {})("x")`)
+      expect(spoof.error?.name).toBe(FILE_CLASH_ERROR)
+      expect(spoof.error?.plain).not.toBe(FILE_CLASH_MESSAGE)
+    } finally {
+      await thread.close()
+    }
   })
 
   // Checks that a value test's files are written into the scratch folder before that test, so open("log.txt") reads them, even after the first test deleted its copy, and that the next round starts in an empty scratch folder.

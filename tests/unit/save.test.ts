@@ -1,12 +1,12 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 2.2
+ * Date: 2026-12-21
+ * Version: 2.3
  * Intent: Unit tests for the browser save: loading, validating and writing the player's progress and settings, and moving a version 1 save to version 2.
- * Decision: A small hand-written fake Storage stands in for localStorage, so each failure mode (missing, corrupt, wrong shape, throwing storage) and each mix of version 1 and version 2 values is set up exactly and runs in Node.
+ * Decision: A small hand-written fake Storage stands in for localStorage, so each failure mode (missing, corrupt, wrong shape, throwing storage) and each mix of version 1 and version 2 values is set up exactly and runs in Node. Version 2.3 (stage 6, Task 2): the save remembers which concept walkthroughs have shown (walkthroughsSeen). A missing field reads as none seen, a broken one keeps its good entries or reads as none and never fails the save, a save carrying the field still passes the field-by-field version 2 check an older build makes, and walkthroughTaught treats proved tiers 1 to 3 as taught by the first day.
  */
 import { expect, test } from 'vitest'
-import { DEFAULT_SAVE, loadSave, mergeLateV1, migrateV1, writeSave } from '../../src/core/save.ts'
+import { DEFAULT_SAVE, loadSave, mergeLateV1, migrateV1, walkthroughTaught, writeSave } from '../../src/core/save.ts'
 import type { SaveData } from '../../src/core/save.ts'
 
 const KEY = 'debug-dungeon:save:v2'
@@ -35,6 +35,7 @@ function sampleSave(): SaveData {
     bankedBounty: 42,
     perks: ['extraRam', 'linter'],
     v1BankSeen: 30,
+    walkthroughsSeen: [4],
     settings: {
       difficulty: 'student',
       textScale: 1.25,
@@ -150,7 +151,7 @@ test('extra fields are dropped from a loaded save', () => {
   const loaded = loadWith((raw) => { raw.cheat = true; raw.settings.fontFamily = 'Comic' })
   expect(loaded.saveFailed).toBe(false)
   expect(loaded.data).toEqual(sampleSave())
-  expect(Object.keys(loaded.data).sort()).toEqual(['bankedBounty', 'perks', 'provedTiers', 'settings', 'v1BankSeen', 'version'])
+  expect(Object.keys(loaded.data).sort()).toEqual(['bankedBounty', 'perks', 'provedTiers', 'settings', 'v1BankSeen', 'version', 'walkthroughsSeen'])
   expect(Object.keys(loaded.data.settings).sort()).toEqual([
     'difficulty',
     'highContrast',
@@ -195,6 +196,7 @@ test('DEFAULT_SAVE is deeply frozen', () => {
   expect(Object.isFrozen(DEFAULT_SAVE.settings)).toBe(true)
   expect(Object.isFrozen(DEFAULT_SAVE.provedTiers)).toBe(true)
   expect(Object.isFrozen(DEFAULT_SAVE.perks)).toBe(true)
+  expect(Object.isFrozen(DEFAULT_SAVE.walkthroughsSeen)).toBe(true)
 })
 
 // Checks the new version 2 defaults: no perks, no version 1 bank seen, sound on at Medium.
@@ -212,6 +214,7 @@ test('migratesAV1Save', () => {
     bankedBounty: 140,
     perks: [],
     v1BankSeen: 140,
+    walkthroughsSeen: [],
     settings: {
       difficulty: 'beginner',
       textScale: 1,
@@ -314,4 +317,65 @@ test('rejectsBadPerkLists', () => {
   expect(loadWith((raw) => { raw.perks = 'extraRam' })).toEqual({ data: DEFAULT_SAVE, saveFailed: true })
   expect(loadWith((raw) => { raw.perks = ['linter', 'linter'] })).toEqual({ data: DEFAULT_SAVE, saveFailed: true })
   expect(loadWith((raw) => { raw.perks = ['extraRam', 'warmCache', 'cleanBuild', 'linter'] }).saveFailed).toBe(false)
+})
+
+// Checks the walkthroughs a save has shown survive a write and a load unchanged.
+test('save keeps walkthroughsSeen', () => {
+  const storage = fakeStorage()
+  const save = { ...sampleSave(), walkthroughsSeen: [1, 4, 7] }
+  expect(writeSave(storage, save)).toBe(true)
+  expect(loadSave(storage)).toEqual({ data: save, saveFailed: false })
+  expect(DEFAULT_SAVE.walkthroughsSeen).toEqual([])
+})
+
+// Checks a save written before walkthroughs existed (no walkthroughsSeen) loads with none seen and no save failed note.
+test('a missing walkthroughsSeen reads as []', () => {
+  expect(loadWith((raw) => { delete raw.walkthroughsSeen })).toEqual({ data: { ...sampleSave(), walkthroughsSeen: [] }, saveFailed: false })
+  expect(loadSave(fakeStorage(undefined, JSON.stringify(v1Save(140, [1])))).data.walkthroughsSeen).toEqual([])
+})
+
+// Checks an odd walkthroughsSeen never costs the bank, perks or proved tiers: a value that is not a list reads as none seen, and a list keeps only its tiers 1 to 7, once each and sorted.
+test('a broken walkthroughsSeen (string, nested, out-of-range numbers) reads as [] or drops the bad entries and keeps bank, perks and proved tiers', () => {
+  const kept = (seen: number[]) => ({ data: { ...sampleSave(), walkthroughsSeen: seen }, saveFailed: false })
+  expect(loadWith((raw) => { raw.walkthroughsSeen = '1,2' })).toEqual(kept([]))
+  expect(loadWith((raw) => { raw.walkthroughsSeen = null })).toEqual(kept([]))
+  expect(loadWith((raw) => { raw.walkthroughsSeen = { 1: true } })).toEqual(kept([]))
+  expect(loadWith((raw) => { raw.walkthroughsSeen = [[1], [2, 3]] })).toEqual(kept([]))
+  expect(loadWith((raw) => { raw.walkthroughsSeen = [0, 8, -1, 2.5, 99, '3', null] })).toEqual(kept([]))
+  expect(loadWith((raw) => { raw.walkthroughsSeen = [7, [4], 0, 2, 2, 'x', 5, 8] })).toEqual(kept([2, 5, 7]))
+  const loaded = loadWith((raw) => { raw.walkthroughsSeen = 'broken' })
+  expect(loaded.data.bankedBounty).toBe(42)
+  expect(loaded.data.perks).toEqual(['extraRam', 'linter'])
+  expect(loaded.data.provedTiers).toEqual([1, 2, 3])
+})
+
+// Checks a rollback during a deploy: v0.5.0 reads the same key and checks every field it knows one by one, and to it walkthroughsSeen is one more field it does not know. A save this build writes still has version 2 under the same key, every known field passes, and an unknown field is ignored without failing the save, so the bank, perks and proved tiers survive; this build keeps the field.
+test("a v0.5.0 reader's rebuild ignores the field", () => {
+  const storage = fakeStorage()
+  writeSave(storage, { ...sampleSave(), walkthroughsSeen: [4, 7] })
+  const stored = JSON.parse(storage.getItem(KEY)!)
+  expect(stored.version).toBe(2)
+  expect(stored.walkthroughsSeen).toEqual([4, 7])
+  const { walkthroughsSeen, ...knownToV050 } = stored
+  const asV050SeesIt = { ...knownToV050, aFieldThisBuildDoesNotKnow: walkthroughsSeen }
+  const rebuilt = loadSave(fakeStorage(JSON.stringify(asV050SeesIt)))
+  expect(rebuilt.saveFailed).toBe(false)
+  expect(rebuilt.data.bankedBounty).toBe(42)
+  expect(rebuilt.data.perks).toEqual(['extraRam', 'linter'])
+  expect(rebuilt.data.provedTiers).toEqual([1, 2, 3])
+  expect(rebuilt.data).not.toHaveProperty('aFieldThisBuildDoesNotKnow')
+  expect(loadSave(storage).data.walkthroughsSeen).toEqual([4, 7])
+})
+
+// Checks which walkthroughs count as taught: one the save has shown, or tiers 1 to 3 once proved (the first day teaches them), but never a proved tier 4 or above until its walkthrough has shown.
+test('walkthroughTaught is true for proved tiers 1 to 3 and false for proved tier 4 until seen', () => {
+  const save: SaveData = { ...sampleSave(), provedTiers: [1, 2, 3, 4], walkthroughsSeen: [] }
+  expect([1, 2, 3].map((tier) => walkthroughTaught(save, tier))).toEqual([true, true, true])
+  expect(walkthroughTaught(save, 4)).toBe(false)
+  expect(walkthroughTaught(save, 5)).toBe(false)
+  expect(walkthroughTaught({ ...save, walkthroughsSeen: [4] }, 4)).toBe(true)
+  const fresh: SaveData = { ...sampleSave(), provedTiers: [], walkthroughsSeen: [] }
+  expect(walkthroughTaught(fresh, 1)).toBe(false)
+  expect(walkthroughTaught({ ...fresh, walkthroughsSeen: [1, 7] }, 1)).toBe(true)
+  expect(walkthroughTaught({ ...fresh, walkthroughsSeen: [1, 7] }, 7)).toBe(true)
 })

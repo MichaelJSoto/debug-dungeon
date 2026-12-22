@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.3
+ * Version: 1.4
  * Intent: Holds the Python runner for the whole run: made when a run starts so Python loads in the background during the first card fights, and thrown away when the run ends.
- * Decision: The runner is made by a factory the app is given, so tests hand in a fake and the browser gets the real sandboxed worker. A factory that throws (no Worker in the page) or a boot that fails both read as failed, so the typed screen can offer Try again instead of breaking. Try again throws the old runner away and makes a new one. A boot that fails asks the site whether a newer version is online, because the files Pyodide needs may have been replaced by a deploy. A browser that can't run Python at all (see support.ts) never gets a runner; its status is unsupported from the start, so nothing tries to boot. The runner waits until the first fight is on screen (its arena loaded or failed), because the phone speed check found Pyodide's download slowing that fight; a run picked up past its first room starts it at once. Typed rooms only come after a fight, so Python still has the card fights to load in.
+ * Decision: The runner is made by a factory the app is given, so tests hand in a fake and the browser gets the real sandboxed worker. A factory that throws (no Worker in the page) or a boot that fails both read as failed, so the typed screen can offer Try again instead of breaking. Try again throws the old runner away and makes a new one. A boot that fails asks the site whether a newer version is online, because the files Pyodide needs may have been replaced by a deploy. A browser that can't run Python at all (see support.ts) never gets a runner; its status is unsupported from the start, so nothing tries to boot. The runner waits until the first fight is on screen (its arena loaded or failed), because the phone speed check found Pyodide's download slowing that fight; a run picked up past its first room starts it at once. Typed rooms only come after a fight, so Python still has the card fights to load in. Version 1.4 (stage 6, Task 9): every run of code now gets a fresh Python, so a run asked for before the next one has booted waits for it; while the runner says a round is waiting, the status reads loading again, so the typed screen shows the booting note it already has instead of a run that seems stuck, and goes back to ready once the round is sent. Nothing is charged for the wait: the runner starts a round's time limit only when it is sent.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -68,6 +68,7 @@ export function RunnerProvider({ create, supported = true, children }: { create:
     factory.current = create
   }, [create])
   const [status, setStatus] = useState<RunnerStatus>('loading')
+  const [waiting, setWaiting] = useState(false)
   const [generation, setGeneration] = useState(0)
 
   useEffect(() => {
@@ -82,6 +83,8 @@ export function RunnerProvider({ create, supported = true, children }: { create:
     }
     runner.current = made
     setStatus('loading')
+    setWaiting(false)
+    const stopListening = made.onWaiting?.((now) => live && setWaiting(now))
     made.ready.then(
       () => live && setStatus('ready'),
       () => {
@@ -92,6 +95,7 @@ export function RunnerProvider({ create, supported = true, children }: { create:
     )
     return () => {
       live = false
+      stopListening?.()
       if (runner.current === made) runner.current = null
       made?.dispose()
     }
@@ -110,7 +114,8 @@ export function RunnerProvider({ create, supported = true, children }: { create:
   // Notes that a fight is on screen, so Python can start loading behind it.
   const fightShown = useCallback(() => setFightUp(true), [])
 
-  const shownStatus: RunnerStatus = supported ? status : 'unsupported'
+  // A booted runner whose round is waiting for the next fresh Python reads as loading again, so the screen shows its booting note.
+  const shownStatus: RunnerStatus = !supported ? 'unsupported' : status === 'ready' && waiting ? 'loading' : status
   const api = useMemo<RunnerApi>(() => ({ status: shownStatus, run, retry, fightShown }), [shownStatus, run, retry, fightShown])
   return <RunnerContext.Provider value={api}>{children}</RunnerContext.Provider>
 }

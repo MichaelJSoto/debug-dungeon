@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.1
+ * Date: 2026-12-21
+ * Version: 1.2
  * Intent: The Type Error Toad's floor 2 elite typed round: turn a fly count written as text into a number, and fall back when the text isn't a whole number.
- * Decision: One challenge, tier 6 (errors), with a usesTry check. The bare except wrong answer hides a typo (mor) inside its try, so it hands back more for every input, good ones too; that makes it fail a value test for the very reason a bare except is risky, instead of passing by luck. Version 1.1 (stage 5, Task 9): The ValueError wrong answer's why line says what except should hand back without spelling out the line, since the Rubber Duck now shows wrong answers' why lines to players and a note must never hand over a line of the reference.
+ * Decision: One challenge, tier 6 (errors), with a usesTry check. The bare except wrong answer hides a typo (mor) inside its try, so it hands back more for every input, good ones too; that makes it fail a value test for the very reason a bare except is risky, instead of passing by luck. Version 1.1 (stage 5, Task 9): The ValueError wrong answer's why line says what except should hand back without spelling out the line, since the Rubber Duck now shows wrong answers' why lines to players and a note must never hand over a line of the reference. Version 1.2 (stage 6, Task 11): the hints mark their code with backticks, which the typed screen draws as code, so an expression is never set as prose or wrapped in the middle; the words are otherwise unchanged.
  */
 import type { Challenge } from '../types.ts'
 
@@ -53,8 +53,8 @@ export const TOAD_CHALLENGES: Record<string, Challenge> = {
       },
     ],
     hints: {
-      syntax: 'try: runs code that might fail. except ValueError: runs instead when int() is handed text that is not a whole number.',
-      full: 'Inside try, return int(count_text) + more. Under except ValueError:, return more, so "lots" and "" give back just more.',
+      syntax: '`try:` runs code that might fail. `except ValueError:` runs instead when `int()` is handed text that is not a whole number.',
+      full: 'Inside `try`, return `int(count_text) + more`. Under `except ValueError:`, return `more`, so `"lots"` and `""` give back just `more`.',
     },
     damageOnFail: TOAD_DAMAGE,
   },

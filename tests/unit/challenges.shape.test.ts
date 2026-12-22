@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.6
+ * Date: 2026-12-21
+ * Version: 1.7
  * Intent: Shape tests for the typed challenges: every challenge (the first playable's seven and floor 2's six) exists and carries the fields, values and wording rules the game relies on.
- * Decision: This file checks shape and data only; whether references pass and wrong answers fail is proved in real Python by the runner tests, so this suite stays fast and needs no Pyodide. A function answer may define helpers before its entry (the Hydra's bite before bites), so programs need to define the entry, not start with it. Version 1.3 (stage 5): the rules table the reducer reads (tier, speaker, damage and check counts, with no words) is written by hand beside the full challenges, so a test holds the two to the same ids and numbers. Version 1.4 (stage 5 fix round 1): a printed-output challenge writes every test's files before its one program run, so no two of its tests may name the same file with different text. Version 1.5 (stage 5): floor 3's six tier 7 challenges join the table, the three elites' behavior checks carrying the spec's why lines; the bugs' intros are checked with the bugs in Task 7, where they land. Version 1.6 (stage 5, Task 12 fix round 1): floor 3's elites cost 5 a miss and the Memory Leak's rounds 4, the tuned numbers.
+ * Decision: This file checks shape and data only; whether references pass and wrong answers fail is proved in real Python by the runner tests, so this suite stays fast and needs no Pyodide. A function answer may define helpers before its entry (the Hydra's bite before bites), so programs need to define the entry, not start with it. Version 1.3 (stage 5): the rules table the reducer reads (tier, speaker, damage and check counts, with no words) is written by hand beside the full challenges, so a test holds the two to the same ids and numbers. Version 1.4 (stage 5 fix round 1): a printed-output challenge writes every test's files before its one program run, so no two of its tests may name the same file with different text. Version 1.5 (stage 5): floor 3's six tier 7 challenges join the table, the three elites' behavior checks carrying the spec's why lines; the bugs' intros are checked with the bugs in Task 7, where they land. Version 1.6 (stage 5, Task 12 fix round 1): floor 3's elites cost 5 a miss and the Memory Leak's rounds 4, the tuned numbers. Version 1.7 (stage 6, Task 6): no two tests of a printed-output challenge may name the same file at all, even with the same text, and the Golem's and the Leak's comprehension rules name their entry functions, as every named recursion or comprehension rule must.
  */
 import { expect, test } from 'vitest'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
@@ -69,6 +69,7 @@ const EXPECTED: Record<string, Expected> = {
     behaviorChecks: [
       {
         kind: 'usesComprehension',
+        name: 'loud_parts',
         why: "That works, but it's the boilerplate the Golem is made of. Build the list in one line with [... for part in parts if ...].",
       },
     ],
@@ -92,7 +93,7 @@ const EXPECTED: Record<string, Expected> = {
     bug: 'memoryLeak',
     entry: 'function',
     damageOnFail: 4,
-    behaviorChecks: [{ kind: 'usesComprehension', why: 'Every extra line is more for the leak to fill. Build the list in one line with [... for name in objects if ...].' }],
+    behaviorChecks: [{ kind: 'usesComprehension', name: 'still_used', why: 'Every extra line is more for the leak to fill. Build the list in one line with [... for name in objects if ...].' }],
   },
   'leak-3': {
     tier: 7,
@@ -120,18 +121,17 @@ const NO_EMPTY_INPUT: Record<string, string> = {
 const ALL = Object.entries(PYTHON_CHALLENGES)
 const DASHES = /[\u2013\u2014]/
 
-// Lists the file names a challenge's value tests write with different text in different tests.
-function clashingFiles(challenge: Challenge): string[] {
-  const seen = new Map<string, string>()
-  const clashes: string[] = []
+// Lists the file names that more than one of a challenge's value tests write, with the same text or not.
+function sharedFiles(challenge: Challenge): string[] {
+  const seen = new Set<string>()
+  const shared: string[] = []
   for (const valueTest of challenge.valueTests) {
-    for (const [name, text] of Object.entries(valueTest.files ?? {})) {
-      const before = seen.get(name)
-      if (before !== undefined && before !== text && !clashes.includes(name)) clashes.push(name)
-      seen.set(name, text)
+    for (const name of Object.keys(valueTest.files ?? {})) {
+      if (seen.has(name) && !shared.includes(name)) shared.push(name)
+      seen.add(name)
     }
   }
-  return clashes
+  return shared
 }
 
 // Lists every string in a challenge that the player reads.
@@ -253,22 +253,35 @@ test('rulesMatchFullChallenges', () => {
   }
 })
 
-// Checks that no printed-output challenge has two tests writing the same file name with different text, since all of them are written before its one program run.
-test.each(ALL.filter(([, challenge]) => challenge.entry.kind === 'stdout'))('%s has no clashing test file names', (_key, challenge) => {
-  expect(clashingFiles(challenge)).toEqual([])
+// Checks that no printed-output challenge has two tests writing the same file name, since all of them are written before its one program run and the later one would win.
+test("no printed-output challenge's tests share a file name", () => {
+  const printed = ALL.filter(([, challenge]) => challenge.entry.kind === 'stdout')
+  expect(printed.length).toBeGreaterThan(0)
+  for (const [id, challenge] of printed) expect(sharedFiles(challenge), id).toEqual([])
 })
 
-// Checks that the clash finder names a file two tests write with different text, and passes the same text written twice.
-test('clashingFiles finds a file name two tests write differently', () => {
+// Checks that the shared-name finder names a file two tests both write, whether its text differs or not, and passes names used once.
+test('sharedFiles finds a file name two tests both write', () => {
   const base = PYTHON_CHALLENGES['spider-range']
-  const clash: Challenge = {
+  const shared: Challenge = {
     ...base,
     valueTests: [
-      { stdout: 'a', files: { 'log.txt': 'one', 'same.txt': 'x' } },
-      { stdout: 'b', files: { 'log.txt': 'two', 'same.txt': 'x' } },
+      { stdout: 'a', files: { 'log.txt': 'one', 'same.txt': 'x', 'a.txt': 'a' } },
+      { stdout: 'b', files: { 'log.txt': 'two', 'same.txt': 'x', 'b.txt': 'b' } },
     ],
   }
-  expect(clashingFiles(clash)).toEqual(['log.txt'])
+  expect(sharedFiles(shared)).toEqual(['log.txt', 'same.txt'])
+})
+
+// Checks that every rule naming a function names the challenge's own entry, so the rule looks where the answer runs.
+test('named recursion and comprehension rules name the entry function', () => {
+  for (const challenge of Object.values(PYTHON_CHALLENGES)) {
+    for (const check of challenge.behaviorChecks) {
+      if (check.kind !== 'usesRecursion' && check.kind !== 'usesComprehension') continue
+      expect(challenge.entry.kind, challenge.id).toBe('function')
+      expect(check.name, challenge.id).toBe(challenge.entry.kind === 'function' ? challenge.entry.name : undefined)
+    }
+  }
 })
 
 // Checks floor 3's six challenge ids exist, each at tier 7 in both the full challenges and the rules table.

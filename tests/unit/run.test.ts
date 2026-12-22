@@ -1,12 +1,13 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.3
+ * Date: 2026-12-21
+ * Version: 1.4
  * Intent: Unit tests for run state: the starter run, fight rewards, rest and between floors healing, Bug Bounty banking (Warm cache's starting Bug Bounty left out) and proving tiers.
- * Decision: Tests use the exact numbers from the plan, so a balance change shows up as a failing test before it reaches a player. Version 1.3 (stage 5, Task 8): a run can stand on floor 3, and a run that clears all three floors banks its base plus 30%.
+ * Decision: Tests use the exact numbers from the plan, so a balance change shows up as a failing test before it reaches a player. Version 1.3 (stage 5, Task 8): a run can stand on floor 3, and a run that clears all three floors banks its base plus 30%. Version 1.4 (stage 6, Task 1): a run fixes the full hint's price when it starts: 0 on Beginner under rules 2 or later, 10 on Student and on any run started with no rules marker.
  */
 import { expect, test } from 'vitest'
 import { BETWEEN_FLOORS_HEAL_PERCENT, bankOnEnd, fightReward, healBetweenFloors, newRun, proveTiers, rest } from '../../src/core/run.ts'
+import { FULL_HINT_COST, fullHintCost } from '../../src/core/typedFight.ts'
 
 const NO_BONUS = { noHints: false, firstTry: false, fast: false }
 const ALL_BONUS = { noHints: true, firstTry: true, fast: true }
@@ -110,4 +111,17 @@ test('a three-floor run banks the base plus 30%', () => {
   const run = { ...newRun('bank-3', 'beginner'), floor: 3 as const, bounty: 100, floorsCleared: 3 }
   expect(bankOnEnd(run)).toBe(80)
   expect(bankOnEnd({ ...run, difficulty: 'student' })).toBe(55)
+})
+
+// Checks the full hint's price is fixed on the run when it starts: free on Beginner under rules 2 or later, the old 10 on Student and on any run started with no rules marker.
+test('a run keeps the full hint price it started with', () => {
+  expect(fullHintCost('beginner', 2)).toBe(0)
+  expect(fullHintCost('beginner', 3)).toBe(0)
+  expect(fullHintCost('beginner', 1)).toBe(FULL_HINT_COST)
+  expect(fullHintCost('beginner', undefined)).toBe(FULL_HINT_COST)
+  expect(fullHintCost('student', 2)).toBe(FULL_HINT_COST)
+  expect(fullHintCost('student', undefined)).toBe(FULL_HINT_COST)
+  expect(newRun('s', 'beginner').fullHintCost).toBe(10)
+  expect(newRun('s', 'beginner', [], 2).fullHintCost).toBe(0)
+  expect(newRun('s', 'student', ['extraRam'], 2).fullHintCost).toBe(10)
 })

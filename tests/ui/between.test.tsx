@@ -1,11 +1,12 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-17
- * Version: 1.7
+ * Date: 2026-12-21
+ * Version: 1.12
  * Intent: Checks the screens between rooms: the bug report, the card reward, the shop, rest, the walk down between floors and the end of a run, whose New run starts with the owned perks and whose bank line says Warm cache's starting Bug Bounty isn't banked. The rest and walk down heal lines keep their HP pair joined so a wrap can't split it.
- * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring. Version 1.7 (stage 5, Task 8): the walk down after the Hydra has its own floor 3 note, heading, lede and "Go down to floor 3", and lands on "Floor 3 map"; a passed Hydra says it was passed; a run won at the Memory Leak names it and banks 30% for three floors.
+ * Decision: Each screen is reached through the real game flow from a fixed-seed run, with only the numbers a test is about (Bug Bounty, HP, deck size) set by hand, so the screens are checked against the same state a player would bring. Version 1.7 (stage 5, Task 8): the walk down after the Hydra has its own floor 3 note, heading, lede and "Go down to floor 3", and lands on "Floor 3 map"; a passed Hydra says it was passed; a run won at the Memory Leak names it and banks 30% for three floors. Version 1.8 (stage 6, Task 1): New run from the run end starts with the rules marker in the run log. Version 1.9 (stage 6, Task 11): picking an offered card with the upgrade list open closes the list, so Add to deck sits under the offers; picking an upgrade keeps it open. Version 1.10 (stage 6, Task 11): the first day's boss report names Basics, Decisions and Loops, a shuffled run's report only its room's, and the concept link says how to prove a tier not yet proved or names its card once proved. Version 1.11 (stage 6, Task 11): the upgrade list has a visible heading, the shop's deck changes name their price in words and say what they need when short, and a duck the player can't afford looks off. Version 1.12 (stage 6, Task 11 fix round 1): the concept link reads See the Loops card, yours when this run ends for a tier this run has proved and the save hasn't banked, the first day's Logic Bomb report included, alongside its other two wordings.
  */
-import { render, screen, within } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import App from '../../src/App.tsx'
@@ -19,6 +20,7 @@ import { rewardOffers } from '../../src/core/rewards.ts'
 import { createRng } from '../../src/core/rng.ts'
 import { bankOnEnd } from '../../src/core/run.ts'
 import { DEFAULT_SAVE } from '../../src/core/save.ts'
+import { RULES_VERSION } from '../../src/game/actions.ts'
 import { gameReducer, initialGame } from '../../src/game/flow.ts'
 import type { GameState } from '../../src/game/flow.ts'
 import { memoryStorage } from './support/memoryStorage.ts'
@@ -158,11 +160,30 @@ test('upgrading a card from the reward marks it upgraded', async () => {
   expect(within(screen.getByRole('list', { name: 'Your deck' })).getByText(/upgraded/)).toBeInTheDocument()
 })
 
+// Checks that picking an offered card with the upgrade list open closes the list, so Add to deck sits right under the offers instead of below the whole upgrade grid; picking an upgrade keeps the list open, so Upgrade card sits right under it.
+test('picking an offer closes the upgrade list so Add to deck sits under the offers', async () => {
+  renderAt(onReward())
+  const user = userEvent.setup()
+  const toggle = screen.getByRole('button', { name: 'Upgrade a card instead' })
+  await user.click(toggle)
+  const upgrade = within(screen.getByRole('group', { name: 'Cards you can upgrade' })).getAllByRole('button')[0]
+  await user.click(upgrade)
+  expect(screen.getByRole('group', { name: 'Cards you can upgrade' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Upgrade card' })).toBeInTheDocument()
+  const offer = within(screen.getByRole('group', { name: 'Cards on offer' })).getAllByRole('button')[0]
+  await user.click(offer)
+  expect(offer).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByRole('group', { name: 'Cards you can upgrade' })).toBeNull()
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.getByRole('button', { name: 'Add to deck' })).toBeInTheDocument()
+  expect(offer).toHaveFocus()
+})
+
 // Checks every card in an upgrade list says what it does now and what it will do, in the reward and the shop, even when the player is short.
 test.each([
   ['the reward', () => onReward(), 'Upgrade a card instead'],
-  ['the shop', () => onShop(50), 'Upgrade a card (30)'],
-  ['the shop with too little Bug Bounty', () => onShop(10), 'Upgrade a card (30)'],
+  ['the shop', () => onShop(50), 'Upgrade a card, 30 Bug Bounty'],
+  ['the shop with too little Bug Bounty', () => onShop(10), 'Upgrade a card Needs 30 Bug Bounty'],
 ])('%s says what each upgrade does before it is picked', async (_where, state, open) => {
   renderAt(state())
   const user = userEvent.setup()
@@ -215,7 +236,7 @@ test('removing a card costs 25 and the last card is refused in words', async () 
   const state = onShop(100)
   renderAt({ ...state, run: { ...state.run!, deck: state.run!.deck.slice(0, 2) } })
   const user = userEvent.setup()
-  await user.click(screen.getByRole('button', { name: 'Remove a card (25)' }))
+  await user.click(screen.getByRole('button', { name: 'Remove a card, 25 Bug Bounty' }))
   const deck = within(screen.getByRole('group', { name: 'Cards you can remove' })).getAllByRole('button')
   expect(deck).toHaveLength(2)
   await user.click(deck[0])
@@ -357,6 +378,18 @@ test('New run from the run end starts with the owned perks', async () => {
   expect(screen.getByText('Bug Bounty 15', { ignore: NOT_SHOWN })).toBeInTheDocument()
 })
 
+// Checks New run on the run end starts the next run with today's rules marker, so its log records the rules it is played under.
+test('New run from the run end starts with the rules marker', async () => {
+  const storage = memoryStorage()
+  // Stands in for the Phaser arena.
+  const arena = async (): Promise<ArenaHandle> => ({ send: () => undefined, destroy: () => undefined })
+  render(<App storage={storage} initial={onRunEnd(40)} arena={arena} />)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'New run' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Floor 1 map' })).toBeInTheDocument()
+  expect(JSON.parse(storage.getItem('debug-dungeon:run:v1')!).actions[0]).toMatchObject({ type: 'startRun', rules: RULES_VERSION })
+})
+
 // Checks a run that started with Warm cache says in plain words that its starting Bug Bounty isn't in the bank, using the perk's own name.
 test("a Warm cache run says its starting Bug Bounty isn't banked", () => {
   const lost = onRunEnd(0)
@@ -413,4 +446,76 @@ test('a run won at the Memory Leak names it and banks 30% for three floors', () 
   renderAt({ ...lost, outcome: 'won', run, floor, banked: 55 })
   expect(screen.getByText('The Memory Leak is plugged.')).toBeInTheDocument()
   expect(screen.getByText('You banked 55 Bug Bounty: 25% on Student, plus 30% for 3 floors cleared.', { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Stands the player on the first day's last bug report, the Logic Bomb's, as the first day leaves it.
+function onFirstDayBossReport(): GameState {
+  const s = gameReducer(initialGame(structuredClone(DEFAULT_SAVE), false), { type: 'startTutorial' })
+  return { ...s, roomId: 'boss', screen: 'report', report: { bugId: 'logicBomb', bounty: 30, provedTiers: [2, 3], bonuses: [] } }
+}
+
+// Checks the first day's Logic Bomb report names every concept the first day proves, Basics included, as the run end right after it does.
+test("the first day's boss report counts Basics as the run end does", () => {
+  renderAt(onFirstDayBossReport())
+  expect(screen.getByText('Concepts proved: Basics, Decisions and Loops', { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Checks a report in a shuffled run names only the room's own concepts.
+test('a shuffled run report names only its room concepts', () => {
+  renderAt(onReport({ provedTiers: [2, 3] }))
+  expect(screen.getByText('Concepts proved: Decisions and Loops', { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Checks the concept link names what it opens: how to prove a concept neither the run nor the save has proved, its card once the save has it, and the card the run end will add when this run has proved it but the save hasn't banked it yet.
+test('the concept link says how to prove a concept, names its card, or says the card is yours when the run ends', () => {
+  const state = onReport()
+  const tier = BUG_REPORTS[state.report!.bugId].tier
+  renderAt(state)
+  expect(screen.getByRole('button', { name: `See how to prove ${TIER_NAMES[tier]}` })).toBeInTheDocument()
+  cleanup()
+  renderAt({ ...state, save: { ...state.save, provedTiers: [tier] } })
+  expect(screen.getByRole('button', { name: `See the ${TIER_NAMES[tier]} card in The Repo` })).toBeInTheDocument()
+  cleanup()
+  renderAt({ ...state, run: { ...state.run!, provedTiers: [tier] }, report: { ...state.report!, provedTiers: [tier] } })
+  expect(screen.getByRole('button', { name: `See the ${TIER_NAMES[tier]} card, yours when this run ends` })).toBeInTheDocument()
+  expect(screen.getByText(`Concept proved: ${TIER_NAMES[tier]}`, { ignore: NOT_SHOWN })).toBeInTheDocument()
+})
+
+// Checks the first day's Logic Bomb report, which names its concept among those proved, never then offers to say how to prove it.
+test("the first day's boss report says its concept's card is yours when the run ends", () => {
+  renderAt(onFirstDayBossReport())
+  const tier = BUG_REPORTS.logicBomb.tier
+  expect(screen.getByRole('button', { name: `See the ${TIER_NAMES[tier]} card, yours when this run ends` })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^See how to prove / })).toBeNull()
+})
+
+// Checks the open upgrade list has a visible heading of its own, so its cards don't read as more offers.
+test('the upgrade list has a visible heading', async () => {
+  const user = userEvent.setup()
+  renderAt(onReward())
+  expect(screen.queryByRole('heading', { level: 2, name: 'Pick a card to upgrade' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Upgrade a card instead' }))
+  const heading = screen.getByRole('heading', { level: 2, name: 'Pick a card to upgrade' })
+  expect(heading.nextElementSibling).toBe(screen.getByRole('group', { name: 'Cards you can upgrade' }))
+})
+
+// Checks the shop's deck changes say their price in words, and with too little Bug Bounty say what they need before a press, the way Buy a duck does.
+test('the shop names its prices and says what is short before a press', () => {
+  renderAt(onShop(10))
+  expect(screen.getByRole('button', { name: 'Upgrade a card Needs 30 Bug Bounty' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Remove a card Needs 25 Bug Bounty' })).toBeInTheDocument()
+  cleanup()
+  renderAt(onShop(50))
+  expect(screen.getByRole('button', { name: 'Upgrade a card, 30 Bug Bounty' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Remove a card, 25 Bug Bounty' })).toBeInTheDocument()
+})
+
+// Checks a duck the player can't afford looks off, dashed and soft, like the shop's cards that are short.
+test('a duck the player cannot afford looks off', () => {
+  renderAt(onShop(10))
+  const buy = screen.getByRole('button', { name: /^Buy a duck/ })
+  expect(buy).toHaveAttribute('aria-disabled', 'true')
+  expect(buy).toHaveClass('shop-off')
+  const css = readFileSync('src/screens/between/between.css', 'utf8')
+  expect(css).toMatch(/\n\.shop-off \{[^}]*border-style: dashed;[^}]*color: var\(--ink-soft\);/)
 })

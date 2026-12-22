@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-20
- * Version: 2.0
+ * Date: 2026-12-21
+ * Version: 2.1
  * Intent: Layout and look of the typed round screen: the speaker and numbers, the challenge, hints, the editor, Run code, the test list, printed output and the code keys row.
- * Decision: One readable column that never gets wider than a line of code wants, so the editor and the test list line up on every screen. The editor uses JetBrains Mono at the body size and wraps long lines instead of scrolling sideways. Passed and Didn't pass are words beside a drawn check or cross, so color only backs them up. A failed rule's why line takes its own full-width line under the rule in the soft ink, so it reads as an explanation, not another check. On touch screens the code keys sit fixed at the bottom with one set height, worked out from the touch target and the key's line of text so it holds at every text size. Room at the end of the page lets the last of the screen scroll clear of the row, but room alone did not keep Run code clear: on the tallest page (the Logic Bomb's third wire) the page sat unscrolled with Run code half under the row, and a tap on its lower half went to the row. So on touch screens the run row sticks just above the code keys whenever it would fall under them, which keeps Run code, Next challenge, Continue and Pass on this room whole and in thumb reach at any scroll, size or text size, with no script. The row is fixed to the layout viewport while the keys follow the on-screen keyboard, so with the keyboard open the run row stays where it was before, behind the keyboard until it closes. The check dots are inline blocks in balanced text rather than a wrapping flex row, so the Hydra's 15 wrap as 8 and 7 on a phone instead of 14 and one alone; a browser without balanced wrapping fills rows as before. When the bank is short, the full hint's reason sits on a row of its own under the hint's name and is not underlined, so Full hint (10 Bug Bounty) and Needs 10 Bug Bounty read as a link and the reason it is off, not one run-on phrase. Version 1.5 (stage 5, Task 8): the Memory Leak's block sits straight on the page above the test list, not in a box: its sketch at a fixed small size beside the words, which take the rest of the row and wrap, so it holds at 360 px and text size 1.5. The sketch is ink and soft ink on paper like the arena, never the accent. Its water rises by a transform that eases over the slow step; the global reduced motion rule turns transform transitions off, so there the line simply stands at its new level. Version 1.6: the sketch loads lazily, so an empty box of the same size holds its place while it loads and the words never jump. Version 1.7 (stage 5, Task 10): Ask the duck sits on a row with its count under the round's own note, wrapping under each other when narrow; the Duck's note itself is styled in duck.css, which loads with it. Version 1.8 (stage 5, Task 10 fix): when the note's part fails to download on a press, the line saying no duck was spent takes a full row of its own under Ask the duck and its count. Version 1.9 (stage 5, Task 11): the code keys row and Run code's sticky row both sit --keyboard-inset above the window's bottom, so neither hides behind an open on-screen keyboard. Version 2.0 (stage 5): Ask the duck with no ducks left is dashed in the soft ink with no hover, the look the Repo's off Buy and an unaffordable card already have, so it no longer looks like a button that works; high contrast keeps the full ink and only the dashes mark it off.
+ * Decision: One readable column that never gets wider than a line of code wants, so the editor and the test list line up on every screen. The editor uses JetBrains Mono at the body size and wraps long lines instead of scrolling sideways. Passed and Didn't pass are words beside a drawn check or cross, so color only backs them up. A failed rule's why line takes its own full-width line under the rule in the soft ink, so it reads as an explanation, not another check. On touch screens the code keys sit fixed at the bottom with one set height, worked out from the touch target and the key's line of text so it holds at every text size. Room at the end of the page lets the last of the screen scroll clear of the row, but room alone did not keep Run code clear: on the tallest page (the Logic Bomb's third wire) the page sat unscrolled with Run code half under the row, and a tap on its lower half went to the row. So on touch screens the run row sticks just above the code keys whenever it would fall under them, which keeps Run code, Next challenge, Continue and Pass on this room whole and in thumb reach at any scroll, size or text size, with no script. The row is fixed to the layout viewport while the keys follow the on-screen keyboard, so with the keyboard open the run row stays where it was before, behind the keyboard until it closes. The check dots are inline blocks in balanced text rather than a wrapping flex row, so the Hydra's 15 wrap as 8 and 7 on a phone instead of 14 and one alone; a browser without balanced wrapping fills rows as before. When the bank is short, the full hint's reason sits on a row of its own under the hint's name and is not underlined, so Full hint (10 Bug Bounty) and Needs 10 Bug Bounty read as a link and the reason it is off, not one run-on phrase. Version 1.5 (stage 5, Task 8): the Memory Leak's block sits straight on the page above the test list, not in a box: its sketch at a fixed small size beside the words, which take the rest of the row and wrap, so it holds at 360 px and text size 1.5. The sketch is ink and soft ink on paper like the arena, never the accent. Its water rises by a transform that eases over the slow step; the global reduced motion rule turns transform transitions off, so there the line simply stands at its new level. Version 1.6: the sketch loads lazily, so an empty box of the same size holds its place while it loads and the words never jump. Version 1.7 (stage 5, Task 10): Ask the duck sits on a row with its count under the round's own note, wrapping under each other when narrow; the Duck's note itself is styled in duck.css, which loads with it. Version 1.8 (stage 5, Task 10 fix): when the note's part fails to download on a press, the line saying no duck was spent takes a full row of its own under Ask the duck and its count. Version 1.9 (stage 5, Task 11): the code keys row and Run code's sticky row both sit --keyboard-inset above the window's bottom, so neither hides behind an open on-screen keyboard. Version 2.0 (stage 5): Ask the duck with no ducks left is dashed in the soft ink with no hover, the look the Repo's off Buy and an unaffordable card already have, so it no longer looks like a button that works; high contrast keeps the full ink and only the dashes mark it off. Version 2.1 (stage 6, Task 11): the dots beside Tests to pass are ink rather than the damage red, a passed test's strip is the pass green rather than the heal blue, which means a bug heals in fights, and on a phone each test row is a grid: the mark and verdict, then the call, then Expected and Got each on a line of their own with their words in a fixed column, so the rows scan the same way down the list. The first printed line that differs gets a dashed underline, and the full hint's bonus line sits on a soft line of its own.
  */
 .typed {
   width: min(100%, 48rem);
@@ -68,7 +68,7 @@ html:has(.typed.has-keys) {
   height: 0.7rem;
   border: 2px solid var(--ink);
   border-radius: 50%;
-  background: var(--damage);
+  background: var(--ink);
 }
 
 .challenge {
@@ -101,6 +101,13 @@ html:has(.typed.has-keys) {
 
 .hint p {
   margin: 0;
+}
+
+/* What the full hint costs beside Bug Bounty: a soft line of its own under the hint buttons. */
+.hint-bonus {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.85rem;
 }
 
 /* Why the full hint is off: a row of its own under the hint's name, and an inline block, so the link's underline stops at the name. It adds nothing to the button's width, which stays the name's. */
@@ -279,7 +286,7 @@ html:has(.typed.has-keys) {
 }
 
 .test-row[data-passed='true'] {
-  border-left-color: var(--heal);
+  border-left-color: var(--pass);
 }
 
 .test-row[data-passed='false'] {
@@ -332,6 +339,40 @@ html:has(.typed.has-keys) {
 
 .test-row[data-printed] .test-values code {
   white-space: pre-wrap;
+}
+
+/* The first printed line that differs from what was wanted: a dashed underline, with the words under the row saying which line. */
+.test-line-off {
+  text-decoration: underline dashed var(--damage);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+/* On a phone every test row lays out the same way: the mark and the verdict on the first line, then the call, then Expected and Got each on a line of its own, their words in one fixed column so the values line up down the list. */
+@media (max-width: 47.99rem) {
+  .test-row {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    column-gap: 0.6rem;
+    row-gap: 0.2rem;
+  }
+
+  .test-row > :not(.test-mark) {
+    grid-column: 2;
+  }
+
+  .test-want,
+  .test-got {
+    grid-column: 2;
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    column-gap: 0.5rem;
+    align-items: baseline;
+  }
+
+  .test-why {
+    padding-left: 0;
+  }
 }
 
 .output h3 {

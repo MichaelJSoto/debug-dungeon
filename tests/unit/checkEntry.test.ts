@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-15
- * Version: 1.8
+ * Version: 1.9
  * Intent: Tests the build check that keeps Phaser, CodeMirror, The Repo, every game screen past the title and the sound recipes out of the first screen's download.
- * Decision: Feeds the check small made-up build manifests, so each rule is proven without running a build; CI runs the same check on the real build. The size budgets are checked the same way, with sizes passed in. Version 1.4: every lazy screen must have a lazy chunk of its own, named in the failure when it doesn't, and the check's list of screens must match the app's list of screen loaders. Version 1.5 (stage 5): The Repo's own chunk check folds into the lazy screen tests, failures and the size list name screens in plain words (the between floors screen, The Repo), and the first screen must carry no challenge prompt, bug report or senior dev note, named by file and source when one slips in. Version 1.6 (stage 5, Task 9): the Rubber Duck's lines and every known wrong answer's why line are among the game's words, so a stray import of the Duck or its fingerprints into the first screen is named. Version 1.7 (stage 5, Task 10): the Duck's note (its words, fingerprints and sketch) has a lazy chunk of its own that neither the first screen nor the typed screen loads up front. Version 1.8 (stage 5, Task 12): the first screen budget is set from stage 5's final size, 90.0 kB, plus 2.
+ * Decision: Feeds the check small made-up build manifests, so each rule is proven without running a build; CI runs the same check on the real build. The size budgets are checked the same way, with sizes passed in. Version 1.4: every lazy screen must have a lazy chunk of its own, named in the failure when it doesn't, and the check's list of screens must match the app's list of screen loaders. Version 1.5 (stage 5): The Repo's own chunk check folds into the lazy screen tests, failures and the size list name screens in plain words (the between floors screen, The Repo), and the first screen must carry no challenge prompt, bug report or senior dev note, named by file and source when one slips in. Version 1.6 (stage 5, Task 9): the Rubber Duck's lines and every known wrong answer's why line are among the game's words, so a stray import of the Duck or its fingerprints into the first screen is named. Version 1.7 (stage 5, Task 10): the Duck's note (its words, fingerprints and sketch) has a lazy chunk of its own that neither the first screen nor the typed screen loads up front. Version 1.8 (stage 5, Task 12): the first screen budget is set from stage 5's final size, 90.0 kB, plus 2. Version 1.9 (stage 6, Task 3): every walkthrough step's words are among the game's words, labelled by the tier's name, so a stray import of the walkthroughs into the first screen is named.
  */
 import { expect, test } from 'vitest'
 import { BUDGETS, GAME_WORDS, LAZY_SCREENS, LAZY_SCREEN_NAMES, REPO_ONLY_WORDS, entryFiles, gameWordsInEntry, heavyInEntry, lazyScreenProblems, duckChunkProblems, overBudget, searchablePiece, soundChunkProblems, wordsInEntry, type Manifest } from '../../scripts/check-entry.ts'
@@ -14,6 +14,8 @@ import { SENIOR_DEV_NOTES } from '../../src/content/seniorDevNotes.ts'
 import { DUCK_LINES } from '../../src/runner/duck.ts'
 import { PERK_WORDS } from '../../src/content/perkWords.ts'
 import { REFERENCE_CARDS } from '../../src/content/reference.ts'
+import { WALKTHROUGHS } from '../../src/content/walkthroughs.ts'
+import { TIER_NAMES } from '../../src/screens/between/words.ts'
 
 // A build where Phaser and CodeMirror are only reached through dynamic imports, as the game ships.
 const lazy: Manifest = {
@@ -189,6 +191,19 @@ test('GAME_WORDS lists every prompt, bug report and senior dev note', () => {
   for (const key of Object.keys(DUCK_LINES)) expect(labels).toContain(`the Rubber Duck's ${key} line`)
   for (const [id, challenge] of Object.entries(PYTHON_CHALLENGES)) if (challenge.wrongAnswers.length > 0) expect(labels).toContain(`the ${id} known mistakes`)
   for (const word of GAME_WORDS) expect(word.text.length, word.label).toBeGreaterThanOrEqual(12)
+})
+
+// Checks every walkthrough step's words are among the game's words, labelled by the tier's name, so a stray import of the walkthroughs into the first screen is named.
+test('GAME_WORDS lists every walkthrough line', () => {
+  const labels = GAME_WORDS.map((word) => word.label)
+  for (const walkthrough of Object.values(WALKTHROUGHS)) {
+    const label = `the ${TIER_NAMES[walkthrough.tier]} walkthrough`
+    expect(labels).toContain(label)
+    const steps = walkthrough.parts.flatMap((part) => part.steps)
+    expect(GAME_WORDS.filter((word) => word.label === label)).toHaveLength(steps.length)
+  }
+  const say = WALKTHROUGHS[3].parts[0].steps[0].say
+  expect(gameWordsInEntry([{ file: 'assets/main.js', text: `s(${JSON.stringify(say)})` }])).toEqual(['assets/main.js carries the Loops walkthrough.'])
 })
 
 // Checks the first screen's code passes with none of the game's words, and that a challenge prompt, a bug report fix line or a senior dev note is named with its file when it slips in, however the bundler quotes it.

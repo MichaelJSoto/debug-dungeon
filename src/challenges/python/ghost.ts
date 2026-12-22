@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-20
- * Version: 1.1
+ * Date: 2026-12-21
+ * Version: 1.2
  * Intent: The Dangling File Ghost's floor 3 elite typed round: count a file's lines, opening it with a with block so it closes itself.
- * Decision: One challenge, tier 7 (with and files), with a usesWith check that carries the spec's why line, so open() with no close, which gets every value right, is caught by the rule and told why. Each test writes its own file into the round's scratch folder (the working folder), so the args name it by file name. The tests cover an empty file, one line, and three lines with no newline at the end, so counting "\n" characters is off by one. Version 1.1 (stage 5, Task 12 fix round 1): a miss costs 5, down from 7, so floor 3 is hard but not a wall in the balance runs.
+ * Decision: One challenge, tier 7 (with and files), with a usesWith check that carries the spec's why line, so open() with no close, which gets every value right, is caught by the rule and told why. Each test writes its own file into the round's scratch folder (the working folder), so the args name it by file name. The tests cover an empty file, one line, and three lines with no newline at the end, so counting "\n" characters is off by one. Version 1.1 (stage 5, Task 12 fix round 1): a miss costs 5, down from 7, so floor 3 is hard but not a wall in the balance runs. Version 1.2 (stage 6, Task 11): the hints mark their code with backticks, which the typed screen draws as code, so an expression is never set as prose or wrapped in the middle; the words are otherwise unchanged.
  */
 import type { Challenge } from '../types.ts'
 
@@ -40,8 +40,8 @@ export const GHOST_CHALLENGES: Record<string, Challenge> = {
       },
     ],
     hints: {
-      syntax: 'with open(path) as f: opens the file as f and closes it when the block ends. f.readlines() gives a list of its lines.',
-      full: 'Inside with open(path) as f:, return len(f.readlines()).',
+      syntax: '`with open(path) as f:` opens the file as `f` and closes it when the block ends. `f.readlines()` gives a list of its lines.',
+      full: 'Inside `with open(path) as f:`, return `len(f.readlines())`.',
     },
     damageOnFail: GHOST_DAMAGE,
   },

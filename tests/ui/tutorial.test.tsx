@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.1
+ * Date: 2026-12-21
+ * Version: 1.2
  * Intent: Checks the tutorial run's senior dev notes on screen: the first map, the moth fight before and after a card is played, the beetle fight, the rest stop and the end of the tutorial.
- * Decision: Each screen is reached through the real tutorial flow, with only the room changed by hand where reaching it would take whole fights, so the notes are checked in the places a new player meets them.
+ * Decision: Each screen is reached through the real tutorial flow, with only the room changed by hand where reaching it would take whole fights, so the notes are checked in the places a new player meets them. Version 1.2 (stage 6, Task 11): the moth's intent note is read from the note's text, since break is now drawn as code.
  */
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -61,7 +61,7 @@ test('the moth fight shows the play-a-card note until the first card is played, 
   const playable = within(hand).getAllByRole('button').find((b) => b.getAttribute('data-playable') === 'true')!
   await user.click(playable)
   expect(within(note()).getByText("Read the bug's next move")).toBeInTheDocument()
-  expect(within(note()).getByText('Your break card gives that loop a way out.')).toBeInTheDocument()
+  expect(note()).toHaveTextContent('Your break card gives that loop a way out.')
 })
 
 // Checks the beetle fight's note names the guard card.

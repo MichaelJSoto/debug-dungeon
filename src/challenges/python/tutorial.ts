@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.0
+ * Date: 2026-12-21
+ * Version: 1.1
  * Intent: The three tutorial typed rounds, posed by the senior dev's notes: text to number, an if/elif/else ladder, and a counting loop.
- * Decision: Function rounds get at least 3 value tests picked so every listed wrong answer fails one (hp 10 and 15 for bug_size), plus a zero test where the input is a number; the stdout round takes no input, so it has exactly 1 printed-output test.
+ * Decision: Function rounds get at least 3 value tests picked so every listed wrong answer fails one (hp 10 and 15 for bug_size), plus a zero test where the input is a number; the stdout round takes no input, so it has exactly 1 printed-output test. Version 1.1 (stage 6, Task 11): the hints mark their code with backticks, which the typed screen draws as code, so an expression is never set as prose or wrapped in the middle; the words are otherwise unchanged.
  */
 import type { Challenge } from '../types.ts'
 
@@ -35,7 +35,7 @@ export const TUTORIAL_CHALLENGES: Record<string, Challenge> = {
       },
     ],
     hints: {
-      syntax: 'int() turns text like "7" into the number 7, so you can do math with it.',
+      syntax: '`int()` turns text like `"7"` into the number 7, so you can do math with it.',
       full: "Text and numbers don't add together. Turn the text into a number first, add 3 to it, and return the total.",
     },
     damageOnFail: TUTORIAL_DAMAGE,
@@ -88,8 +88,8 @@ export const TUTORIAL_CHALLENGES: Record<string, Challenge> = {
       },
     ],
     hints: {
-      syntax: 'elif checks a new condition only when every check above it was False. < means strictly less than, so 10 < 10 is False.',
-      full: 'Check the smallest size first: if hp is under 10, return "small". Then an elif for under 20 returns "medium". Anything left goes in else.',
+      syntax: '`elif` checks a new condition only when every check above it was `False`. `<` means strictly less than, so `10 < 10` is `False`.',
+      full: 'Check the smallest size first: if `hp` is under 10, return `"small"`. Then an `elif` for under 20 returns `"medium"`. Anything left goes in `else`.',
     },
     damageOnFail: TUTORIAL_DAMAGE,
   },
@@ -113,8 +113,8 @@ export const TUTORIAL_CHALLENGES: Record<string, Challenge> = {
       },
     ],
     hints: {
-      syntax: 'range(a, b) counts from a up to b but stops just before b. range(3) on its own starts at 0.',
-      full: 'Use a for loop over a range that starts at 1 and ends one past 3. Print the loop variable each time around.',
+      syntax: '`range(a, b)` counts from `a` up to `b` but stops just before `b`. `range(3)` on its own starts at 0.',
+      full: 'Use a `for` loop over a `range` that starts at 1 and ends one past 3. Print the loop variable each time around.',
     },
     damageOnFail: TUTORIAL_DAMAGE,
   },

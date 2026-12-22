@@ -1,10 +1,11 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.3
+ * Date: 2026-12-21
+ * Version: 1.6
  * Intent: The one card face shared by the hand, rewards, the shop and the deck list: cost, the card's code, its effect, and an optional line under it such as a price or what the card needs.
- * Decision: A card that can be pressed is a real button whose name is built from its own words (code, a hidden "costs N Compute", then the effect and any extra line), so what a screen reader says always matches what is printed. A card that can't be used now stays focusable with aria-disabled and says why in words, so the reason is never color or a greyed look alone. A card with nothing to press is a plain block for lists. An upgraded card says so in a word on its top line, so the upgrade is seen, not only heard. In an upgrade list the card also says what it will do after the upgrade, right under what it does now, so nobody has to buy one to find out. In a fight the card can print values that change as it goes, such as how many items hits has. Version 1.3 (stage 5): it also takes how many other cards are in the hand, so the hand comprehension prints what it would deal if played now.
+ * Decision: A card that can be pressed is a real button whose name is built from its own words (code, a hidden "costs N Compute", then the effect and any extra line), so what a screen reader says always matches what is printed. A card that can't be used now stays focusable with aria-disabled and says why in words, so the reason is never color or a greyed look alone. A card with nothing to press is a plain block for lists. An upgraded card says so in a word on its top line, so the upgrade is seen, not only heard. In an upgrade list the card also says what it will do after the upgrade, right under what it does now, so nobody has to buy one to find out. In a fight the card can print values that change as it goes, such as how many items hits has. Version 1.3 (stage 5): it also takes how many other cards are in the hand, so the hand comprehension prints what it would deal if played now. Version 1.4 (stage 6, Task 11): the code is drawn in pieces, one per word, with a comparison or an assignment and the words on each side of it kept as one piece (bug.hp < 10, x is not None, bug.hp -= fall(3)), so the hand can wrap a card's code only between pieces and never inside a string or an expression. The pieces add no words, so the card's name and its code read exactly as before. Version 1.5 (stage 6, Task 11 fix round 1): the pieces keep a string, a comparison and an assignment whole, but a longer expression with spaces inside it can still wrap at those spaces, as the hand comprehension does between its for and in; the words above now say so. Version 1.6 (stage 6, Task 11): the screen audit found a card's cost and its keyboard key both shown as a bare number in its top row. The key now reads Key 1 in the soft ink, with only the number boxed, so it never reads as a second price.
  */
+import { Fragment } from 'react'
 import type { ReactNode } from 'react'
 import type { Card } from '../core/cards.ts'
 import { cardFace } from '../core/cardText.ts'
@@ -38,6 +39,41 @@ export interface CardFaceProps {
   dataAttrs?: Record<`data-${string}`, string | boolean | undefined>
 }
 
+/** Words that join the words on each side of them into one piece of a card's code. */
+const JOINERS = new Set(['<', '>', '<=', '>=', '==', '!=', '=', '-=', '+=', 'is', 'not'])
+
+// Splits a card's code into the pieces it may wrap between: each word, with a comparison or assignment and the words on each side of it joined into one. Only those are kept whole; any other space is a place to wrap, even inside a longer expression such as the hand comprehension.
+export function codeChunks(code: string): string[] {
+  const chunks: string[] = []
+  let joinNext = false
+  for (const word of code.split(' ')) {
+    if (JOINERS.has(word) && chunks.length > 0) {
+      chunks[chunks.length - 1] += ` ${word}`
+      joinNext = true
+    } else if (joinNext) {
+      chunks[chunks.length - 1] += ` ${word}`
+      joinNext = JOINERS.has(word)
+    } else {
+      chunks.push(word)
+    }
+  }
+  return chunks
+}
+
+// Renders a card's code as its pieces, with a plain space between them where a line may wrap.
+function CodePieces({ code }: { code: string }) {
+  return (
+    <>
+      {codeChunks(code).map((chunk, i) => (
+        <Fragment key={i}>
+          {i > 0 && ' '}
+          <span className="code-chunk">{chunk}</span>
+        </Fragment>
+      ))}
+    </>
+  )
+}
+
 // Renders the words of a card: its cost and key hint on top, then code, spoken cost, effect, what an upgrade changes, and any note or reason.
 function Face({ card, effectText, keyHint, upgradeTo, reason, note, hits, handLeft }: Pick<CardFaceProps, 'card' | 'effectText' | 'keyHint' | 'upgradeTo' | 'reason' | 'note' | 'hits' | 'handLeft'>) {
   const face = cardFace(card, { hits, handLeft })
@@ -47,9 +83,15 @@ function Face({ card, effectText, keyHint, upgradeTo, reason, note, hits, handLe
       <span className="card-top" aria-hidden="true">
         <span className="card-cost">{card.cost}</span>
         {card.upgraded && <span className="card-upgraded">Upgraded</span>}
-        {keyHint && <kbd className="key-hint">{keyHint}</kbd>}
+        {keyHint && (
+          <span className="key-hint">
+            Key <kbd>{keyHint}</kbd>
+          </span>
+        )}
       </span>
-      <code className="card-code">{face.code}</code>
+      <code className="card-code">
+        <CodePieces code={face.code} />
+      </code>
       <span className="visually-hidden">{face.spoken}</span>{' '}
       <span className="card-effect">{effectText ?? face.effect}</span>
       {upgradeTo !== undefined && (

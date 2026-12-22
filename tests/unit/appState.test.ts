@@ -1,19 +1,21 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.0
+ * Date: 2026-12-21
+ * Version: 1.2
  * Intent: Checks the app state around the game: the run log is kept beside the game, follows every action that changes the run, and Continue run plays it back.
- * Decision: appReducer is pure, so every rule about when the log starts, grows, stays or goes is tested in Node without a page; the provider only stores what this returns.
+ * Decision: appReducer is pure, so every rule about when the log starts, grows, stays or goes is tested in Node without a page; the provider only stores what this returns. Version 1.1 (stage 6, Task 11): a typed miss that takes the last HP is logged as it lands and replays to the same lost round, so a reload can't take it back, and Continue there ends the run and clears the log. Version 1.2 (stage 6, Task 11 fix round 1): a run left on its lost round by a reload is ended on load, its share and proved tiers banked once and the log cleared, so the title offers no Continue, perks can be bought and a new run starts from that bank; going to the title from a lost round ends the run the same way.
  */
 import { expect, test } from 'vitest'
-import { DEFAULT_SAVE } from '../../src/core/save.ts'
+import { DEFAULT_SAVE, loadSave, writeSave } from '../../src/core/save.ts'
 import type { SaveData } from '../../src/core/save.ts'
 import { appReducer, loadAppState, RUN_DROPPED_NOTE } from '../../src/app/appState.ts'
 import type { AppState } from '../../src/app/appState.ts'
-import { gameReducer, initialGame } from '../../src/game/flow.ts'
+import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
+import type { Floor } from '../../src/core/floor.ts'
+import { gameReducer, initialGame, reachable } from '../../src/game/flow.ts'
 import type { GameAction } from '../../src/game/actions.ts'
-import { RUN_LOG_KEY, writeRunLog } from '../../src/game/runLog.ts'
-import { greedyPlays } from '../support/greedyPlayer.ts'
+import { RUN_LOG_KEY, replayRun, writeRunLog } from '../../src/game/runLog.ts'
+import { greedyPlays, missResult, referenceResult } from '../support/greedyPlayer.ts'
 
 // Makes a fresh save that shares nothing with the frozen default.
 function freshSave(): SaveData {
@@ -152,4 +154,107 @@ test('loadAppState with no storage has no run to continue', () => {
   const loaded = loadAppState(null)
   expect(loaded.log).toBeNull()
   expect(loaded.game.saveFailed).toBe(true)
+})
+
+// Plays the first day to its first typed room and misses there until the last HP goes, leaving the run on the lost round.
+function loseTutorialRound(): AppState {
+  let s = playFight(send(title(), { type: 'startTutorial' }, { type: 'enterRoom', roomId: 'tut-moth' }))
+  for (let guard = 0; guard < 5 && s.game.screen !== 'map'; guard++) s = send(s, s.game.screen === 'reward' ? { type: 'chooseReward', pick: 'skip' } : { type: 'continue' })
+  s = send(s, { type: 'enterRoom', roomId: 'tut-t1' }, { type: 'typedStart', nowMs: 0 })
+  const miss = { status: 'failed' as const, tests: [{ label: "add_bonus('5')", passed: false, expected: '8', got: '5' }], behavior: [], stdout: '' }
+  for (let at = 1; at < 60 && s.game.typed!.status === 'playing'; at++) s = send(s, { type: 'typedResult', result: miss, nowMs: at * 1000 })
+  return s
+}
+
+// Says whether a floor's room leads, through its links, to the target room.
+function leadsTo(floor: Floor, from: string, target: string): boolean {
+  if (from === target) return true
+  return floor.rooms.find((room) => room.id === from)!.next.some((next) => leadsTo(floor, next, target))
+}
+
+// Answers every challenge of the current typed room: with its reference, or with a miss each time when miss is set, until the round is won or lost.
+function answerTyped(state: AppState, miss: boolean): AppState {
+  let s = send(state, { type: 'typedStart', nowMs: 0 })
+  for (let at = 1; at < 60 && s.game.screen === 'typed' && s.game.typed!.status === 'playing'; at++) {
+    const challenge = PYTHON_CHALLENGES[s.game.typed!.challengeIds[s.game.typed!.index]]
+    s = send(s, { type: 'typedResult', result: miss ? missResult(challenge) : referenceResult(challenge), nowMs: at * 1000 })
+  }
+  return s
+}
+
+// Plays a shuffled Beginner run through floor 1's elite, so the run earns Bug Bounty and proves the elite's tiers, then misses the boss until the last HP goes, leaving the run on the lost round.
+function loseAtBossAfterElite(): AppState {
+  let s = send(title(), { type: 'startRun', seed: 'lost-reload', difficulty: 'beginner' })
+  const floor = s.game.floor!
+  const elite = floor.rooms.find((room) => room.kind === 'elite')!.id
+  for (let step = 0; step < 80 && !(s.game.screen === 'typed' && s.game.typed!.status === 'lost'); step++) {
+    const before = s
+    const g = s.game
+    if (g.screen === 'map') {
+      const ahead = reachable(g)
+      const eliteDone = g.visited.includes(elite)
+      s = send(s, { type: 'enterRoom', roomId: ahead.find((id) => eliteDone || leadsTo(floor, id, elite)) ?? ahead[0] })
+    } else if (g.screen === 'fight') s = playFight(s)
+    else if (g.screen === 'typed') s = answerTyped(s, g.roomId === floor.bossId)
+    else if (g.screen === 'reward') s = send(s, { type: 'chooseReward', pick: 'skip' })
+    else if (g.screen === 'rest') s = send(s, { type: 'rest' })
+    else s = send(s, { type: 'continue' })
+    if (s === before) break
+  }
+  return s
+}
+
+// Checks a typed miss that takes the last HP is kept in the run log as it lands, so a reload replays to the same lost round and can't take the miss back; Continue then ends the run and clears the log.
+test('a lost typed round is logged, replays as lost, and Continue clears the log', () => {
+  let s = loseTutorialRound()
+  expect(s.game.screen).toBe('typed')
+  expect(s.game.typed!.status).toBe('lost')
+  expect(s.log).not.toBeNull()
+  const replayed = replayRun(s.game.save, s.log!)
+  expect(replayed).not.toBeNull()
+  expect(replayed!.screen).toBe('typed')
+  expect(replayed!.typed!.status).toBe('lost')
+  expect(replayed!.run!.hp).toBe(0)
+  s = send(s, { type: 'continue' })
+  expect(s.game.screen).toBe('runEnd')
+  expect(s.log).toBeNull()
+})
+
+// Checks a run left on its lost round by a reload or a closed tab is ended on the next load: its share is banked and its proved tiers kept, the log is cleared, and a new run then starts from that bank, so the share is banked exactly once and perks can be bought.
+test('a reload on a lost round banks the run once and offers no Continue', () => {
+  const lost = loseAtBossAfterElite()
+  expect(lost.game.typed!.status).toBe('lost')
+  const ended = gameReducer(lost.game, { type: 'continue' })
+  expect(ended.banked).toBeGreaterThan(0)
+  expect(ended.save.provedTiers.length).toBeGreaterThan(0)
+  const storage = memoryStorage()
+  writeSave(storage, lost.game.save)
+  writeRunLog(storage, lost.log!)
+  const loaded = loadAppState(storage)
+  expect(loaded.game.screen).toBe('title')
+  expect(loaded.log).toBeNull()
+  expect(loaded.game.notes).toEqual([])
+  expect(loaded.game.save.bankedBounty).toBe(ended.save.bankedBounty)
+  expect(loaded.game.save.provedTiers).toEqual(ended.save.provedTiers)
+  expect(storage.getItem(RUN_LOG_KEY)).toBeNull()
+  expect(loadSave(storage).data.bankedBounty).toBe(ended.save.bankedBounty)
+  const again = loadAppState(storage)
+  expect(again.game.save.bankedBounty).toBe(ended.save.bankedBounty)
+  const fresh = send(loaded, { type: 'startRun', seed: 'after-loss', difficulty: 'beginner' })
+  expect(fresh.log!.bankedAtStart).toBe(ended.save.bankedBounty)
+  expect(fresh.game.save.bankedBounty).toBe(ended.save.bankedBounty)
+  expect(fresh.game.save.provedTiers).toEqual(ended.save.provedTiers)
+  expect(send(loaded, { type: 'buyPerk', perk: 'linter' }).game.notes).not.toContain('perksAfterRun')
+})
+
+// Checks leaving a lost round for the title (the stand-in shown when a screen fails has Back to title) ends the run first, so the share is banked and no lost run is kept to Continue.
+test('going to the title from a lost round banks the run and clears the log', () => {
+  const lost = loseAtBossAfterElite()
+  expect(lost.game.typed!.status).toBe('lost')
+  const ended = gameReducer(lost.game, { type: 'continue' })
+  const s = send(lost, { type: 'toTitle' })
+  expect(s.game.screen).toBe('title')
+  expect(s.log).toBeNull()
+  expect(s.game.save.bankedBounty).toBe(ended.save.bankedBounty)
+  expect(s.game.save.provedTiers).toEqual(ended.save.provedTiers)
 })

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-20
- * Version: 1.2
+ * Date: 2026-12-21
+ * Version: 1.6
  * Intent: Checks the Rubber Duck's note for a failed typed round: the quoted line, the longer hand-written words with Python's names and values filled in, the first failed test, and the known mistake matched on results alone.
- * Decision: duckNote is a pure function of a round's result, the player's code, the challenge and the fingerprints, so these tests build results by hand, shaped like the ones real Pyodide gave (tests/python/fingerprints.test.ts runs the real ones). Cases with no line number, a line past the end of the code and a custom exception are here because a note must never read "line null" or quote an empty line. Version 1.1 (stage 5 fix round 1): the fingerprint holds each failing test's got string and a shared fingerprint names no mistake, so the known mistake tests check a different wrong output and a shared entry; new tests hold the wording fixes (general line's first line and cap, float, KeyError without a dictionary, a or an, %, the usual indent, no-line words and a double-quoted file name). Version 1.2 (stage 5, Task 11): a message that already trails off keeps exactly three dots, a cut after a period never shows four, and AttributeError says a value of type X, so a class name is never given a guessed a or an.
+ * Decision: duckNote is a pure function of a round's result, the player's code, the challenge and the fingerprints, so these tests build results by hand, shaped like the ones real Pyodide gave (tests/python/fingerprints.test.ts runs the real ones). Cases with no line number, a line past the end of the code and a custom exception are here because a note must never read "line null" or quote an empty line. Version 1.1 (stage 5 fix round 1): the fingerprint holds each failing test's got string and a shared fingerprint names no mistake, so the known mistake tests check a different wrong output and a shared entry; new tests hold the wording fixes (general line's first line and cap, float, KeyError without a dictionary, a or an, %, the usual indent, no-line words and a double-quoted file name). Version 1.2 (stage 5, Task 11): a message that already trails off keeps exactly three dots, a cut after a period never shows four, and AttributeError says a value of type X, so a class name is never given a guessed a or an. Version 1.3 (stage 6, Task 6): the Duck names the Golem's missed rule as "loud_parts() uses a comprehension". Version 1.4 (stage 6, Task 7): a name set only in the one-line body after else:, elif, try:, except, finally:, a loop or with is found (and the header before the colon is not), a NameError offers it as the closest name, and a Python message ending in three dots or the single ellipsis character gets no period or dots of the Duck's own after it in any line whose sentence ends just after the message. Version 1.5 (stage 6, Task 11): the TypeError, ValueError and IndexError notes open with Python's own words, and the ZeroDivisionError and RecursionError lines leave out what the free note says. Version 1.6 (stage 6, final review): a name set only inside an if that didn't run is shown to get the NameError later line in its new words, and the older later check fills in every {name} in that line, since it now names the value twice.
  */
 import { expect, test } from 'vitest'
 import { PYTHON_CHALLENGES } from '../../src/challenges/python/index.ts'
@@ -53,7 +53,15 @@ test('nameErrorNamesTheMissingNameAndClosestDefined', () => {
   expect(far.explain).toContain('zebra')
   expect(far.explain).not.toContain('total')
   const later = duckNote(errorResult('NameError', 1, "name 'total' is not defined"), ['print(total)', 'total = 3'].join('\n'), T1, NONE)!
-  expect(later.explain).toContain(DUCK_LINES['NameError.later'].replace('{name}', 'total'))
+  expect(later.explain).toContain(DUCK_LINES['NameError.later'].replaceAll('{name}', 'total'))
+})
+
+// Checks a name set only inside an if that didn't run gets the later line, which says the value is set inside a branch that may not run.
+test('nameErrorSetOnlyInsideAnIfThatDidNotRunGetsTheLaterLine', () => {
+  const note = duckNote(errorResult('NameError', 3, "name 'total' is not defined"), 'if False:\n    total = 1\nprint(total)', T1, NONE)!
+  expect(note.explain).toContain(
+    "Your code does give total a value, but that hadn't run yet when total was read: it is set later, inside an if, else or loop that didn't run, or only inside a different function, which code outside that function can't see.",
+  )
 })
 
 // Checks the closest name scan reads definitions only (assignments, defs, parameters, loops, with, imports), never strings, comments or attributes.
@@ -197,7 +205,7 @@ test('failedRuleNamesTheRule', () => {
   }
   const note = duckNote(result, 'def loud_parts(parts):\n    return parts', golem, NONE)!
   expect(note.firstFailure).toBeUndefined()
-  expect(note.explain).toContain('Uses a comprehension')
+  expect(note.explain).toContain('loud_parts() uses a comprehension')
 })
 
 // Checks the known mistake comes from results alone (any code text), and a fingerprint two wrong answers share names neither.
@@ -336,4 +344,78 @@ test('duckLinesAreCleanWords', () => {
 // Checks a string left open at the end of a line doesn't swallow the next line, so names on later lines are still found.
 test('definedNamesSurvivesAnUnclosedString', () => {
   expect(definedNames('label = "oops\ncount = 1\n"""doc\nhidden = 2"""\nlast = 3')).toEqual(['label', 'count', 'last'])
+})
+
+// Checks a name set only in the body of a one-line else:, elif, try:, except, for, while, with or finally is found, and nothing in the header before the colon is taken for one.
+test('definedNames finds a name set only after else:', () => {
+  const code = [
+    'if ready: first = 1',
+    'elif late > 2: second = 2',
+    'else: third = 3',
+    'try: fourth = 4',
+    'except ValueError: fifth = 5',
+    'finally: ninth = 9',
+    'for i in items[1:]: sixth = 6',
+    'while going: seventh = 7',
+    'with open(p) as handle: eighth = 8',
+    "if pairs == {'a': 1}: tenth = 10",
+    'if (n := 3) and f(lambda q: q): eleventh = 11',
+    'if size := 4: twelfth = 12',
+    'if ready:',
+    '    pass',
+    'else:',
+    '    thirteenth = 13',
+  ].join('\n')
+  const names = definedNames(code)
+  for (const name of ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'i', 'handle', 'n', 'size']) {
+    expect(names, name).toContain(name)
+  }
+  for (const name of ['ValueError', 'ready', 'late', 'items', 'going', 'open', 'p', 'pairs', 'f']) {
+    expect(names, name).not.toContain(name)
+  }
+})
+
+// Checks a NameError offers the closest name even when the code sets that name only after a one-line else:.
+test('closestName offers it', () => {
+  const code = ['def add_bonus(points):', '    if points: return 0', '    else: total = 3', '    return totl + points'].join('\n')
+  expect(closestName('totl', definedNames(code))).toBe('total')
+  const note = duckNote(errorResult('NameError', 4, "name 'totl' is not defined"), code, T1, NONE)!
+  expect(note.explain).toContain(DUCK_LINES['NameError.closest'].replace('{closest}', 'total'))
+})
+
+// Checks a Python message that already ends in three dots or the single ellipsis character gets no period or three dots of the Duck's own after it, in every line whose sentence ends just after the message, on one line or cut from more.
+test('a Python message ending in ... gets no extra period or dot', () => {
+  const code = 'def add_bonus(p):\n    return p'
+  const fourDots = /(\.\.\.|\u2026)[.\u2026]/
+  // Writes the Duck's explanation for one error, with or without a line number.
+  const explain = (name: string, line: number | null, message: string) => duckNote(errorResult(name, line, message), code, T1, NONE)!.explain
+  const ends = Object.entries(DUCK_LINES).filter(([, line]) => /\{(message|error)\}[.\s]/.test(line))
+  expect(ends.map(([key]) => key).sort()).toEqual(['IndentationError', 'IndexError', 'SyntaxError', 'SyntaxError.noLine', 'TypeError', 'ValueError', 'general', 'general.noLine'])
+  for (const [key] of ends) {
+    const error = key.startsWith('general') ? 'Exception' : key.split('.')[0]
+    const line = key.endsWith('.noLine') ? null : 2
+    for (const tail of ['...', '\u2026']) {
+      for (const message of [`Wait${tail}`, `Wait${tail}\nmore`]) {
+        const words = explain(error, line, message)
+        expect(words, `${key} ${JSON.stringify(message)}`).toContain(`Wait${tail} `)
+        expect(words, `${key} ${JSON.stringify(message)}`).not.toMatch(fourDots)
+      }
+    }
+  }
+})
+
+// Checks the Duck goes straight to Python's own words for the errors whose free note already says what the error usually means, instead of saying it again.
+test.each([
+  ['TypeError', 'unsupported operand type(s) for +: \'int\' and \'str\''],
+  ['ValueError', 'math domain error'],
+  ['IndexError', 'list index out of range'],
+])('the Duck opens a %s with Python\'s own words', (name, message) => {
+  const note = duckNote(errorResult(name, 2, message), 'def add_bonus(p):\n    return p', T1, NONE)!
+  expect(note.explain.startsWith(`Python's own words were: ${message}.`)).toBe(true)
+})
+
+// Checks the Duck's lines for a division by zero and a runaway recursion leave out what the free note just said.
+test('the Duck does not repeat the free note for ZeroDivisionError or RecursionError', () => {
+  expect(DUCK_LINES.ZeroDivisionError).not.toMatch(/refuses/)
+  expect(DUCK_LINES.RecursionError).not.toMatch(/kept calling itself|needs a base case/)
 })

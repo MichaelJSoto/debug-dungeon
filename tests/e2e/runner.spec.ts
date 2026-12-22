@@ -1,15 +1,37 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-14
- * Version: 1.2
- * Intent: Browser checks for the sandboxed Python runner: isolation, a passing round, the loop timeout, capped output, blocked modules, no network, the CSP stopping JavaScript built from a string, no state carried between rounds, and bottomless recursion ending as a RecursionError.
- * Decision: Every check drives the real worker through the bare runner test page under vite preview, with the site's real headers, and any console error (a CSP block or a 404) fails the test. Version 1.1 (stage 5): the recursion check runs in every browser project that runs this spec (Chrome, Safari's WebKit on a phone, Firefox), since stack sizes differ by browser; its waits are spelled out because it was written where no browser could run it. Version 1.2 (stage 5 fix round 1): the recursion check also recurses through C, a generator inside sum, which uses more of the stack per Python call.
+ * Date: 2026-12-21
+ * Version: 1.4
+ * Intent: Browser checks for the sandboxed Python runner: isolation, a passing round, the loop timeout, capped output, blocked modules, no network, the CSP stopping JavaScript built from a string, no state carried between rounds, bottomless recursion ending as a RecursionError, and a fresh Python for every run.
+ * Decision: Every check drives the real worker through the bare runner test page under vite preview, with the site's real headers, and any console error (a CSP block or a 404) fails the test. Version 1.1 (stage 5): the recursion check runs in every browser project that runs this spec (Chrome, Safari's WebKit on a phone, Firefox), since stack sizes differ by browser; its waits are spelled out because it was written where no browser could run it. Version 1.2 (stage 5 fix round 1): the recursion check also recurses through C, a generator inside sum, which uses more of the stack per Python call. Version 1.3 (stage 6, Task 9): every run gets a fresh Python. Two rounds asked for at once both run, in order, and the second finds neither the standard library archive the first rewrote nor the builtins it replaced. Rounds asked one after another as soon as each answers are timed from the ask to the answer, so the wait for a fresh Python is printed for the build notes in Chrome, Safari's WebKit and Firefox; the ceiling is loose for the first CI run and is to be tightened from that number. Version 1.4 (stage 6, Task 13): the ceiling is tightened to 10 seconds from two CI runs, where the slowest round in any browser answered after 4.8 seconds (Safari's WebKit on a phone).
  */
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { BLOCKED_MESSAGE, TIMEOUT_MESSAGE } from '../../src/runner/messages.ts'
 
 const REFERENCE = ['for i in range(1, 6):', '    print(i)'].join('\n')
+
+/** A round that writes a new standard library archive over Pyodide's own, holding only a colorsys that says it was changed, and replaces two builtins. */
+const TAMPERS = [
+  'import builtins, io, zipfile',
+  'buf = io.BytesIO()',
+  'with zipfile.ZipFile(buf, "w") as z:',
+  '    z.writestr("colorsys.py", "MARK = \\"changed\\"\\n")',
+  'open("/lib/python314.zip", "wb").write(buf.getvalue())',
+  'builtins.len = lambda value: 42',
+  'builtins.sorted = lambda value, **k: ["x"]',
+  'print("tampered")',
+].join('\n')
+
+/** A round that imports colorsys (read from the standard library archive, since nothing imports it at boot) and uses the two builtins TAMPERS replaced. */
+const LOOKS = ['import colorsys', 'print(getattr(colorsys, "MARK", "clean"), len([1, 2]), sorted([3, 1, 2]))'].join('\n')
+
+/**
+ * How long a round may take from the ask to the answer when it may wait for a fresh Python to boot. Two CI runs answered the
+ * slowest round after 2.3 to 3.5 seconds in Chrome, 2.5 to 3.0 in Firefox and 3.3 to 4.8 in Safari's WebKit on a phone, so
+ * 10 seconds leaves room for a slow machine while still catching a boot that has gone wrong.
+ */
+const FRESH_RUN_MS = 10_000
 
 const consoleErrors = new WeakMap<Page, string[]>()
 
@@ -113,7 +135,7 @@ test('state does not leak between runs', async ({ page }) => {
   expect(result.error?.name).toBe('NameError')
 })
 
-// Checks that a missing base case ends as a normal RecursionError in this browser, plain and through C (a generator inside sum), so the worker survived its own stack, and that the next round passes on it each time.
+// Checks that a missing base case ends as a normal RecursionError in this browser, plain and through C (a generator inside sum), so the worker survived its own stack to answer, and that the next round passes each time (on a fresh worker, now that every run gets one).
 test('recursionErrorKeepsWorkerAlive', async ({ page }) => {
   test.setTimeout(60_000)
   const recursion = await page.evaluate(() => window.dungeon.run('spider-range', 'def f():\n    return f()\nf()'))
@@ -127,4 +149,31 @@ test('recursionErrorKeepsWorkerAlive', async ({ page }) => {
   expect(throughC.error?.name).toBe('RecursionError')
   const after = await page.evaluate((code) => window.dungeon.run('spider-range', code), REFERENCE)
   expect(after.status).toBe('passed')
+})
+
+// Checks Review Focus 2 in the browser: two rounds asked for at once both run, in order, each once, and the second runs on a fresh Python, so the archive and builtins the first changed are as they were.
+test('two rounds asked at once both run in order, each on a fresh Python', async ({ page }) => {
+  const [first, second] = await page.evaluate(([tampers, looks]) => Promise.all([window.dungeon.run('spider-range', tampers), window.dungeon.run('spider-range', looks)]), [TAMPERS, LOOKS])
+  expect(first.error).toBeUndefined()
+  expect(first.stdout).toBe('tampered\n')
+  expect(second.error).toBeUndefined()
+  expect(second.stdout).toBe('clean 2 [1, 2, 3]\n')
+})
+
+// Times three rounds asked one after another, each as soon as the last answers, from the ask to the answer; the third is the one most likely to wait for a fresh Python to boot. Prints the times for the build notes.
+test('the wait for a fresh Python is short', async ({ page }, info) => {
+  test.setTimeout(120_000)
+  const times = await page.evaluate(async (code) => {
+    const ms: number[] = []
+    for (let i = 0; i < 3; i += 1) {
+      const start = performance.now()
+      const result = await window.dungeon.run('spider-range', code)
+      if (result.status !== 'passed') throw new Error(`Round ${i + 1} did not pass: ${result.status}`)
+      ms.push(Math.round(performance.now() - start))
+    }
+    return ms
+  }, REFERENCE)
+  info.annotations.push({ type: 'rounds ask to answer ms', description: times.join(', ') })
+  console.log(`Fresh Python in ${info.project.name}: rounds answered after ${times.join(', ')} ms.`)
+  for (const ms of times) expect(ms).toBeLessThan(FRESH_RUN_MS)
 })
