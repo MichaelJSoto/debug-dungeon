@@ -1,21 +1,26 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.5
+ * Version: 1.6
  * Intent: Moves a browser test makes the way a player does: pressing a control by keyboard or tap, collecting console problems, beating the first day's card fights (the moth and the beetle), hiding Python from the page to play as a browser that can't run it, and checking Run code sits clear of the code keys row on a touch screen.
- * Decision: Shared by the first-day play test and the Continue run test so both play the fight the same way. Laptop projects (Chrome and Firefox) press with the keyboard and touch projects tap, read from the device's touch setting so a new browser project needs no change here. After each skipped turn the test waits out the game's short pause, because the new turn shows before the game takes input again and a fast test would lose every press. Select all uses the key the focused box expects: the plain text box follows the test machine, CodeMirror follows the device it thinks it is on, so an iPhone gets Meta even on a Linux runner. Hiding Python takes WebAssembly off the page before any script runs, which is one of the three things the game checks, and turns away any request for Pyodide, so the test also proves nothing tries to download it. The Run code check measures in one step in the page, so the boxes and the hit tests all describe the same moment, and it asks the page what is under Run code's center and just above its bottom edge, since a tap goes to whatever is on top there, not to the button a locator names. Version 1.5 (stage 6): the README demo recorder finds its cards with playable too, so the two never disagree about how a card is written on the page.
+ * Decision: Shared by the first-day play test and the Continue run test so both play the fight the same way. Laptop projects (Chrome and Firefox) press with the keyboard and touch projects tap, read from the device's touch setting so a new browser project needs no change here. After each skipped turn the test waits out the game's short pause, because the new turn shows before the game takes input again and a fast test would lose every press. Select all uses the key the focused box expects: the plain text box follows the test machine, CodeMirror follows the device it thinks it is on, so an iPhone gets Meta even on a Linux runner. Hiding Python takes WebAssembly off the page before any script runs, which is one of the three things the game checks, and turns away any request for Pyodide, so the test also proves nothing tries to download it. The Run code check measures in one step in the page, so the boxes and the hit tests all describe the same moment, and it asks the page what is under Run code's center and just above its bottom edge, since a tap goes to whatever is on top there, not to the button a locator names. Version 1.5 (stage 6): the README demo recorder finds its cards with playable too, so the two never disagree about how a card is written on the page. Version 1.6 (stage 6): selecting all the code picks its key by which box has focus, and the full editor could arrive between that look and the press, so an emulated iPhone sent it the Windows key and the new code landed in front of the starter code. It now looks again after the press and presses once more if the editor came in.
  */
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-// Selects all the code in the focused box: Meta+A in CodeMirror on an Apple device (an emulated iPhone included), as CodeMirror reads the device; the machine's own key everywhere else.
+// Says whether focus is in the full code editor, and whether that editor takes this device for an Apple one.
+async function focusedEditor(page: Page): Promise<{ full: boolean; apple: boolean }> {
+  return page.evaluate(() => ({
+    full: document.activeElement?.closest('.cm-content') != null,
+    apple: /Mac/.test(navigator.platform) || /Mobile\/\w+/.test(navigator.userAgent),
+  }))
+}
+
+// Selects all the code in the focused box: Meta+A in CodeMirror on an Apple device (an emulated iPhone included), as CodeMirror reads the device; the machine's own key everywhere else. Presses again if the full editor took the plain box's place meanwhile; once selected, the game itself keeps the selection through that change.
 export async function selectAllCode(page: Page): Promise<void> {
-  const appleEditor = await page.evaluate(() => {
-    const inEditor = document.activeElement?.closest('.cm-content') != null
-    const apple = /Mac/.test(navigator.platform) || /Mobile\/\w+/.test(navigator.userAgent)
-    return inEditor && apple
-  })
-  await page.keyboard.press(appleEditor ? 'Meta+a' : 'ControlOrMeta+a')
+  const before = await focusedEditor(page)
+  await page.keyboard.press(before.full && before.apple ? 'Meta+a' : 'ControlOrMeta+a')
+  if (!before.full && (await focusedEditor(page)).full) await selectAllCode(page)
 }
 
 /** How long Pyodide may take to boot and run on a CI machine. */
