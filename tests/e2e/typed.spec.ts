@@ -73,11 +73,11 @@ test('the editor underlines no names', async ({ page }) => {
   expect(underlined).toEqual([])
 })
 
-// Checks Run code looks off while the code runs: dashed in the soft ink with no fill, and in high contrast in the full ink; the page's Python is held back so the run stays on its way.
+// Checks Run code looks off while the code runs: dashed in the soft ink with no fill, and in high contrast in the full ink; the page's Python is held back so the run stays on its way, and the test doesn't wait for the page's load event, which Firefox holds until those files come.
 test('Run code looks off while the code runs', async ({ page }) => {
   await page.route('**/pyodide/**', () => undefined)
   for (const [look, ink] of [['', '--ink-soft'], ['?contrast=high', '--ink']] as const) {
-    await page.goto(`/tests/e2e/typed.html${look}`)
+    await page.goto(`/tests/e2e/typed.html${look}`, { waitUntil: 'domcontentloaded' })
     const run = page.getByRole('button', { name: 'Run code' })
     await run.click()
     await expect(run).toHaveAttribute('aria-disabled', 'true')
