@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.2
+ * Version: 1.3
  * Intent: Checks the walkthrough panel on its own: its heading and step count, the code with the step's new lines marked in words, stepping with Back and Next, the last step's output and Got it, tier 7's part tabs, the Other walkthroughs row, Basics leading on to the round's tier, where focus goes, its region name and reduced motion.
- * Decision: The panel only reads the walkthrough words and calls back, so it is rendered alone with spies for its callbacks, and every expected word comes from WALKTHROUGHS itself, so a later edit to a walkthrough's words needs no change here. The typed screen's own tests check that it opens and puts away in a real round. Version 1.1 (stage 6, Task 5): putting the panel away takes one press from any step, so a quiet Got it shows on every step but the last, where Got it is the step's own button; Basics' last step keeps On to its tier with the quiet Got it beside it. The stylesheet is read as text to check that a new line's wash runs the width of the widest line when the code scrolls sideways. Version 1.2 (stage 6, Task 11): the moves run Back, Next, then the quiet Got it, and the stylesheet gives the moves a full line of their own on a phone.
+ * Decision: The panel only reads the walkthrough words and calls back, so it is rendered alone with spies for its callbacks, and every expected word comes from WALKTHROUGHS itself, so a later edit to a walkthrough's words needs no change here. The typed screen's own tests check that it opens and puts away in a real round. Version 1.1 (stage 6, Task 5): putting the panel away takes one press from any step, so a quiet Got it shows on every step but the last, where Got it is the step's own button; Basics' last step keeps On to its tier with the quiet Got it beside it. The stylesheet is read as text to check that a new line's wash runs the width of the widest line when the code scrolls sideways. Version 1.2 (stage 6, Task 11): the moves run Back, Next, then the quiet Got it, and the stylesheet gives the moves a full line of their own on a phone. Version 1.3 (stage 6, laptop check): a step that pushes the moves under the screen brings them back into view, a step too tall to show whole leaves the page alone, and opening never moves the page. jsdom lays nothing out, so the step and the moves are given places by hand; the browser specs check the real ones.
  */
 import { readFileSync } from 'node:fs'
 import { render, screen, within } from '@testing-library/react'
@@ -24,7 +24,7 @@ afterEach(() => {
 })
 
 // Renders the panel on the given tier and part, returning its callbacks.
-function show(props: Partial<{ tier: number; part: number; maxTier: number; then: number; focusOnOpen: boolean }> = {}) {
+function show(props: Partial<{ tier: number; part: number; maxTier: number; then: number; focusOnOpen: boolean; stuckRow: { current: HTMLElement | null } }> = {}) {
   const onTier = vi.fn()
   const onDone = vi.fn()
   const view = render(<WalkthroughNote tier={3} part={0} maxTier={3} focusOnOpen={false} onTier={onTier} onDone={onDone} {...props} />)
@@ -227,6 +227,75 @@ test('reduced motion adds no transition class', async () => {
   const again = show()
   await userEvent.setup().click(within(panel()).getByRole('button', { name: 'Next' }))
   expect(again.view.container.querySelector(`.${FADE}`)).toBeNull()
+})
+
+// Gives the step a top and the moves a bottom, and stands in for the browser's scrolling, returning the stand-in.
+function placeStep(stepTop: number, movesBottom: number): ReturnType<typeof vi.fn> {
+  const scrolled = vi.fn()
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const top = this.classList.contains('walkthrough-moves') ? movesBottom - 44 : stepTop
+    return { x: 0, y: top, top, left: 0, right: 300, bottom: top + 44, width: 300, height: 44, toJSON: () => ({}) } as DOMRect
+  })
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: scrolled, configurable: true, writable: true })
+  return scrolled
+}
+
+// Takes the stand-in places and scrolling away again.
+function unplaceStep() {
+  vi.restoreAllMocks()
+  delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+}
+
+// Checks a step that pushes the moves under the screen brings them back into view, moving no further than that takes, and that opening the panel moves nothing.
+test('a step that pushes the moves off screen brings them back into view', async () => {
+  const scrolled = placeStep(300, window.innerHeight + 100)
+  try {
+    show()
+    expect(scrolled).not.toHaveBeenCalled()
+    await userEvent.setup().click(within(panel()).getByRole('button', { name: 'Next' }))
+    expect(scrolled).toHaveBeenCalledTimes(1)
+    expect(scrolled.mock.contexts[0]).toHaveClass('walkthrough-moves')
+    expect((scrolled.mock.contexts[0] as HTMLElement).style.scrollMarginBottom).toBe('12px')
+    expect(scrolled.mock.calls[0]).toMatchObject([{ block: 'nearest' }])
+  } finally {
+    unplaceStep()
+  }
+})
+
+// Checks moves that sit behind a row stuck to the foot of a touch screen are brought clear of it, and that a row in the page's flow hides nothing.
+test.each([
+  ['sticky', 1],
+  ['static', 0],
+])('moves behind a %s run row are brought clear of it only when it can cover them', async (position, times) => {
+  const row = document.createElement('div')
+  row.style.position = position
+  document.body.append(row)
+  const scrolled = placeStep(300, window.innerHeight - 20)
+  try {
+    show({ stuckRow: { current: row } })
+    await userEvent.setup().click(within(panel()).getByRole('button', { name: 'Next' }))
+    expect(scrolled).toHaveBeenCalledTimes(times)
+    if (times > 0) expect((scrolled.mock.contexts[0] as HTMLElement).style.scrollMarginBottom).toBe('56px')
+  } finally {
+    unplaceStep()
+    row.remove()
+  }
+})
+
+// Checks the page stays put when the moves are already in view, and when the step is too tall to show whole, so its first lines are never pushed off the top.
+test.each([
+  ['the moves are in view', 300, window.innerHeight - 20],
+  ['the step is taller than the screen', 0, window.innerHeight + 100],
+])('a step leaves the page alone when %s', async (_name, stepTop, movesBottom) => {
+  const scrolled = placeStep(stepTop, movesBottom)
+  try {
+    show()
+    await userEvent.setup().click(within(panel()).getByRole('button', { name: 'Next' }))
+    expect(within(panel()).getByText('Step 2 of 4')).toBeInTheDocument()
+    expect(scrolled).not.toHaveBeenCalled()
+  } finally {
+    unplaceStep()
+  }
 })
 
 // Checks Basics with a tier to lead on to ends on a button naming that tier, which calls onTier with it.

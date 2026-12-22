@@ -31,7 +31,7 @@ import { DevNote } from './tutorial/DevNote.tsx'
 import { CodeEditor } from './typed/CodeEditor.tsx'
 import { CodeKeys, useCoarsePointer, useKeyboardInset } from './typed/CodeKeys.tsx'
 import { draftRound, readDraft, writeDraft } from './typed/draft.ts'
-import { bringIntoView, reducedMotion } from '../ui/motion.ts'
+import { bringIntoView, reducedMotion, visibleBottom } from '../ui/motion.ts'
 import { TestList, rowCount } from './typed/TestList.tsx'
 import { WalkthroughNote } from './typed/WalkthroughNote.tsx'
 import type { EditorHandle } from './typed/editorTypes.ts'
@@ -408,8 +408,7 @@ export function TypedScreen() {
     const box = resultsBox.current?.getBoundingClientRect()
     const row = runRow.current?.getBoundingClientRect()
     if (!ended || !box || !row) return
-    const covered = parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0
-    const bottom = window.innerHeight - covered
+    const bottom = visibleBottom()
     if (box.bottom <= bottom || (continueShown && box.bottom - row.top > bottom)) return
     bringIntoView(resultsBox.current!, 'nearest')
   }, [revealing, continueShown])
@@ -550,6 +549,7 @@ export function TypedScreen() {
           maxTier={challenge.tier}
           then={challenge.tier}
           focusOnOpen={walk.press !== null}
+          stuckRow={runRow}
           onSkip={walk.press === null ? skipToChallenge : undefined}
           onTier={walkToTier}
           onDone={walkDone}
