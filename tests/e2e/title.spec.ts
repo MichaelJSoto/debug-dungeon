@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.2
+ * Date: 2026-12-22
+ * Version: 1.3
  * Intent: Checks the title and settings screens in a real browser on laptop, tablet and phone sizes, and keeps a screenshot of each; that Go to The Repo loads The Repo's own lazy part under the site's real policy and comes back; and that sound loads its own lazy part on the first press with no errors and keeps its controls in view at 360 px and the largest text.
- * Decision: A setting is changed through the screen, then the page is reloaded, so the test covers the whole path from a tap to the save and back.
+ * Decision: A setting is changed through the screen, then the page is reloaded, so the test covers the whole path from a tap to the save and back. Version 1.3 (stage 7): Done is checked to stay on a phone's screen without covering a choice.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -44,6 +44,28 @@ test('settings at the largest text size never scroll sideways', async ({ page })
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow).toBeLessThanOrEqual(0)
   await saveShot(page, 'title-settings-largest')
+})
+
+// Checks Done is on screen from the moment Settings opens on a phone, at the normal and the largest text, and never covers the last choice or one the keyboard reaches.
+test('Done stays in reach in Settings on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const scale of ['1', '1.5']) {
+    await page.goto(`/?scale=${scale}`)
+    await page.getByRole('button', { name: 'Settings' }).click()
+    const done = page.getByRole('button', { name: 'Done' })
+    await expect(done, `Done at text size ${scale}`).toBeInViewport({ ratio: 1 })
+    // Gives how far the bottom of the last volume sits above the top of Done's bar.
+    const clear = () =>
+      page.evaluate(() => {
+        const last = [...document.querySelectorAll('.choice')].at(-1)!.getBoundingClientRect()
+        return document.querySelector('.settings-done')!.getBoundingClientRect().top - last.bottom
+      })
+    await page.getByRole('radio', { name: 'Loud' }).focus()
+    expect(await clear(), `the last volume above Done once it has focus at text size ${scale}`).toBeGreaterThanOrEqual(0)
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+    await expect(done).toBeInViewport({ ratio: 1 })
+    expect(await clear(), `the last volume above Done at the end of the page at text size ${scale}`).toBeGreaterThanOrEqual(0)
+  }
 })
 
 // Checks the difficulty pick opens with Beginner chosen and Start run as the accent.

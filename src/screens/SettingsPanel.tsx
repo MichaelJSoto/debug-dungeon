@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.1
+ * Date: 2026-12-22
+ * Version: 1.2
  * Intent: The settings view: text size, theme, reduced motion, high contrast, sound and volume, each a native control with a visible label, applied the moment it changes.
- * Decision: Native radios and checkboxes give keyboard, touch and screen reader support for free. Each change is saved right away and announced in a few words, so there is no Save button to forget. The view replaces the title's content instead of opening over it, so no panel sits inside another. Turning sound on, or picking a volume while it is on, plays one sample at the new volume, so the player hears what they picked; turning it off plays nothing. Volume stays usable while sound is off, so it can be set before sound goes back on. Sound sits after Comfort because it is a separate choice: reduced motion never turns sound off.
+ * Decision: Native radios and checkboxes give keyboard, touch and screen reader support for free. Each change is saved right away and announced in a few words, so there is no Save button to forget. The view replaces the title's content instead of opening over it, so no panel sits inside another. Turning sound on, or picking a volume while it is on, plays one sample at the new volume, so the player hears what they picked; turning it off plays nothing. Volume stays usable while sound is off, so it can be set before sound goes back on. Sound sits after Comfort because it is a separate choice: reduced motion never turns sound off. Version 1.2 (stage 7): on a phone Done stays at the bottom edge, since it once sat below the first screen.
  */
 import { useEffect, useId, useRef } from 'react'
 import type { SaveData, Volume } from '../core/save.ts'
@@ -166,7 +166,7 @@ export function SettingsPanel({ onDone }: { onDone: () => void }) {
         ))}
       </fieldset>
 
-      <div className="actions">
+      <div className="actions settings-done">
         <Button variant="accent" onClick={onDone}>
           Done
         </Button>
