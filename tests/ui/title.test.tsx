@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.9
+ * Version: 2.0
  * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view, where focus goes, the plain Go to The Repo button, the sound and volume controls, and that a new run starts with the owned perks while the first day never does.
- * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here. Version 1.6 (stage 6, Task 1): the Beginner choice's line names all four things Beginner gives, word for word, Student's is unchanged, and New run and the first day both start with the rules marker in the run log. Version 1.7 (stage 6, Task 11): with a run in progress, the difficulty pick says above Start run that a new run ends it, and both first day buttons ask first, where Back keeps the run; with none saved, nothing extra shows and the first day starts at once. Version 1.8 (stage 6, Task 11): the stylesheet draws the choice controls' own ink edge, dot and fill, read as text since jsdom draws no controls. Version 1.9 (stage 6, Task 11): the Beginner line reads in its tightened form, with all four facts.
+ * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here. Version 1.6 (stage 6, Task 1): the Beginner choice's line names all four things Beginner gives, word for word, Student's is unchanged, and New run and the first day both start with the rules marker in the run log. Version 1.7 (stage 6, Task 11): with a run in progress, the difficulty pick says above Start run that a new run ends it, and both first day buttons ask first, where Back keeps the run; with none saved, nothing extra shows and the first day starts at once. Version 1.8 (stage 6, Task 11): the stylesheet draws the choice controls' own ink edge, dot and fill, read as text since jsdom draws no controls. Version 1.9 (stage 6, Task 11): the Beginner line reads in its tightened form, with all four facts. Version 2.0 (stage 6): both warnings say what a replaced run loses, and a check on the game itself keeps that true.
  */
 import { readFileSync } from 'node:fs'
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -154,9 +154,9 @@ test('New run and the first day start with the rules marker', async () => {
   expect(JSON.parse(fresh.getItem('debug-dungeon:run:v1')!).actions[0]).toEqual({ type: 'startTutorial', rules: RULES_VERSION })
 })
 
-/** What the title says before a start that would end the run in progress. */
-const ENDS_RUN = 'Starting a new run ends the run you have going.'
-const FIRST_DAY_ENDS_RUN = 'Starting the first day ends the run you have going.'
+/** What the title says before a start that would end the run in progress: that it ends, and what goes with it. */
+const ENDS_RUN = "Starting a new run ends the run you have going. You'll lose its Bug Bounty and any concepts it proved."
+const FIRST_DAY_ENDS_RUN = "Starting the first day ends the run you have going. You'll lose its Bug Bounty and any concepts it proved."
 
 // Makes a storage holding a returning player's save and a run in progress, the way a reload finds them.
 function savedRunStorage(proved: number[]): Storage {
@@ -177,6 +177,16 @@ test('the difficulty pick says a new run ends the run in progress', async () => 
   render(<App storage={memoryStorage({ initial: storedSave([1, 2, 3]) })} />)
   await user.click(screen.getByRole('button', { name: 'New run' }))
   expect(screen.queryByText(ENDS_RUN)).toBeNull()
+})
+
+// Checks the warning is true: a run replaced by a new one banks none of its Bug Bounty and proves none of its concepts in the save, whichever way the new one starts.
+test.each([{ type: 'startRun', seed: 'next', difficulty: 'beginner', rules: RULES_VERSION } as const, { type: 'startTutorial', rules: RULES_VERSION } as const])('a run replaced by $type leaves nothing in the save', (start) => {
+  const begun = appReducer({ game: initialGame(structuredClone(DEFAULT_SAVE), false), log: null }, { type: 'startRun', seed: 'old', difficulty: 'beginner', rules: RULES_VERSION })
+  const earned = { ...begun, game: { ...begun.game, run: { ...begun.game.run!, bounty: 200, provedTiers: [1, 2] } } }
+  const next = appReducer(appReducer(earned, { type: 'toTitle' }), start)
+  expect(next.game.screen).toBe('map')
+  expect(next.game.save.bankedBounty).toBe(0)
+  expect(next.game.save.provedTiers).toEqual([])
 })
 
 // Checks that with a run in progress, Play the first day again asks first: Back keeps the run with focus on the button, and only Start the first day starts it.
