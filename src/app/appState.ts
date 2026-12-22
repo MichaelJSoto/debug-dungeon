@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-21
- * Version: 1.3
+ * Date: 2026-12-22
+ * Version: 1.4
  * Intent: The app's state around the game: the game itself and the log of the run in progress, kept in step by one pure reducer, plus loading both from storage.
- * Decision: Keeping the log beside the game in one reducer means every action that changes the run is logged exactly once, an action the game ignores is never logged, and the provider only has to store what this returns. Going to the title keeps the log, so the run can be continued later; the end of a run clears it, so a finished run is never banked twice. Continue run plays the log back here, not in the game flow, because the flow never sees storage. For the same reason a perk can't be bought here while a run log is kept: buying spends the bank the log started from, which would strand the saved run, so it is refused with the note and nothing changes. Version 1.2 (stage 5, Task 11): Continue run notes the bug report it lands on, and every later state carries that note, so the report screen can tell a report reached by a reload from one just won and keep the flourish to the win. Version 1.3 (stage 6, Task 11 fix round 1): a miss that takes the last HP now leaves the run on its lost round until Continue, and the bank is paid only then, so a run left there by a reload or a closed tab is ended when the page loads: the replayed run takes Continue, its share and proved tiers are written to the save, and the log is cleared only once the save is stored. The title then offers no Continue, perks can be bought, and a new run starts from the banked total. If the save can't be written the log stays in storage, and since the bank in storage never moved, a later load ends it again rather than paying twice; once the larger bank is stored, the old log no longer matches it and is refused. Going to the title from a lost round ends the run first for the same reason.
+ * Decision: Keeping the log beside the game in one reducer means every action that changes the run is logged exactly once, an action the game ignores is never logged, and the provider only has to store what this returns. Going to the title keeps the log, so the run can be continued later; the end of a run clears it, so a finished run is never banked twice. Continue run plays the log back here, not in the game flow, because the flow never sees storage. For the same reason a perk can't be bought here while a run log is kept: buying spends the bank the log started from, which would strand the saved run, so it is refused with the note and nothing changes. Version 1.2 (stage 5, Task 11): Continue run notes the bug report it lands on, and every later state carries that note, so the report screen can tell a report reached by a reload from one just won and keep the flourish to the win. Version 1.3 (stage 6, Task 11 fix round 1): a miss that takes the last HP now leaves the run on its lost round until Continue, and the bank is paid only then, so a run left there by a reload or a closed tab is ended when the page loads: the replayed run takes Continue, its share and proved tiers are written to the save, and the log is cleared only once the save is stored. The title then offers no Continue, perks can be bought, and a new run starts from the banked total. If the save can't be written the log stays in storage, and since the bank in storage never moved, a later load ends it again rather than paying twice; once the larger bank is stored, the old log no longer matches it and is refused. Going to the title from a lost round ends the run first for the same reason. Version 1.4 (stage 7): a run ended as the page loads leaves the runLost note, so a player who finds no Continue run on the title is told why and that their share is banked.
  */
 import { loadSave, writeSave } from '../core/save.ts'
 import type { GameAction } from '../game/actions.ts'
@@ -16,6 +16,9 @@ import { BUILD_VERSION } from './version.ts'
 /** The fixed note shown on the title when a saved run could not be carried over. */
 export const RUN_DROPPED_NOTE =
   "This run was from an older version of the game, so it couldn't carry over. Your banked Bug Bounty and proved concepts are safe."
+
+/** The fixed note shown on the title when loading the page ended a run left on its lost round. */
+export const RUN_LOST_NOTE = 'Your last run ended when a miss took your last HP. Your share of its Bug Bounty is in the bank.'
 
 /** The game and the log of the run in progress, if there is one. */
 export interface AppState {
@@ -52,15 +55,15 @@ export function appReducer(state: AppState, action: GameAction): AppState {
   return { ...state, game, log }
 }
 
-// Ends a saved run that replays to its lost round, as Continue there would: the bank and proved tiers are written first and the log is cleared only once they are stored, so the run is banked once and the title starts clean.
+// Ends a saved run that replays to its lost round, as Continue there would: the bank and proved tiers are written first and the log is cleared only once they are stored, so the run is banked once and the title says how it ended.
 function settleLostRun(storage: Storage | null, lost: GameState, saveFailed: boolean): AppState {
   const ended = gameReducer(lost, { type: 'continue' })
   const written = writeSave(storage, ended.save)
   if (written) clearRunLog(storage)
-  return { game: initialGame(ended.save, saveFailed || !written), log: null }
+  return { game: { ...initialGame(ended.save, saveFailed || !written), notes: ['runLost'] }, log: null }
 }
 
-// Loads the save and any saved run: a run that still replays is offered on the title, one that doesn't is cleared with a note, and one that replays to its lost round is ended and banked.
+// Loads the save and any saved run: a run that still replays is offered on the title, one that doesn't is cleared with a note, and one that replays to its lost round is ended and banked, with a note that says so.
 export function loadAppState(storage: Storage | null): AppState {
   const { data, saveFailed } = loadSave(storage)
   const game = initialGame(data, saveFailed)

@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-21
- * Version: 2.0
+ * Date: 2026-12-22
+ * Version: 2.1
  * Intent: Checks the title screen: the one accent action for new and returning players, the difficulty pick, the settings view, where focus goes, the plain Go to The Repo button, the sound and volume controls, and that a new run starts with the owned perks while the first day never does.
- * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here. Version 1.6 (stage 6, Task 1): the Beginner choice's line names all four things Beginner gives, word for word, Student's is unchanged, and New run and the first day both start with the rules marker in the run log. Version 1.7 (stage 6, Task 11): with a run in progress, the difficulty pick says above Start run that a new run ends it, and both first day buttons ask first, where Back keeps the run; with none saved, nothing extra shows and the first day starts at once. Version 1.8 (stage 6, Task 11): the stylesheet draws the choice controls' own ink edge, dot and fill, read as text since jsdom draws no controls. Version 1.9 (stage 6, Task 11): the Beginner line reads in its tightened form, with all four facts. Version 2.0 (stage 6): both warnings say what a replaced run loses, and a check on the game itself keeps that true.
+ * Decision: Tests find controls the way a player or screen reader would, by role and name, so a label that goes missing fails here. Version 1.6 (stage 6, Task 1): the Beginner choice's line names all four things Beginner gives, word for word, Student's is unchanged, and New run and the first day both start with the rules marker in the run log. Version 1.7 (stage 6, Task 11): with a run in progress, the difficulty pick says above Start run that a new run ends it, and both first day buttons ask first, where Back keeps the run; with none saved, nothing extra shows and the first day starts at once. Version 1.8 (stage 6, Task 11): the stylesheet draws the choice controls' own ink edge, dot and fill, read as text since jsdom draws no controls. Version 1.9 (stage 6, Task 11): the Beginner line reads in its tightened form, with all four facts. Version 2.0 (stage 6): both warnings say what a replaced run loses, and a check on the game itself keeps that true. Version 2.1 (stage 7): a returning player's greeting, the note on a run a reload ended, and the high contrast hint are checked word for word.
  */
 import { readFileSync } from 'node:fs'
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -38,6 +38,30 @@ test('a player with tiers 1 to 3 proved sees New run', () => {
   render(<App storage={memoryStorage({ initial: storedSave([1, 2, 3]) })} />)
   expect(accentButtons()).toEqual(['New run'])
   expect(screen.getByRole('button', { name: 'Play the first day again' })).toBeInTheDocument()
+})
+
+// Checks a returning player is greeted at their desk, since The Repo is a place of its own with a button further down.
+test('a returning player is greeted at their desk, not at The Repo', () => {
+  render(<App storage={memoryStorage({ initial: storedSave([1, 2, 3]) })} />)
+  expect(screen.getByText('Back at your desk. The bugs moved things around while you were out.')).toBeInTheDocument()
+})
+
+// Checks the title says why a run is gone when a reload ended it on its lost round, and says nothing of the kind on a plain visit.
+test('the title says how the last run ended when a reload ended it', () => {
+  const words = 'Your last run ended when a miss took your last HP. Your share of its Bug Bounty is in the bank.'
+  const { unmount } = render(<App storage={memoryStorage()} initial={{ ...initialGame(structuredClone(DEFAULT_SAVE), false), notes: ['runLost'] }} />)
+  expect(screen.getByText(words)).toBeInTheDocument()
+  unmount()
+  render(<App storage={memoryStorage()} />)
+  expect(screen.queryByText(words)).toBeNull()
+})
+
+// Checks the high contrast hint is true in every theme: on Terminal the ink gets lighter, not darker.
+test('the high contrast hint fits a dark theme too', async () => {
+  const user = userEvent.setup()
+  render(<App storage={memoryStorage()} />)
+  await user.click(screen.getByRole('button', { name: 'Settings' }))
+  expect(screen.getByRole('checkbox', { name: /High contrast/ })).toHaveAccessibleDescription('Stronger ink and lines.')
 })
 
 // Checks New run opens the difficulty pick on Beginner, each choice says what it changes, and there is still one accent.
