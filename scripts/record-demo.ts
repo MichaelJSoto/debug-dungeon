@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.3
+ * Version: 1.4
  * Intent: Records the README demo clips as GIFs in docs/media: by default the first day's moth fight, from the title to the bug report (demo.gif), and with the typed argument a Beginner typed round on the Dangling File Ghost, from the senior dev's walkthrough to the passing tests (demo-typed.gif).
- * Decision: Plays the production build (served by vite preview with the site's headers) in Chromium in a 1200 by 750 window, so the whole fight fits without scrolling, then scales it to 800 px wide, the way a player would with clicks and the turn playback left on, so the clip shows the game as it ships. ffmpeg then cuts the clip to start when the fight appears, speeds it up only as much as needed to fit in 12 seconds, builds a 64 color palette from what changes between frames and redraws only the changed area of each frame, which keeps the clip under 3 MB, and drops all metadata. Run with npm run record:demo where Playwright's Chromium and ffmpeg are installed. Version 1.1 (stage 6, Task 12): npm run record:demo -- typed records a second clip, kept beside the first, of at most 15 seconds (TYPED_CLIP_SECONDS) with the same width, palette, metadata strip and 3 MB check; any other argument, or none, records the moth fight exactly as before, from the production build. The typed clip needs a run standing in a typed round with a Rubber Duck to ask, which only a test build can open, so it builds its own test-mode bundle into a temporary folder (vite build --mode test) and serves that with vite preview. That bundle is the production bundle plus the test pages and the test start, which players never get, so the round on screen is the one players play; this is the one place the clip departs from "production build". A seeded run started through the address (src/app/testStart.ts) starts with no ducks, and ducks come only from a shop, so the clip opens the round on the between rooms test page instead, with the same address the browser checks use for the Beginner Ghost round (a seeded Beginner run whose save has Basics, Decisions and Loops proved, so the walkthrough that opens is the round's own) plus one duck. The Ghost is a floor 3 bug and the typed screen shows no floor number, so the round looks exactly as it does on floor 3. The answers are typed key by key at a steady pace: a first try that counts newlines, which a player would write and which misses the one test whose file has no newline at its end, then the fix the Duck points to (Version 1.2 changes it, below). The editor indents a new line itself, so the lines are typed with no leading spaces, and the editor's lines are checked against the intended code after each answer, so a recording never shows code typed wrong. The browser waits off camera until Python has booted, and the clip starts with the walkthrough in view. Version 1.2 (stage 6, Task 12 fix round 1): Michael records on Windows, where Node can't start npx without a shell, so the typed clip's test build and both clips' previews start vite through node itself with the repo's own vite.js, and a build that can't start says why (the production build is still made by the npm script, which runs in a shell). One speed for the whole typed clip left each walkthrough step on screen for well under a second, too quick to read, so the typed clip is now cut from beats the script marks as it plays: reading beats (each walkthrough step, held about 1.8 seconds in the browser, the Duck's note, held about 3 seconds, and a short look at the passing list at the end) play at normal speed, and action beats (typing, waiting for a run, the tests ticking in, the gaps between) share the smallest speed-up that fits the clip in 15 seconds. If reading would take more than three quarters of the clip, every reading beat is cut back in step, so the action between is never a blur and the clip never runs over. The moth clip keeps one speed and its exact ffmpeg arguments. Keys go in 50 ms apart, which still reads as typing once sped up. The fix now follows the Duck's note: the last line becomes lines = f.readlines() and then return len(lines), which counts the lines themselves as the note says, in two steps the way a player might, not the reference's one line. The fix's run waits for Continue or a failed test, whichever comes first, and stops with the failed row's words if the fix missed. The round also opens with 31 HP and 118 Bug Bounty, numbers a Beginner might have by floor 3, in place of the test page's floor 1 defaults. Version 1.3 (stage 6, Task 12 fix round 2): if a recording stops partway, the browser is closed before the temporary folders are removed, and a folder that still can't be removed only prints a warning, since Windows keeps an open video file locked and the removal's error would otherwise hide the real reason the recording stopped. The recording's start is read once the page exists, the moment its video begins, so the typed clip's cuts land on the frames they name.
+ * Decision: Plays the production build (served by vite preview with the site's headers) in Chromium in a 1200 by 750 window, so the whole fight fits without scrolling, then scales it to 800 px wide, the way a player would with clicks and the turn playback left on, so the clip shows the game as it ships. ffmpeg then cuts the clip to start when the fight appears, speeds it up only as much as needed to fit in 12 seconds, builds a 64 color palette from what changes between frames and redraws only the changed area of each frame, which keeps the clip under 3 MB, and drops all metadata. Run with npm run record:demo where Playwright's Chromium and ffmpeg are installed. Version 1.1 (stage 6, Task 12): npm run record:demo -- typed records a second clip, kept beside the first, of at most 15 seconds (TYPED_CLIP_SECONDS) with the same width, palette, metadata strip and 3 MB check; any other argument, or none, records the moth fight exactly as before, from the production build. The typed clip needs a run standing in a typed round with a Rubber Duck to ask, which only a test build can open, so it builds its own test-mode bundle into a temporary folder (vite build --mode test) and serves that with vite preview. That bundle is the production bundle plus the test pages and the test start, which players never get, so the round on screen is the one players play; this is the one place the clip departs from "production build". A seeded run started through the address (src/app/testStart.ts) starts with no ducks, and ducks come only from a shop, so the clip opens the round on the between rooms test page instead, with the same address the browser checks use for the Beginner Ghost round (a seeded Beginner run whose save has Basics, Decisions and Loops proved, so the walkthrough that opens is the round's own) plus one duck. The Ghost is a floor 3 bug and the typed screen shows no floor number, so the round looks exactly as it does on floor 3. The answers are typed key by key at a steady pace: a first try that counts newlines, which a player would write and which misses the one test whose file has no newline at its end, then the fix the Duck points to (Version 1.2 changes it, below). The editor indents a new line itself, so the lines are typed with no leading spaces, and the editor's lines are checked against the intended code after each answer, so a recording never shows code typed wrong. The browser waits off camera until Python has booted, and the clip starts with the walkthrough in view. Version 1.2 (stage 6, Task 12 fix round 1): Michael records on Windows, where Node can't start npx without a shell, so the typed clip's test build and both clips' previews start vite through node itself with the repo's own vite.js, and a build that can't start says why (the production build is still made by the npm script, which runs in a shell). One speed for the whole typed clip left each walkthrough step on screen for well under a second, too quick to read, so the typed clip is now cut from beats the script marks as it plays: reading beats (each walkthrough step, held about 1.8 seconds in the browser, the Duck's note, held about 3 seconds, and a short look at the passing list at the end) play at normal speed, and action beats (typing, waiting for a run, the tests ticking in, the gaps between) share the smallest speed-up that fits the clip in 15 seconds. If reading would take more than three quarters of the clip, every reading beat is cut back in step, so the action between is never a blur and the clip never runs over. The moth clip keeps one speed and its exact ffmpeg arguments. Keys go in 50 ms apart, which still reads as typing once sped up. The fix now follows the Duck's note: the last line becomes lines = f.readlines() and then return len(lines), which counts the lines themselves as the note says, in two steps the way a player might, not the reference's one line. The fix's run waits for Continue or a failed test, whichever comes first, and stops with the failed row's words if the fix missed. The round also opens with 31 HP and 118 Bug Bounty, numbers a Beginner might have by floor 3, in place of the test page's floor 1 defaults. Version 1.3 (stage 6, Task 12 fix round 2): if a recording stops partway, the browser is closed before the temporary folders are removed, and a folder that still can't be removed only prints a warning, since Windows keeps an open video file locked and the removal's error would otherwise hide the real reason the recording stopped. Version 1.4 (stage 6): a video starts later than the page it records, by 0.1 to 2.5 seconds when measured on Windows and by a different amount each time, but by the same amount all through one recording. The first typed clip was cut 2 seconds late that way and lost the walkthrough's first step. So once the page is ready, and off camera, the recorder fills it with one color for a moment, finds that flash in the video and moves every cut of either clip by the difference; a video with no flash in it stops the recording with a message. The missed run's tests are a reading beat too, held about 1.2 seconds, so three passes and a miss can be read.
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
@@ -44,12 +44,20 @@ const KEY_DELAY = 50
 const STEP_HOLD = 1_800
 /** How long the Duck's note stays on screen, in real time, so it can be read in the clip. */
 const NOTE_HOLD = 3_000
+/** How long the missed run's tests stay on screen, in real time, so three passes and a miss can be read in the clip. */
+const MISS_HOLD = 1_200
 /** How long the passing list stays on screen at the end of the clip. */
 const PASS_HOLD = 1_200
 /** The largest share of the typed clip reading beats may take; past it they are cut back in step. */
 const READING_SHARE = 0.75
 /** Room left under the typed clip's length for frames ffmpeg rounds up when it cuts and joins beats. */
 const SEGMENT_MARGIN_MS = 500
+/** The color the recorder flashes to line the video up with its own clock: one the game never draws. */
+const SYNC_COLOR = '#ff00ff'
+/** How long the sync flash stays up, in ms, and how long the page then has to draw itself again before the clip starts. */
+const SYNC_HOLD = 300
+/** Frames per second in the recording, which is how finely the sync flash can be placed. */
+const VIDEO_FPS = 25
 /** The repo's own vite, started through node itself, since Windows can't start npx without a shell. */
 const VITE = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url))
 /** How long Python may take to boot or run on a slow laptop. */
@@ -122,6 +130,24 @@ export function segmentGifArgs(clip: { input: string; output: string; beats: rea
   return ['-y', '-i', clip.input, '-filter_complex', split + cuts + joined + palette, '-map_metadata', '-1', '-loop', '0', clip.output]
 }
 
+// Returns the ffmpeg arguments that print the recording as one averaged red, green and blue pixel for each frame.
+export function syncArgs(input: string): string[] {
+  return ['-v', 'error', '-i', input, '-vf', `fps=${VIDEO_FPS},scale=1:1,format=rgb24`, '-f', 'rawvideo', '-']
+}
+
+// Finds when the sync flash first fills the video, in ms, from one pixel a frame; a video never keeps a color exactly, so near enough counts.
+export function flashTime(pixels: Uint8Array): number {
+  for (let i = 0; i + 2 < pixels.length; i += 3) {
+    if (pixels[i] > 200 && pixels[i + 1] < 60 && pixels[i + 2] > 200) return ((i / 3) * 1000) / VIDEO_FPS
+  }
+  throw new Error('The sync flash is not in the video, so nothing says where to cut the clip; run this again')
+}
+
+// Moves every beat back by how late the video started, so each cut lands on the frames it names.
+export function shiftBeats(beats: readonly Beat[], lateMs: number): Beat[] {
+  return beats.map((b) => ({ ...b, start: b.start - lateMs, end: b.end - lateMs }))
+}
+
 // Picks the clip from the script's arguments: typed records the typed round, anything else or nothing records the moth fight.
 export function clipFor(args: readonly string[]): ClipName {
   return args[0] === 'typed' ? 'typed' : 'moth'
@@ -159,10 +185,32 @@ async function waitForServer(url: string): Promise<void> {
   throw new Error(`The preview server at ${url} did not start`)
 }
 
+// Fills the page with the sync color for a moment and returns when it showed, by this script's clock.
+async function flashPage(page: Page): Promise<number> {
+  const at = await page.evaluate(
+    (color) =>
+      new Promise<number>((resolve) => {
+        const flash = document.createElement('div')
+        flash.id = 'sync-flash'
+        Object.assign(flash.style, { position: 'fixed', inset: '0', background: color, zIndex: '2147483647' })
+        document.body.append(flash)
+        requestAnimationFrame(() => resolve(Date.now()))
+      }),
+    SYNC_COLOR,
+  )
+  await page.waitForTimeout(SYNC_HOLD)
+  await page.evaluate(() => document.getElementById('sync-flash')?.remove())
+  await page.waitForTimeout(SYNC_HOLD)
+  return at
+}
+
 // Plays the first day's moth fight from the title to its bug report; returns when the fight appeared, so the clip starts there.
-async function playMothFight(page: Page, url: string): Promise<number> {
+async function playMothFight(page: Page, url: string, sync: () => Promise<void>): Promise<number> {
   await page.goto(url)
-  await page.getByRole('button', { name: 'Start your first day' }).click()
+  const start = page.getByRole('button', { name: 'Start your first day' })
+  await start.waitFor()
+  await sync()
+  await start.click()
   await page.locator('.room[data-state="next"]').click()
   await page.locator('.arena canvas').waitFor()
   const fightStarted = Date.now()
@@ -209,8 +257,8 @@ function beatMarker(recordingStarted: number): { mark: (kind: Beat['kind']) => v
   }
 }
 
-// Plays the Beginner Ghost round: steps the senior dev's walkthrough to Got it, types a first try that misses one test, asks the Duck, retypes the line it points to and runs the fix until every test passes. Returns the clip's beats, starting with the walkthrough in view and Python booted: each walkthrough step, the Duck's note and the passing list are reading beats held long enough to read, everything between is action.
-async function playTypedRound(page: Page, url: string, recordingStarted: number): Promise<Beat[]> {
+// Plays the Beginner Ghost round: steps the senior dev's walkthrough to Got it, types a first try that misses one test, asks the Duck, retypes the line it points to and runs the fix until every test passes. Returns the clip's beats, starting with the walkthrough in view and Python booted: each walkthrough step, the missed run's tests, the Duck's note and the passing list are reading beats held long enough to read, everything between is action.
+async function playTypedRound(page: Page, url: string, recordingStarted: number, sync: () => Promise<void>): Promise<Beat[]> {
   const { walkthroughPanel } = await import('../tests/e2e/support/walkthrough.ts')
   const { selectAllCode } = await import('../tests/e2e/support/play.ts')
   const beats = beatMarker(recordingStarted)
@@ -220,6 +268,7 @@ async function playTypedRound(page: Page, url: string, recordingStarted: number)
   await panel.waitFor()
   await page.locator('.cm-editor').waitFor()
   await page.getByText('Booting up the interpreter...', { exact: true }).waitFor({ state: 'detached', ...PYTHON_WAIT })
+  await sync()
 
   const next = panel.getByRole('button', { name: 'Next', exact: true })
   for (;;) {
@@ -244,7 +293,9 @@ async function playTypedRound(page: Page, url: string, recordingStarted: number)
   await ask.waitFor(PYTHON_WAIT)
   const tests = page.getByRole('list', { name: 'Tests' })
   await tests.getByText('Passed', { exact: true }).first().waitFor(PYTHON_WAIT)
-  await page.waitForTimeout(1_000)
+  beats.mark('reading')
+  await page.waitForTimeout(MISS_HOLD)
+  beats.mark('action')
 
   await ask.click()
   const note = page.getByRole('complementary', { name: "The duck's note" })
@@ -310,21 +361,28 @@ async function main(): Promise<void> {
     const context = await browser.newContext({ viewport: VIEWPORT, recordVideo: { dir: videos, size: VIEWPORT } })
     const page = await context.newPage()
     const recordingStarted = Date.now()
-    const beats = clip === 'typed' ? await playTypedRound(page, url, recordingStarted) : null
-    const started = beats === null ? await playMothFight(page, url) : 0
+    let flashedAt = 0
+    // Flashes the page once, off camera, and remembers when.
+    const sync = async () => {
+      flashedAt = await flashPage(page)
+    }
+    const beats = clip === 'typed' ? await playTypedRound(page, url, recordingStarted, sync) : null
+    const started = beats === null ? await playMothFight(page, url, sync) : 0
     const clipMs = Date.now() - started
     await context.close()
     await browser.close()
     browser = null
     const recording = join(videos, readdirSync(videos).find((name) => name.endsWith('.webm')) ?? '')
+    const pixels = spawnSync('ffmpeg', syncArgs(recording), { maxBuffer: 64 * 1024 * 1024 })
+    if (pixels.error) throw new Error(`ffmpeg could not start (${pixels.error.message}); install ffmpeg and run this again`)
+    const lateMs = flashedAt - recordingStarted - flashTime(pixels.stdout)
     mkdirSync(join(root, 'docs', 'media'), { recursive: true })
     const output = join(root, settings.output)
     const args =
       beats === null
-        ? gifArgs({ input: recording, output, startMs: started - recordingStarted, fightMs: clipMs, seconds: settings.seconds })
-        : segmentGifArgs({ input: recording, output, beats, seconds: settings.seconds })
+        ? gifArgs({ input: recording, output, startMs: started - recordingStarted - lateMs, fightMs: clipMs, seconds: settings.seconds })
+        : segmentGifArgs({ input: recording, output, beats: shiftBeats(beats, lateMs), seconds: settings.seconds })
     const result = spawnSync('ffmpeg', args, { stdio: 'inherit' })
-    if (result.error) throw new Error(`ffmpeg could not start (${result.error.message}); install ffmpeg and run this again`)
     if (result.status !== 0) throw new Error('ffmpeg could not make the GIF')
     const bytes = statSync(output).size
     if (beats === null) {

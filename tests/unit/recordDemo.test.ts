@@ -1,14 +1,14 @@
 /*
  * Programmer: Michael Soto
  * Date: 2026-12-21
- * Version: 1.4
+ * Version: 1.5
  * Intent: Checks the demo recorder turns the recorded fight into a README clip of at most 12 seconds, 800 px wide, with no metadata, and that the clip in docs/media is that clip.
- * Decision: Only the clip settings are tested here; the recording itself needs a browser, so it runs where Playwright's browsers are installed. Version 1.2 (stage 6, Task 12): the recorder has a second clip, a typed round, picked by the typed argument; it is held to 15 seconds and the same 3 MB, the moth clip's ffmpeg arguments are checked to be exactly what they were, and the typed clip's GIF gets the same width, size and metadata check as soon as it is in docs/media. Version 1.3 (stage 6, Task 12 fix round 1): the typed clip is cut from beats, each marked reading or action; reading beats are checked to play at normal speed and action beats to share the smallest speed-up that fits the clip in 15 seconds, with reading cut back in step only when it would crowd out the action. Vite is checked to start through node itself, never through npx, which Windows can't start without a shell. The typed clip's GIF check shows as skipped, not passed, until that GIF has been recorded. Version 1.4 (stage 6, Task 12 fix round 2): only the typed clip's check may skip; the moth clip is in the repo already, so a missing demo.gif fails.
+ * Decision: Only the clip settings are tested here; the recording itself needs a browser, so it runs where Playwright's browsers are installed. Version 1.2 (stage 6, Task 12): the recorder has a second clip, a typed round, picked by the typed argument; it is held to 15 seconds and the same 3 MB, the moth clip's ffmpeg arguments are checked to be exactly what they were, and the typed clip's GIF gets the same width, size and metadata check as soon as it is in docs/media. Version 1.3 (stage 6, Task 12 fix round 1): the typed clip is cut from beats, each marked reading or action; reading beats are checked to play at normal speed and action beats to share the smallest speed-up that fits the clip in 15 seconds, with reading cut back in step only when it would crowd out the action. Vite is checked to start through node itself, never through npx, which Windows can't start without a shell. The typed clip's GIF check shows as skipped, not passed, until that GIF has been recorded. Version 1.4 (stage 6, Task 12 fix round 2): only the typed clip's check may skip; the moth clip is in the repo already, so a missing demo.gif fails. Version 1.5 (stage 6): a video starts later than the page it records, by a different amount each time, so the recorder flashes one color off camera and finds it in the video. The flash is found at the right moment, a video without one is refused, and the cuts move by exactly the difference.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { fileURLToPath } from 'node:url'
-import { CLIP_SECONDS, CLIPS, clipFor, gifArgs, segmentGifArgs, speedFor, TYPED_CLIP_SECONDS, typedPlan, viteCommand } from '../../scripts/record-demo.ts'
+import { CLIP_SECONDS, CLIPS, clipFor, flashTime, gifArgs, segmentGifArgs, shiftBeats, speedFor, TYPED_CLIP_SECONDS, typedPlan, viteCommand } from '../../scripts/record-demo.ts'
 import type { Beat } from '../../scripts/record-demo.ts'
 
 // Checks a fight that already fits in the clip plays at normal speed.
@@ -150,6 +150,31 @@ test("the typed clip's ffmpeg arguments cut and join the beats", () => {
   expect(args.slice(args.indexOf('-map_metadata'), args.indexOf('-map_metadata') + 2)).toEqual(['-map_metadata', '-1'])
   expect(args.slice(args.indexOf('-loop'), args.indexOf('-loop') + 2)).toEqual(['-loop', '0'])
   expect(args.at(-1)).toBe('typed.gif')
+})
+
+// Makes the one-pixel frames ffmpeg gives for a video, one color for each frame.
+function frames(...colors: [number, number, number][]): Uint8Array {
+  return Uint8Array.from(colors.flat())
+}
+
+/** The page's paper and the sync flash as a video keeps them, a little off the colors drawn. */
+const PAPER: [number, number, number] = [244, 238, 226]
+const FLASH: [number, number, number] = [249, 6, 243]
+
+// Checks the sync flash is found at the first frame it fills, at 25 frames a second.
+test('the sync flash is found in the video', () => {
+  expect(flashTime(frames(PAPER, PAPER, PAPER, FLASH, FLASH, PAPER))).toBe(120)
+})
+
+// Checks a video with no flash in it stops the recording, since nothing then says where to cut.
+test('a video with no sync flash is refused', () => {
+  expect(() => flashTime(frames(PAPER, PAPER))).toThrow('sync flash')
+})
+
+// Checks every beat moves by as much as the video started late, and keeps its length and kind.
+test('beats move by how late the video started', () => {
+  const beats: Beat[] = [{ start: 4_000, end: 5_800, kind: 'reading' }, { start: 5_800, end: 9_000, kind: 'action' }]
+  expect(shiftBeats(beats, 1_900)).toEqual([{ start: 2_100, end: 3_900, kind: 'reading' }, { start: 3_900, end: 7_100, kind: 'action' }])
 })
 
 // Lists the extension blocks in a GIF: comment blocks (0xFE) and the names of application blocks (0xFF).
