@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.4
+ * Date: 2026-12-21
+ * Version: 1.5
  * Intent: Moves a browser test makes the way a player does: pressing a control by keyboard or tap, collecting console problems, beating the first day's card fights (the moth and the beetle), hiding Python from the page to play as a browser that can't run it, and checking Run code sits clear of the code keys row on a touch screen.
- * Decision: Shared by the first-day play test and the Continue run test so both play the fight the same way. Laptop projects (Chrome and Firefox) press with the keyboard and touch projects tap, read from the device's touch setting so a new browser project needs no change here. After each skipped turn the test waits out the game's short pause, because the new turn shows before the game takes input again and a fast test would lose every press. Select all uses the key the focused box expects: the plain text box follows the test machine, CodeMirror follows the device it thinks it is on, so an iPhone gets Meta even on a Linux runner. Hiding Python takes WebAssembly off the page before any script runs, which is one of the three things the game checks, and turns away any request for Pyodide, so the test also proves nothing tries to download it. The Run code check measures in one step in the page, so the boxes and the hit tests all describe the same moment, and it asks the page what is under Run code's center and just above its bottom edge, since a tap goes to whatever is on top there, not to the button a locator names.
+ * Decision: Shared by the first-day play test and the Continue run test so both play the fight the same way. Laptop projects (Chrome and Firefox) press with the keyboard and touch projects tap, read from the device's touch setting so a new browser project needs no change here. After each skipped turn the test waits out the game's short pause, because the new turn shows before the game takes input again and a fast test would lose every press. Select all uses the key the focused box expects: the plain text box follows the test machine, CodeMirror follows the device it thinks it is on, so an iPhone gets Meta even on a Linux runner. Hiding Python takes WebAssembly off the page before any script runs, which is one of the three things the game checks, and turns away any request for Pyodide, so the test also proves nothing tries to download it. The Run code check measures in one step in the page, so the boxes and the hit tests all describe the same moment, and it asks the page what is under Run code's center and just above its bottom edge, since a tap goes to whatever is on top there, not to the button a locator names. Version 1.5 (stage 6): the README demo recorder finds its cards with playable too, so the two never disagree about how a card is written on the page.
  */
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -51,7 +51,7 @@ export function problems(page: Page): string[] {
 }
 
 // Returns the first playable card in the hand whose code starts with the given text, if there is one.
-async function playable(page: Page, code: string): Promise<Locator | null> {
+export async function playable(page: Page, code: string): Promise<Locator | null> {
   const cards = page.getByRole('group', { name: 'Your hand' }).locator(`button[data-playable="true"]`)
   for (const card of await cards.all()) {
     if (((await card.locator('.card-code').textContent()) ?? '').startsWith(code)) return card
