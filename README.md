@@ -4,7 +4,7 @@ A browser roguelike that teaches Python. By [Michael Soto](https://github.com/Mi
 
 **Play it at [dungeon.michaeljsoto.com](https://dungeon.michaeljsoto.com).** It runs in any current browser on a laptop, tablet or phone, with nothing to install.
 
-![The first fight: playing break and print cards until the Infinite Loop Moth falls](docs/media/demo.gif)
+![A typed round: the senior dev's walkthrough, a missed test, the Rubber Duck explaining it, then the fix passing](docs/media/demo-typed.gif)
 
 You play an intern on their first day, sent into the company's buggy codebase. The monsters are real programming bugs, and your weapon is code. Normal fights are a card game: you build a deck of code cards (`print`, variables, `if`, loops) and play them against the bug in front of you. Elites and bosses switch to typed rounds, where you write real Python that runs in your browser and has to pass tests. You meet a concept as a card, then prove it by typing it.
 
@@ -27,6 +27,10 @@ Pick a difficulty when a run starts:
 Next: a stretch tier of concepts past floor 3, and a daily run.
 
 ## How it fits together
+
+A card fight: the first day's moth, played from the title to its bug report.
+
+![The first fight: playing break and print cards until the Infinite Loop Moth falls](docs/media/demo.gif)
 
 ```mermaid
 flowchart LR
@@ -135,16 +139,16 @@ All randomness in the rules comes from a seeded RNG, and rule functions return n
 
 | Part (gzip) | Stage 6 build | Budget |
 | --- | --- | --- |
-| First screen JavaScript | 90.9 kB | 92 kB |
+| First screen JavaScript | 91.0 kB | 92 kB |
 | First screen CSS | 5.3 kB | 6 kB |
 | Phaser, loaded when the first fight opens | 411.2 kB | 430 kB |
 | CodeMirror editor, loaded when the first typed round opens | 121.3 kB | 130 kB |
-| Each screen past the title, fetched in the background | 0.6 to 11.1 kB (the typed round, with the walkthroughs, is the largest) | none |
+| Each screen past the title, fetched in the background | 0.6 to 11.3 kB (the typed round, with the walkthroughs, is the largest) | none |
 | The Repo, loaded when it opens | 3.1 kB | none |
 | The Rubber Duck's note, loaded when Ask the duck appears | 8.1 kB | none |
 | Sound recipes, loaded on the first press | 1.1 kB | none |
 
-The first screen dropped from 115.0 kB in stage 4 to 90.0 kB in stage 5, and its budget sits 2 kB above that, so a real jump fails the check while normal drift does not. Stage 6 keeps it at 90.9 kB: the walkthroughs load with the typed round, never with the first screen.
+The first screen dropped from 115.0 kB in stage 4 to 90.0 kB in stage 5, and its budget sits 2 kB above that, so a real jump fails the check while normal drift does not. Stage 6 keeps it at 91.0 kB: the walkthroughs load with the typed round, never with the first screen.
 
 ## Privacy
 
