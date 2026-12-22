@@ -10,11 +10,11 @@ You play an intern on their first day, sent into the company's buggy codebase. T
 
 ## Status
 
-Stage 6, version 0.6.0: the difficulty you pick now changes how much help you get, not only how much Bug Bounty you keep. On Beginner the full hint is free, and the first time a typed round needs an idea you haven't been taught, the senior dev walks you through it with a short worked example on a different problem, so it never hands you the answer. There are seven walkthroughs, one for each tier of concepts, and on Beginner every typed round has Walk me through it to open its tier's walkthrough again, or any earlier one. Every run of code now gets a fresh Python that has never run anyone's code, every screen was checked in all three looks and at text size 1.5, at phone, tablet and laptop widths, and fixed where it fell short, and the small things left over from stage 5 are done.
+Stage 7, version 0.7.0: the small things put off in stage 6, most of them about phones at the largest text and about telling things apart at a glance. At text size 1.5 a phone keeps the cards in view in a fight, the map's room names readable and Done in reach in Settings. In a typed round an error no longer looks like a tip, a button that is off looks off, and a walkthrough sets its code as code. The title now says so when a reload ended a run you had already lost. No rule, card, bug or challenge changed.
 
 Pick a difficulty when a run starts:
 
-- **Beginner:** the syntax hint shows from the start, the full hint is free, a walkthrough opens for each new idea, and you keep 50% of your Bug Bounty when a run ends.
+- **Beginner:** the syntax hint shows from the start, the full hint is free, a walkthrough with a short worked example opens for each new idea (Walk me through it opens it again), and you keep 50% of your Bug Bounty when a run ends.
 - **Student:** hints wait until you ask, the full hint costs 10 Bug Bounty, and you keep 25% of your Bug Bounty when a run ends.
 
 - **Stage 1** built the rules: the seeded random number generator, the card fight rules, run state and Bug Bounty, floor generation with the fixed tutorial floor, the typed challenges, the sandboxed Python runner and the browser save.
@@ -23,6 +23,7 @@ Pick a difficulty when a run starts:
 - **Stage 4** made the run longer and gave it somewhere to go: floor 2 and the Hydra, The Repo with its perks and reference cards, sound made in code, Pass on this room, a save that moved to version 2 without losing anything, and one CI job per browser so the browser tests finish sooner.
 - **Stage 5** went one floor deeper: floor 3 and its tier 7 concepts, the Rubber Duck, a sandbox that turns runaway recursion into a plain RecursionError and clears every file a round adds and every change outside the standard library, and a lighter first screen that fetches the rest of the game in the background. A run saved on version 0.4.0 carries on where it was, or, if it can no longer replay the same way, is dropped with a note and never banked twice.
 - **Stage 6** made Beginner gentler and polished the rest: the free full hint and the seven walkthroughs on Beginner, a fresh Python for every run of code, fixes from a check of every screen, and the stage 5 leftovers (the comprehension check looks only at the function a round asks for and the functions it calls, the Rubber Duck's closest-name hint reads every branch, sound comes back on an iPhone after a call). A run saved on version 0.5.0 carries on where it was, and a full hint it bought on Beginner keeps the price it paid.
+- **Stage 7** finished what stage 6 put off: phone layouts at the largest text, clearer errors, buttons and code in typed rounds, a player's HP bar that no longer shares the bug's red, a word on the card you picked, and a note on the title when a reload ended a lost run. A run saved on version 0.6.0 carries on where it was.
 
 Next: a stretch tier of concepts past floor 3, and a daily run.
 
@@ -137,18 +138,18 @@ All randomness in the rules comes from a seeded RNG, and rule functions return n
 - **Budgets.** `npm run check:entry` fails the build if a part grows past its budget, and a phone test fails if the first fight takes more than 3 seconds to become playable with a 4 times slower CPU on a Fast 4G connection. Python starts loading only once the first fight is on screen, so it never competes with it.
 - **Safe across updates.** Every build carries its version, and a page left open when a new version ships says "A new version of Debug Dungeon is out. Reload to play it, and your run picks up where you left off." The run is saved as a log of the player's own actions and replayed on load, so a reload, a closed tab or a new version offers Continue run. A run from an older version that no longer replays the same way is dropped with a note, and banked Bug Bounty is kept.
 
-| Part (gzip) | Stage 6 build | Budget |
+| Part (gzip) | Stage 7 build | Budget |
 | --- | --- | --- |
-| First screen JavaScript | 91.0 kB | 92 kB |
-| First screen CSS | 5.3 kB | 6 kB |
+| First screen JavaScript | 91.1 kB | 92 kB |
+| First screen CSS | 5.7 kB | 6 kB |
 | Phaser, loaded when the first fight opens | 411.2 kB | 430 kB |
-| CodeMirror editor, loaded when the first typed round opens | 121.3 kB | 130 kB |
-| Each screen past the title, fetched in the background | 0.6 to 11.5 kB (the typed round, with the walkthroughs, is the largest) | none |
+| CodeMirror editor, loaded when the first typed round opens | 121.2 kB | 130 kB |
+| Each screen past the title, fetched in the background | 0.6 to 11.7 kB (the typed round, with the walkthroughs, is the largest) | none |
 | The Repo, loaded when it opens | 3.1 kB | none |
 | The Rubber Duck's note, loaded when Ask the duck appears | 8.1 kB | none |
 | Sound recipes, loaded on the first press | 1.1 kB | none |
 
-The first screen dropped from 115.0 kB in stage 4 to 90.0 kB in stage 5, and its budget sits 2 kB above that, so a real jump fails the check while normal drift does not. Stage 6 keeps it at 91.0 kB: the walkthroughs load with the typed round, never with the first screen.
+The first screen dropped from 115.0 kB in stage 4 to 90.0 kB in stage 5, and its budget sits 2 kB above that, so a real jump fails the check while normal drift does not. Stages 6 and 7 keep it at about 91 kB: the walkthroughs load with the typed round, never with the first screen.
 
 ## Privacy
 

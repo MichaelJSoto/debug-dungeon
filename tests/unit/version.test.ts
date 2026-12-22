@@ -1,19 +1,19 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-21
- * Version: 1.3
+ * Date: 2026-12-22
+ * Version: 1.4
  * Intent: Checks the package version, the build version string and the check that tells an open page a newer version is online.
- * Decision: checkForUpdate takes the fetch function as an argument, so every answer the server can give, including none, is tested without a network. Version 1.2 (stage 5): the package is at 0.5.0, the Stage 5 release. Version 1.3 (stage 6, Task 13): the package is at 0.6.0, the Stage 6 release.
+ * Decision: checkForUpdate takes the fetch function as an argument, so every answer the server can give, including none, is tested without a network. Version 1.2 (stage 5): the package is at 0.5.0, the Stage 5 release. Version 1.3 (stage 6, Task 13): the package is at 0.6.0, the Stage 6 release. Version 1.4 (stage 7): the package is at 0.7.0, the Stage 7 release.
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { buildVersion } from '../../vite.config.ts'
 import { checkForUpdate } from '../../src/app/version.ts'
 
-// Checks the package is at version 0.6.0, the Stage 6 release.
-test('package version reads 0.6.0', () => {
+// Checks the package is at version 0.7.0, the Stage 7 release.
+test('package version reads 0.7.0', () => {
   const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }
-  expect(pkg.version).toBe('0.6.0')
+  expect(pkg.version).toBe('0.7.0')
 })
 
 // Makes a fake fetch that answers with one status and body, and records what it was asked for.
