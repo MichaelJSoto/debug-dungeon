@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-21
- * Version: 1.4
+ * Date: 2026-12-22
+ * Version: 1.5
  * Intent: Layout of the screens between fights: the bug report, the card reward, the shop, the rest stop, the walk down between floors and the end of a run.
- * Decision: These screens share one narrow column so the eye always starts in the same place. The bug report alone sits on a paper sheet, since it reads like a filed note; the reward and the shop lay their cards straight on the page so no card ever sits inside another box. Numbers use tabular figures so prices and Bug Bounty line up. The report's link to The Repo stays a quiet text link at its natural width. A heal line is no wider than a sticky note (34rem, as .note is), so on the walk down it keeps the right edge of the senior dev's note above it instead of running 2rem past it. Version 1.3 (stage 5, Task 10): the shop's Rubber Duck row puts the Duck's sketch beside its words, which wrap freely at 360 px and text size 1.5; the box holds the sketch's place while it loads. Version 1.4 (stage 6, Task 11): shop-off draws a shop button the player can't afford yet dashed and soft with no hover, in full ink under high contrast.
+ * Decision: These screens share one narrow column so the eye always starts in the same place. The bug report alone sits on a paper sheet, since it reads like a filed note; the reward and the shop lay their cards straight on the page so no card ever sits inside another box. Numbers use tabular figures so prices and Bug Bounty line up. The report's link to The Repo stays a quiet text link at its natural width. A heal line is no wider than a sticky note (34rem, as .note is), so on the walk down it keeps the right edge of the senior dev's note above it instead of running 2rem past it. Version 1.3 (stage 5, Task 10): the shop's Rubber Duck row puts the Duck's sketch beside its words, which wrap freely at 360 px and text size 1.5; the box holds the sketch's place while it loads. Version 1.4 (stage 6, Task 11): shop-off draws a shop button the player can't afford yet dashed and soft with no hover, in full ink under high contrast. Version 1.5 (stage 7): the report's concept link sits out by its own padding and hidden edge, so its words line up with the text above it.
  */
 
 .between {
@@ -111,6 +111,7 @@
 /* The concept's link to its reference card in The Repo: a quiet text link under the concept, never stretched. */
 .report-concept-link {
   align-self: flex-start;
+  margin-left: calc(-0.25rem - 2px);
   text-align: left;
 }
 

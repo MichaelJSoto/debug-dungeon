@@ -1,16 +1,18 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-21
- * Version: 1.3
+ * Date: 2026-12-22
+ * Version: 1.4
  * Intent: Checks the walkthrough panel on its own: its heading and step count, the code with the step's new lines marked in words, stepping with Back and Next, the last step's output and Got it, tier 7's part tabs, the Other walkthroughs row, Basics leading on to the round's tier, where focus goes, its region name and reduced motion.
- * Decision: The panel only reads the walkthrough words and calls back, so it is rendered alone with spies for its callbacks, and every expected word comes from WALKTHROUGHS itself, so a later edit to a walkthrough's words needs no change here. The typed screen's own tests check that it opens and puts away in a real round. Version 1.1 (stage 6, Task 5): putting the panel away takes one press from any step, so a quiet Got it shows on every step but the last, where Got it is the step's own button; Basics' last step keeps On to its tier with the quiet Got it beside it. The stylesheet is read as text to check that a new line's wash runs the width of the widest line when the code scrolls sideways. Version 1.2 (stage 6, Task 11): the moves run Back, Next, then the quiet Got it, and the stylesheet gives the moves a full line of their own on a phone. Version 1.3 (stage 6, laptop check): a step that pushes the moves under the screen brings them back into view, a step too tall to show whole leaves the page alone, and opening never moves the page. jsdom lays nothing out, so the step and the moves are given places by hand; the browser specs check the real ones.
+ * Decision: The panel only reads the walkthrough words and calls back, so it is rendered alone with spies for its callbacks, and every expected word comes from WALKTHROUGHS itself, so a later edit to a walkthrough's words needs no change here. The typed screen's own tests check that it opens and puts away in a real round. Version 1.1 (stage 6, Task 5): putting the panel away takes one press from any step, so a quiet Got it shows on every step but the last, where Got it is the step's own button; Basics' last step keeps On to its tier with the quiet Got it beside it. The stylesheet is read as text to check that a new line's wash runs the width of the widest line when the code scrolls sideways. Version 1.2 (stage 6, Task 11): the moves run Back, Next, then the quiet Got it, and the stylesheet gives the moves a full line of their own on a phone. Version 1.3 (stage 6, laptop check): a step that pushes the moves under the screen brings them back into view, a step too tall to show whole leaves the page alone, and opening never moves the page. jsdom lays nothing out, so the step and the moves are given places by hand; the browser specs check the real ones. Version 1.4 (stage 7): a step's words are compared as they read, and their code, their spoken form and the size of the word new are checked.
  */
 import { readFileSync } from 'node:fs'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { WALKTHROUGHS } from '../../src/content/walkthroughs.ts'
 import { WalkthroughNote } from '../../src/screens/typed/WalkthroughNote.tsx'
+import { plainWords } from '../../src/ui/CodeText.tsx'
+import { LiveRegion } from '../../src/ui/LiveRegion.tsx'
 
 /** The class the panel puts on a step's body to fade it in, left off under reduced motion. */
 const FADE = 'walkthrough-step-in'
@@ -36,6 +38,23 @@ function panel(): HTMLElement {
   return screen.getByRole('complementary', { name: 'Walkthrough' })
 }
 
+// Returns the words under the step's code as they read, without the marks around their code.
+function said(): string {
+  return panel().querySelector('.walkthrough-say')!.textContent!
+}
+
+// Checks the code named in a step's words is set as code, and that the step is read aloud without the marks around it.
+test("a step's words set their code as code and read it aloud plainly", async () => {
+  render(<LiveRegion />)
+  show()
+  const codes = Array.from(panel().querySelectorAll('.walkthrough-say code.inline-code'), (code) => code.textContent)
+  expect(codes).toEqual(['range(2, 9)'])
+  expect(said()).not.toContain('`')
+  await userEvent.setup().click(within(panel()).getByRole('button', { name: 'Next' }))
+  const words = `Step 2 of 4. ${plainWords(LOOPS.steps[1].say)}`
+  await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(words))
+})
+
 // Returns the panel's code lines, in order, as the elements that hold them.
 function codeLines(): HTMLElement[] {
   return Array.from(panel().querySelectorAll<HTMLElement>('.walkthrough-line'))
@@ -47,7 +66,7 @@ test('the first step shows the heading, the count, the marked code, its words an
   const step = LOOPS.steps[0]
   expect(within(panel()).getByRole('heading', { name: 'Walkthrough: Loops' })).toBeInTheDocument()
   expect(within(panel()).getByText('Step 1 of 4')).toBeInTheDocument()
-  expect(within(panel()).getByText(step.say)).toBeInTheDocument()
+  expect(said()).toBe(plainWords(step.say))
   expect(within(panel()).getByText('Senior dev')).toBeInTheDocument()
   const lines = codeLines()
   const code = step.code.split('\n')
@@ -75,7 +94,7 @@ test('Next and Back move between steps and Back is absent on the first', async (
   expect(within(panel()).queryByRole('button', { name: 'Back' })).toBeNull()
   await user.click(within(panel()).getByRole('button', { name: 'Next' }))
   expect(within(panel()).getByText('Step 2 of 4')).toBeInTheDocument()
-  expect(within(panel()).getByText(LOOPS.steps[1].say)).toBeInTheDocument()
+  expect(said()).toBe(plainWords(LOOPS.steps[1].say))
   await user.click(within(panel()).getByRole('button', { name: 'Back' }))
   expect(within(panel()).getByText('Step 1 of 4')).toBeInTheDocument()
   expect(within(panel()).queryByRole('button', { name: 'Back' })).toBeNull()
@@ -121,13 +140,13 @@ test('tier 7 shows three part tabs and opens at the given part', async () => {
   expect(tabs[2]).toHaveAttribute('aria-selected', 'true')
   expect(within(panel()).getByRole('tabpanel')).toHaveAccessibleName(parts[2].idea)
   expect(within(panel()).getByText(`Step 1 of ${parts[2].steps.length}`)).toBeInTheDocument()
-  expect(within(panel()).getByText(parts[2].steps[0].say)).toBeInTheDocument()
+  expect(said()).toBe(plainWords(parts[2].steps[0].say))
   const user = userEvent.setup()
   await user.click(within(panel()).getByRole('button', { name: 'Next' }))
   await user.click(tabs[0])
   expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
   expect(within(panel()).getByText(`Step 1 of ${parts[0].steps.length}`)).toBeInTheDocument()
-  expect(within(panel()).getByText(parts[0].steps[0].say)).toBeInTheDocument()
+  expect(said()).toBe(plainWords(parts[0].steps[0].say))
 })
 
 // Checks the part tabs move with the arrow keys, Home and End, as tabs do, with only the picked tab in the tab order.
@@ -379,14 +398,14 @@ test('Basics with then keeps the quiet Got it on its last step', async () => {
   expect(onDone).toHaveBeenCalledOnce()
 })
 
-// Checks the code block is a grid whose one column is at least its widest line, so a new line's wash runs the whole width when the code scrolls sideways, and the new label is set at 0.75rem.
+// Checks the code block is a grid whose one column is at least its widest line, so a new line's wash runs the whole width when the code scrolls sideways, and the new label is set at 0.85rem, the size of the note's other small print.
 test('the new line wash follows code that scrolls sideways', () => {
   const css = readFileSync('src/screens/typed/walkthrough.css', 'utf8')
   const block = css.match(/\.walkthrough-block \{[^}]*\}/)?.[0] ?? ''
   expect(block).toMatch(/display: grid;/)
   expect(block).toMatch(/grid-template-columns: minmax\(max-content, 1fr\);/)
   const label = css.match(/\.walkthrough-new \{[^}]*\}/)?.[0] ?? ''
-  expect(label).toMatch(/font-size: 0\.75rem;/)
+  expect(label).toMatch(/font-size: 0\.85rem;/)
 })
 
 // Checks the moves read Back, then Next, then the quiet Got it, so the panel's main move comes before the one that puts it away.

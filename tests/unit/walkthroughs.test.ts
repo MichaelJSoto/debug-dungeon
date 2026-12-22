@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-21
- * Version: 1.1
+ * Date: 2026-12-22
+ * Version: 1.2
  * Intent: Checks the senior dev's seven walkthroughs: one per concept tier, each a few short steps that build one small program, readable on a phone and written in the senior dev's patient voice.
- * Decision: The rules are the ones the stage 6 design sets, checked on the data so a later edit can't break a panel that only reads it. A step's code is the whole example so far, so each step must keep the last step's lines in order, adding lines or editing one in place but never moving or dropping one, and its new lines are the ones the panel marks. A step adds one or two lines of work, plus any header line that only opens a block (def, if, for, try and the like), since a block can't run without its first line inside it and a try can't run without its except. That every step really runs, and prints what its comments say, is checked in Pyodide in tests/python/walkthroughs.test.ts. Version 1.1 (stage 6, Task 3 fix round 1): A walkthrough teaches a tier without handing over a round, so no line of any step may match a line of any typed round's reference answer once both are written the same way: every name becomes _, keywords and literals stay, comments and indents go. A line of four pieces or fewer (else:, break, return x, total = 0, x + y) and a block's opening line with no literal in it (for x in xs:, with open(p) as f:) are the language's small change that any two programs share, so they are left out; anything longer, or any opening line that carries a number or a text, like for i in range(1, 6):, counts. Two more checks hold the walkthroughs to what the rounds need: tier 3 loops straight over a list and leaves it with break, as the Logic Bomb's rounds do, and tier 7's recursion hands back a value built from its own call's answer, as every tier 7 recursion round does.
+ * Decision: The rules are the ones the stage 6 design sets, checked on the data so a later edit can't break a panel that only reads it. A step's code is the whole example so far, so each step must keep the last step's lines in order, adding lines or editing one in place but never moving or dropping one, and its new lines are the ones the panel marks. A step adds one or two lines of work, plus any header line that only opens a block (def, if, for, try and the like), since a block can't run without its first line inside it and a try can't run without its except. That every step really runs, and prints what its comments say, is checked in Pyodide in tests/python/walkthroughs.test.ts. Version 1.1 (stage 6, Task 3 fix round 1): A walkthrough teaches a tier without handing over a round, so no line of any step may match a line of any typed round's reference answer once both are written the same way: every name becomes _, keywords and literals stay, comments and indents go. A line of four pieces or fewer (else:, break, return x, total = 0, x + y) and a block's opening line with no literal in it (for x in xs:, with open(p) as f:) are the language's small change that any two programs share, so they are left out; anything longer, or any opening line that carries a number or a text, like for i in range(1, 6):, counts. Two more checks hold the walkthroughs to what the rounds need: tier 3 loops straight over a list and leaves it with break, as the Logic Bomb's rounds do, and tier 7's recursion hands back a value built from its own call's answer, as every tier 7 recursion round does. Version 1.2 (stage 7): every step's words must mark their code, and their length is counted without the marks.
  */
 import { expect, test } from 'vitest'
 import { TIER_7_PARTS, WALKTHROUGHS } from '../../src/content/walkthroughs.ts'
@@ -152,6 +152,19 @@ test('every code line fits a phone and every print has a comment', () => {
   }
 })
 
+// Checks the code in every step's words sits between backticks, so the panel sets it as code: the marks come in pairs, and nothing outside them has brackets, an equals sign, quotes, a dotted name or a name that is never English.
+test("every step's words mark their code", () => {
+  for (const { name, part } of everyPart()) {
+    part.steps.forEach((step, s) => {
+      const where = `${name} step ${s + 1}: ${step.say}`
+      const split = step.say.split('`')
+      expect(split.length % 2, where).toBe(1)
+      const words = split.filter((_, i) => i % 2 === 0).join(' ')
+      expect(words, where).not.toMatch(/[()[\]{}=_"]|\w\.\w|\b(append|def|elif|int|len|mins|print|range|secs|str|tix)\b/)
+    })
+  }
+})
+
 // Checks every step's words are one or two short sentences in a patient voice, with no dashes, no "simply" or "just" and nothing that blames the player.
 test("every step's words are one or two short, kind sentences", () => {
   for (const { name, part } of everyPart()) {
@@ -160,7 +173,7 @@ test("every step's words are one or two short, kind sentences", () => {
       expect(step.say, where).toMatch(/^\S.*[.!?]$/)
       expect(sentences(step.say), where).toBeGreaterThanOrEqual(1)
       expect(sentences(step.say), where).toBeLessThanOrEqual(2)
-      expect(step.say.length, where).toBeLessThan(LONGEST_SAY)
+      expect(step.say.replaceAll('`', '').length, where).toBeLessThan(LONGEST_SAY)
       expect(step.say, where).not.toMatch(/[\u2013\u2014]/)
       expect(step.say, where).not.toMatch(/\b(simply|just|obviously|easy|wrong|invalid)\b/i)
     })

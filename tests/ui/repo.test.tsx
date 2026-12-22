@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-21
- * Version: 1.8
+ * Date: 2026-12-22
+ * Version: 1.9
  * Intent: Checks The Repo: the perk shelf (name, words, price and Buy, or Owned), buying and the refusal note (shown and read out), Buy off with the fixed note while a run is saved (Review Focus 3), the reference cards in tier order with each example line holding its own indent (its spaces apart from its code, so the example rebuilds from each line's --indent and code) and unproved ones dashed and pointing at their bug, the empty state, the one accent, where focus goes, and the ways in from the title, a bug report and the end of a run.
- * Decision: The Repo is a lazy part of the app, so every test waits for its Perks heading before looking, the way a player waits for it to draw. Saves and run logs are made through the same pure reducers the page uses and handed to the app as stored data, which is what a reload does. Version 1.3 (stage 5): a bug report's tier can now be 7 before The Repo has a tier 7 card (Task 7 adds it), so the concept link test names this report's tier as a Repo tier; the report it opens is a floor 1 one. Version 1.4 (stage 5, Task 7): The Repo holds seven reference cards now; a proved tier 7 card is rebuilt line by line like the others, its blank lines between the three examples included. Version 1.5 (stage 5, Task 11): a refusal is read out once: the app's live region says the note and the note beside the perk is not a second live region, for each press. Version 1.6 (stage 6, Task 11): a Buy the bank can't cover is off, dashed and says how much more it needs, a press still says why, the mid-run empty note says to finish the run, and the report's link reads See how to prove while the tier isn't proved. Version 1.7 (stage 6, Task 11 fix round 1): opened mid-run from a report, a card whose tier this run has proved says it joins your cards when the run ends in place of how to prove it, the first day's tiers included from its last report; a tier neither proved keeps how to prove it, a banked one keeps its card, and from the title no card says it. Version 1.8 (stage 6, Task 11 fix round 2): mid-run, the count above the cards adds the tiers this run proved that the save hasn't banked, as 1 of 7 concepts proved, 1 more when this run ends, and 0 of 7 concepts proved, 3 more when this run ends on the first day's boss report.
+ * Decision: The Repo is a lazy part of the app, so every test waits for its Perks heading before looking, the way a player waits for it to draw. Saves and run logs are made through the same pure reducers the page uses and handed to the app as stored data, which is what a reload does. Version 1.3 (stage 5): a bug report's tier can now be 7 before The Repo has a tier 7 card (Task 7 adds it), so the concept link test names this report's tier as a Repo tier; the report it opens is a floor 1 one. Version 1.4 (stage 5, Task 7): The Repo holds seven reference cards now; a proved tier 7 card is rebuilt line by line like the others, its blank lines between the three examples included. Version 1.5 (stage 5, Task 11): a refusal is read out once: the app's live region says the note and the note beside the perk is not a second live region, for each press. Version 1.6 (stage 6, Task 11): a Buy the bank can't cover is off, dashed and says how much more it needs, a press still says why, the mid-run empty note says to finish the run, and the report's link reads See how to prove while the tier isn't proved. Version 1.7 (stage 6, Task 11 fix round 1): opened mid-run from a report, a card whose tier this run has proved says it joins your cards when the run ends in place of how to prove it, the first day's tiers included from its last report; a tier neither proved keeps how to prove it, a banked one keeps its card, and from the title no card says it. Version 1.8 (stage 6, Task 11 fix round 2): mid-run, the count above the cards adds the tiers this run proved that the save hasn't banked, as 1 of 7 concepts proved, 1 more when this run ends, and 0 of 7 concepts proved, 3 more when this run ends on the first day's boss report. Version 1.9 (stage 7): a perk's name is set larger than its price, and the price isn't bold.
  */
 import { readFileSync } from 'node:fs'
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -276,6 +276,16 @@ test('a Buy the bank cannot cover looks off and says how much more it needs', as
   expect(within(perkRow('Extra RAM')).queryByText(/^Needs/)).toBeNull()
   await user.click(linter)
   await waitFor(() => expect(screen.getByTestId('live-region')).toHaveTextContent(PERK_SHORT_NOTE))
+})
+
+// Checks a perk's name reads before its price: the name is the larger of the two and the price isn't bold.
+test('a perk name stands out more than its price', () => {
+  const css = readFileSync('src/screens/repo/repo.css', 'utf8')
+  const name = css.match(/\n\.repo-perk h3 \{[^}]*\}/)![0]
+  const price = css.match(/\n\.repo-price \{[^}]*\}/)![0]
+  expect(Number(/font-size: ([\d.]+)rem/.exec(name)![1])).toBeGreaterThanOrEqual(1.2)
+  expect(price).not.toMatch(/font-weight: 700/)
+  expect(price).not.toMatch(/font-size/)
 })
 
 // Checks the stylesheet draws a Buy the bank can't cover like one that is off: dashed and soft.

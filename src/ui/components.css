@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-21
- * Version: 1.10
+ * Date: 2026-12-22
+ * Version: 1.11
  * Intent: Styles for the shared pieces every screen uses: the page frame, the paper sheet, buttons, sticky notes, form choices and card faces, plus the title screen.
- * Decision: Every color is a palette variable, so themes and high contrast need nothing here. The hand-drawn edges come from uneven border radii, not images. Only the accent button is filled with the marker color; radios and checkboxes use ink, so the accent always means the one thing to press next; a picked card is marked with a thick ink outline for the same reason. Motion is color only (no moves, nothing bounces). Version 1.5 (stage 6, Task 11): in a list of cards such as the deck, a phone sizes each list item to half a row and the card fills its item, the way the reward grid sizes its cards, since a card's half width once resolved against its own list item. Version 1.6 (stage 6, Task 11): radios and checkboxes in a choice row draw their own 2 px ink edge on the paper, a checked radio an ink dot and a checked box an ink fill with a paper tick, because the browser's own unchecked control nearly vanished on the after hours board; under forced colors the browser's own controls come back. Version 1.7 (stage 6, Task 11): the card's key hint reads Key and its boxed number in the soft ink, and code inside words (.inline-code, from CodeText) takes the code font at the text's own size, kept on one line, a long piece wrapping only between its words. Version 1.8 (stage 6, Task 11 fix round 1): a piece kept on one line still ran past its box at 360 px and text size 1.5, so each piece is now an inline box no wider than its line: it moves to the next line whole, wraps between its words only when wider than a line, and breaks a single word only when that word alone is wider than the line. Version 1.9 (stage 6, Task 11 fix round 2): a piece and the punctuation straight after it share a .code-run that never wraps, so a full stop or comma never starts a line alone; the piece inside keeps white-space: normal, so a long one still wraps inside its box. Version 1.10 (stage 6, Task 11 fix round 3): .code-run is gone, since a piece that filled a whole line at 360 px and text size 1.5 pushed the punctuation held to it past the line's edge; punctuation after a piece may wrap to the next line like any text.
+ * Decision: Every color is a palette variable, so themes and high contrast need nothing here. The hand-drawn edges come from uneven border radii, not images. Only the accent button is filled with the marker color; radios and checkboxes use ink, so the accent always means the one thing to press next; a picked card is marked with a thick ink outline for the same reason. Motion is color only, except that a card lifts 3 px under the pointer (never under reduced motion); nothing bounces. Version 1.5 (stage 6, Task 11): in a list of cards such as the deck, a phone sizes each list item to half a row and the card fills its item, the way the reward grid sizes its cards, since a card's half width once resolved against its own list item. Version 1.6 (stage 6, Task 11): radios and checkboxes in a choice row draw their own 2 px ink edge on the paper, a checked radio an ink dot and a checked box an ink fill with a paper tick, because the browser's own unchecked control nearly vanished on the after hours board; under forced colors the browser's own controls come back. Version 1.7 (stage 6, Task 11): the card's key hint reads Key and its boxed number in the soft ink, and code inside words (.inline-code, from CodeText) takes the code font at the text's own size, kept on one line, a long piece wrapping only between its words. Version 1.8 (stage 6, Task 11 fix round 1): a piece kept on one line still ran past its box at 360 px and text size 1.5, so each piece is now an inline box no wider than its line: it moves to the next line whole, wraps between its words only when wider than a line, and breaks a single word only when that word alone is wider than the line. Version 1.9 (stage 6, Task 11 fix round 2): a piece and the punctuation straight after it share a .code-run that never wraps, so a full stop or comma never starts a line alone; the piece inside keeps white-space: normal, so a long one still wraps inside its box. Version 1.10 (stage 6, Task 11 fix round 3): .code-run is gone, since a piece that filled a whole line at 360 px and text size 1.5 pushed the punctuation held to it past the line's edge; punctuation after a piece may wrap to the next line like any text. Version 1.11 (stage 7): on a phone the settings keep Done at the bottom edge. A quiet button that starts a line lines its words up with the column, and a picked card says Picked beside its thick outline.
  */
 
 .app-main {
@@ -78,6 +78,23 @@
   }
 }
 
+/* A phone keeps Done at the bottom edge while the settings scroll behind it, and scrolls a choice the keyboard reaches clear of it. */
+@media (max-width: 47.99rem) {
+  .settings-done {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 0;
+    padding-block: 0.6rem;
+    background: var(--paper);
+    border-top: 2px solid var(--ink);
+  }
+
+  html:has(.settings-done) {
+    scroll-padding-bottom: 5.5rem;
+  }
+}
+
 /* Buttons: at least 44 by 44 px, hand-drawn corners, color-only feedback. */
 .btn {
   min-height: var(--target);
@@ -122,9 +139,14 @@
   text-decoration-thickness: 3px;
 }
 
+/* A quiet button that starts a line sits out by its own padding and hidden edge, so its words line up with the words above it. */
 @media (min-width: 34rem) {
   .btn-quiet {
     align-self: flex-start;
+  }
+
+  .actions > .btn-quiet {
+    margin-left: calc(-0.25rem - 2px);
   }
 }
 
@@ -371,6 +393,11 @@
 .card[aria-pressed='true'] {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
+}
+
+/* A picked card's top row also says Picked, which moves to a second row on a narrow card that is upgraded too. */
+.card[aria-pressed='true'] .card-top {
+  flex-wrap: wrap;
 }
 
 .card:not([aria-disabled='true']):not([data-static]):hover {

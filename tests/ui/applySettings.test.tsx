@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.1
+ * Date: 2026-12-22
+ * Version: 1.2
  * Intent: Checks the player's settings reach the page as CSS variables and data attributes, and that reduced motion leaves sound alone.
- * Decision: Tests run against a fresh element rather than the real document root, so no test leaves a theme behind for the next. The sound check runs the real app with a fake sound loader, because reduced motion and sound meet only in the running game, and it cleans the root afterwards.
+ * Decision: Tests run against a fresh element rather than the real document root, so no test leaves a theme behind for the next. The sound check runs the real app with a fake sound loader, because reduced motion and sound meet only in the running game, and it cleans the root afterwards. Version 1.2 (stage 7): the largest text's mark on the root is checked.
  */
 import { render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -19,7 +19,7 @@ import { HIGH_CONTRAST, PALETTES } from '../../src/ui/tokens.ts'
 // Clears what the app test put on the real root element.
 afterEach(() => {
   document.documentElement.removeAttribute('style')
-  for (const key of ['theme', 'contrast', 'motion']) delete document.documentElement.dataset[key]
+  for (const key of ['theme', 'contrast', 'motion', 'text']) delete document.documentElement.dataset[key]
 })
 
 // Makes a root element to apply settings to.
@@ -32,6 +32,15 @@ test('applySettings sets --text-scale to 1.5', () => {
   const root = freshRoot()
   applySettings(root, { ...DEFAULT_SAVE.settings, textScale: 1.5 }, false)
   expect(root.style.getPropertyValue('--text-scale')).toBe('1.5')
+})
+
+// Checks only the largest text marks the root, which is what a phone's roomier layouts follow, since a media query can't see the text size.
+test('only the largest text marks the root', () => {
+  const root = freshRoot()
+  for (const [textScale, mark] of [[1, 'normal'], [1.25, 'normal'], [1.5, 'largest']] as const) {
+    applySettings(root, { ...DEFAULT_SAVE.settings, textScale }, false)
+    expect(root.dataset.text).toBe(mark)
+  }
 })
 
 // Checks the palette colors land as CSS variables.

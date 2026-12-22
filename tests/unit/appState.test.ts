@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-21
- * Version: 1.2
+ * Date: 2026-12-22
+ * Version: 1.3
  * Intent: Checks the app state around the game: the run log is kept beside the game, follows every action that changes the run, and Continue run plays it back.
- * Decision: appReducer is pure, so every rule about when the log starts, grows, stays or goes is tested in Node without a page; the provider only stores what this returns. Version 1.1 (stage 6, Task 11): a typed miss that takes the last HP is logged as it lands and replays to the same lost round, so a reload can't take it back, and Continue there ends the run and clears the log. Version 1.2 (stage 6, Task 11 fix round 1): a run left on its lost round by a reload is ended on load, its share and proved tiers banked once and the log cleared, so the title offers no Continue, perks can be bought and a new run starts from that bank; going to the title from a lost round ends the run the same way.
+ * Decision: appReducer is pure, so every rule about when the log starts, grows, stays or goes is tested in Node without a page; the provider only stores what this returns. Version 1.1 (stage 6, Task 11): a typed miss that takes the last HP is logged as it lands and replays to the same lost round, so a reload can't take it back, and Continue there ends the run and clears the log. Version 1.2 (stage 6, Task 11 fix round 1): a run left on its lost round by a reload is ended on load, its share and proved tiers banked once and the log cleared, so the title offers no Continue, perks can be bought and a new run starts from that bank; going to the title from a lost round ends the run the same way. Version 1.3 (stage 7): a run ended as the page loads leaves the runLost note once.
  */
 import { expect, test } from 'vitest'
 import { DEFAULT_SAVE, loadSave, writeSave } from '../../src/core/save.ts'
@@ -220,7 +220,7 @@ test('a lost typed round is logged, replays as lost, and Continue clears the log
   expect(s.log).toBeNull()
 })
 
-// Checks a run left on its lost round by a reload or a closed tab is ended on the next load: its share is banked and its proved tiers kept, the log is cleared, and a new run then starts from that bank, so the share is banked exactly once and perks can be bought.
+// Checks a run left on its lost round by a reload or a closed tab is ended on the next load, with a note on the title that load only: its share is banked and its proved tiers kept, the log is cleared, and a new run then starts from that bank, so the share is banked exactly once and perks can be bought.
 test('a reload on a lost round banks the run once and offers no Continue', () => {
   const lost = loseAtBossAfterElite()
   expect(lost.game.typed!.status).toBe('lost')
@@ -233,12 +233,13 @@ test('a reload on a lost round banks the run once and offers no Continue', () =>
   const loaded = loadAppState(storage)
   expect(loaded.game.screen).toBe('title')
   expect(loaded.log).toBeNull()
-  expect(loaded.game.notes).toEqual([])
+  expect(loaded.game.notes).toEqual(['runLost'])
   expect(loaded.game.save.bankedBounty).toBe(ended.save.bankedBounty)
   expect(loaded.game.save.provedTiers).toEqual(ended.save.provedTiers)
   expect(storage.getItem(RUN_LOG_KEY)).toBeNull()
   expect(loadSave(storage).data.bankedBounty).toBe(ended.save.bankedBounty)
   const again = loadAppState(storage)
+  expect(again.game.notes).toEqual([])
   expect(again.game.save.bankedBounty).toBe(ended.save.bankedBounty)
   const fresh = send(loaded, { type: 'startRun', seed: 'after-loss', difficulty: 'beginner' })
   expect(fresh.log!.bankedAtStart).toBe(ended.save.bankedBounty)

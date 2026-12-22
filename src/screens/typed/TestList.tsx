@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-21
- * Version: 1.3
+ * Date: 2026-12-22
+ * Version: 1.4
  * Intent: The list of a round's checks: for each value test, what went in, what was expected and what came out, and one line per rule about how the code is written.
- * Decision: Every row says Passed or Didn't pass in words beside the check or cross, so the result never rests on an icon or a color. Rows appear one by one as the screen reveals them; the count shown is the screen's to decide. A printed output row puts Expected and Got next to each other with their real line breaks, so the two can be compared line by line. A failed rule row that carries a why line shows it under the rule as plain secondary text; a passed row holds it back. Version 1.3 (stage 6, Task 11): a printed answer that fails on a round of several lines says in words which line first parts from what was wanted (Line 2 is different., Line 5 is missing. or Line 6 is extra.), and a line that differs is also underlined, dashed, in what was printed. The words carry the meaning, so the mark is never the only signal, and the printed text itself is unchanged.
+ * Decision: Every row says Passed or Didn't pass in words beside the check or cross, so the result never rests on an icon or a color. Rows appear one by one as the screen reveals them; the count shown is the screen's to decide. A printed output row puts Expected and Got next to each other with their real line breaks, so the two can be compared line by line. A failed rule row that carries a why line shows it under the rule as plain secondary text; a passed row holds it back. Version 1.3 (stage 6, Task 11): a printed answer that fails on a round of several lines says in words which line first parts from what was wanted (Line 2 is different., Line 5 is missing. or Line 6 is extra.), and a line that differs is also underlined, dashed, in what was printed. The words carry the meaning, so the mark is never the only signal, and the printed text itself is unchanged. Version 1.4 (stage 7): a printed round's test is called What it prints, in words, where the harness's label (output) read like a name from the code.
  */
 import { Fragment } from 'react'
 import type { Challenge } from '../../challenges/types.ts'
@@ -23,6 +23,9 @@ function Mark({ passed }: { passed: boolean }) {
 function Verdict({ passed }: { passed: boolean }) {
   return <span className="test-verdict">{passed ? 'Passed' : "Didn't pass"}</span>
 }
+
+/** What a printed round's test is called, in place of the harness's own label. */
+const PRINTED_LABEL = 'What it prints'
 
 /** Where a printed answer first parts from what was wanted: the line's number, and whether it differs, is missing or is extra. */
 interface FirstDifference {
@@ -71,7 +74,7 @@ export function TestList({ result, challenge, shown }: { result: RoundResult; ch
       const off = printed && !test.passed ? firstDifference(test.expected, test.got) : null
       return (
         <li key={`t-${test.label}-${test.expected}`} className="test-row" data-passed={test.passed} data-printed={printed}>
-          <Mark passed={test.passed} /> <Verdict passed={test.passed} /> <code className="test-input">{test.label}</code>{' '}
+          <Mark passed={test.passed} /> <Verdict passed={test.passed} /> {printed ? <span className="test-input">{PRINTED_LABEL}</span> : <code className="test-input">{test.label}</code>}{' '}
           <span className="test-values">
             <span className="test-want">
               Expected <code>{test.expected}</code>

@@ -1,14 +1,14 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-21
- * Version: 1.5
+ * Date: 2026-12-22
+ * Version: 1.6
  * Intent: Checks the demo recorder turns the recorded fight into a README clip of at most 12 seconds, 800 px wide, with no metadata, and that the clip in docs/media is that clip.
- * Decision: Only the clip settings are tested here; the recording itself needs a browser, so it runs where Playwright's browsers are installed. Version 1.2 (stage 6, Task 12): the recorder has a second clip, a typed round, picked by the typed argument; it is held to 15 seconds and the same 3 MB, the moth clip's ffmpeg arguments are checked to be exactly what they were, and the typed clip's GIF gets the same width, size and metadata check as soon as it is in docs/media. Version 1.3 (stage 6, Task 12 fix round 1): the typed clip is cut from beats, each marked reading or action; reading beats are checked to play at normal speed and action beats to share the smallest speed-up that fits the clip in 15 seconds, with reading cut back in step only when it would crowd out the action. Vite is checked to start through node itself, never through npx, which Windows can't start without a shell. The typed clip's GIF check shows as skipped, not passed, until that GIF has been recorded. Version 1.4 (stage 6, Task 12 fix round 2): only the typed clip's check may skip; the moth clip is in the repo already, so a missing demo.gif fails. Version 1.5 (stage 6): a video starts later than the page it records, by a different amount each time, so the recorder flashes one color off camera and finds it in the video. The flash is found at the right moment, a video without one is refused, and the cuts move by exactly the difference.
+ * Decision: Only the clip settings are tested here; the recording itself needs a browser, so it runs where Playwright's browsers are installed. Version 1.2 (stage 6, Task 12): the recorder has a second clip, a typed round, picked by the typed argument; it is held to 15 seconds and the same 3 MB, the moth clip's ffmpeg arguments are checked to be exactly what they were, and the typed clip's GIF gets the same width, size and metadata check as soon as it is in docs/media. Version 1.3 (stage 6, Task 12 fix round 1): the typed clip is cut from beats, each marked reading or action; reading beats are checked to play at normal speed and action beats to share the smallest speed-up that fits the clip in 15 seconds, with reading cut back in step only when it would crowd out the action. Vite is checked to start through node itself, never through npx, which Windows can't start without a shell. The typed clip's GIF check shows as skipped, not passed, until that GIF has been recorded. Version 1.4 (stage 6, Task 12 fix round 2): only the typed clip's check may skip; the moth clip is in the repo already, so a missing demo.gif fails. Version 1.5 (stage 6): a video starts later than the page it records, by a different amount each time, so the recorder flashes one color off camera and finds it in the video. The flash is found at the right moment, a video without one is refused, and the cuts move by exactly the difference. Version 1.6 (stage 7): each clip builds only its own bundle, checked with a stand-in for vite, and a failed test build leaves no folder behind.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { fileURLToPath } from 'node:url'
-import { CLIP_SECONDS, CLIPS, clipFor, flashTime, gifArgs, segmentGifArgs, shiftBeats, speedFor, TYPED_CLIP_SECONDS, typedPlan, viteCommand } from '../../scripts/record-demo.ts'
+import { buildFor, CLIP_SECONDS, CLIPS, clipFor, flashTime, gifArgs, segmentGifArgs, shiftBeats, speedFor, TYPED_CLIP_SECONDS, typedPlan, viteCommand } from '../../scripts/record-demo.ts'
 import type { Beat } from '../../scripts/record-demo.ts'
 
 // Checks a fight that already fits in the clip plays at normal speed.
@@ -74,6 +74,41 @@ test('the typed argument picks the typed clip; anything else keeps the moth figh
   expect(clipFor(['moth'])).toBe('moth')
   expect(clipFor(['Typed'])).toBe('moth')
   expect(clipFor(['--typed'])).toBe('moth')
+})
+
+// Checks each clip builds only what it records: the moth fight the site as it ships, the typed round a test bundle in a temporary folder of its own, with no production build before it.
+test('each clip builds only the bundle it records', () => {
+  const builds: string[][] = []
+  // Stands in for vite and keeps what it was asked to build.
+  const run = (args: readonly string[]) => {
+    builds.push([...args])
+    return { status: 0 }
+  }
+  expect(buildFor('moth', run)).toBeNull()
+  expect(builds).toEqual([['build']])
+  const folder = buildFor('typed', run)!
+  try {
+    expect(existsSync(folder)).toBe(true)
+    expect(builds.slice(1)).toEqual([['build', '--mode', 'test', '--outDir', folder, '--emptyOutDir']])
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+  const { scripts } = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> }
+  expect(scripts['record:demo']).toBe('node scripts/record-demo.ts')
+})
+
+// Checks a test build that fails stops the recording and takes its temporary folder with it.
+test('a failed test build leaves no temporary folder behind', () => {
+  let folder = ''
+  // Stands in for a vite build that fails.
+  const run = (args: readonly string[]) => {
+    folder = args[args.indexOf('--outDir') + 1]
+    expect(existsSync(folder)).toBe(true)
+    return { status: 1 }
+  }
+  expect(() => buildFor('typed', run)).toThrow('The build failed')
+  expect(folder).not.toBe('')
+  expect(existsSync(folder)).toBe(false)
 })
 
 // Checks vite is started through node itself with the repo's own vite.js, never through npx, so the recorder starts on Windows too.

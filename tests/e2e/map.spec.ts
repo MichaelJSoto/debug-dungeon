@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-21
- * Version: 1.3
+ * Date: 2026-12-22
+ * Version: 1.4
  * Intent: Checks the floor map in a real browser on laptop, tablet and phone sizes: it fits with no sideways scroll, rooms never overlap and are big enough to tap, the arrow keys move between the rooms ahead, the deck opens, entering a room opens its fight, and a screenshot is kept of each.
- * Decision: The map test page opens a fixed-seed run just after its first fight, so every device sees the same floor with two rooms open: an elite on the left and a fight on the right. Overlap is checked on the drawn boxes, which is the only place the text size and the screen width meet. Version 1.2 (stage 6, Task 11): the open deck is measured on a 360 px phone, plain and at text size 1.5: its cards share one width of about half the list, and none spills its words. Version 1.3 (stage 6, Task 11): with two rooms open the map shows no accent and both rooms wear a solid 3 px edge, the arrow key check picks the left and right rooms by where they are drawn, and Settings opens from the map, changes the text size and comes back with focus on Settings.
+ * Decision: The map test page opens a fixed-seed run just after its first fight, so every device sees the same floor with two rooms open: an elite on the left and a fight on the right. Overlap is checked on the drawn boxes, which is the only place the text size and the screen width meet. Version 1.2 (stage 6, Task 11): the open deck is measured on a 360 px phone, plain and at text size 1.5: its cards share one width of about half the list, and none spills its words. Version 1.3 (stage 6, Task 11): with two rooms open the map shows no accent and both rooms wear a solid 3 px edge, the arrow key check picks the left and right rooms by where they are drawn, and Settings opens from the map, changes the text size and comes back with focus on Settings. Version 1.4 (stage 7): every room's word is counted on its drawn lines on three phone widths at the largest text.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -64,6 +64,30 @@ test('the map fits at text size 1.5 and on the tutorial path', async ({ page }) 
   await expectNoSidewaysScroll(page)
   await expectRoomsApart(page)
   await saveShot(page, 'map-tutorial')
+})
+
+// Checks every room's word stays on one line on a phone at the largest text, on a floor and on the tutorial path, where "Fight" once ran down five lines a letter at a time.
+test('room names stay whole on a phone at the largest text', async ({ page }) => {
+  for (const width of [360, 390, 412]) {
+    await page.setViewportSize({ width, height: 740 })
+    for (const look of ['?scale=1.5', '?tutorial&scale=1.5']) {
+      await page.goto(`/tests/e2e/map.html${look}`)
+      await expect(page.locator('.room').first()).toBeVisible()
+      const broken = await page.locator('.room').evaluateAll((rooms) =>
+        rooms.flatMap((room) => {
+          const word = room.querySelector('.room-word')!
+          const range = document.createRange()
+          range.selectNodeContents(word)
+          const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size
+          const spills = room.scrollWidth > room.clientWidth
+          return lines > 1 || spills ? [`${word.textContent} on ${lines} lines${spills ? ', past its room' : ''}`] : []
+        }),
+      )
+      expect(broken, `${look} at ${width} px`).toEqual([])
+      await expectNoSidewaysScroll(page)
+      await expectRoomsApart(page)
+    }
+  }
 })
 
 // Moves between the two open rooms with the arrow keys, opens the deck, then enters a room.

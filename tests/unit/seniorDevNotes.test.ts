@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-16
- * Version: 1.4
+ * Date: 2026-12-22
+ * Version: 1.5
  * Intent: Checks the senior dev's notes: every tutorial room has one, the between-floors note is there and stays true after a passed boss, each is short, and none uses words that blame the player.
- * Decision: The room list comes from the real tutorial floor, so a room added later without a note fails here instead of showing an empty screen. Version 1.4 (stage 5, Task 7): the walk down to floor 3 has its own note, between-floor-3, checked like floor 2's: two or three lines on what floor 3 teaches and who waits at the end, and nothing that says floor 2 was cleared, since a passed Hydra shows it too.
+ * Decision: The room list comes from the real tutorial floor, so a room added later without a note fails here instead of showing an empty screen. Version 1.4 (stage 5, Task 7): the walk down to floor 3 has its own note, between-floor-3, checked like floor 2's: two or three lines on what floor 3 teaches and who waits at the end, and nothing that says floor 2 was cleared, since a passed Hydra shows it too. Version 1.5 (stage 7): the first day's rest note is headed Rest before the boss.
  */
 import { describe, expect, test } from 'vitest'
 import { SENIOR_DEV_NOTES, mothNoteKey } from '../../src/content/seniorDevNotes.ts'
@@ -42,6 +42,11 @@ describe('senior dev notes', () => {
     expect(text('tut-t3')).toMatch(/range/)
     expect(text('tut-rest')).toMatch(/30%/)
     expect(text('boss')).toMatch(/three wires/)
+  })
+
+  // Checks the first day's rest note is headed by the choice to make, not by a number the screen already works out.
+  test("the first day's rest note is headed Rest before the boss", () => {
+    expect(SENIOR_DEV_NOTES['tut-rest'].lesson).toBe('Rest before the boss')
   })
 
   // Checks the boss's words are honest about retries: each miss costs HP, so they do run out.

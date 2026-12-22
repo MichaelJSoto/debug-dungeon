@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-21
- * Version: 1.4
+ * Date: 2026-12-22
+ * Version: 1.5
  * Intent: Layout and look of the floor map: the heading and numbers, the deck list, the pencil lines and the room buttons placed over them.
- * Decision: The board's height grows with its number of rows, and rooms sit at percentages of it, so the same floor fits a phone and a laptop without sideways scroll. A room is never wider than 40% of the board, so the two rooms of a row can't touch even at text size 1.5. Lines are drawn in the text colors: the path taken is solid ink, the ways ahead are ink, and links out of reach are dashed and lighter, so state never rests on color alone. Rooms out of reach keep their words in full ink with a dashed edge. Version 1.3 (stage 6, Task 11): the deck list stretches to the map's full width instead of shrinking to its cards, which on a phone left each card a sliver with its words broken letter by letter. Version 1.4 (stage 6, Task 11): the deck button and the quiet Settings button share a row with the open deck list under it at full width, and every open room has a 3 px ink edge, so a choice of rooms reads the same without the accent.
+ * Decision: The board's height grows with its number of rows, and rooms sit at percentages of it, so the same floor fits a phone and a laptop without sideways scroll. A room is never wider than 40% of the board, so the two rooms of a row can't touch even at text size 1.5. Lines are drawn in the text colors: the path taken is solid ink, the ways ahead are ink, and links out of reach are dashed and lighter, so state never rests on color alone. Rooms out of reach keep their words in full ink with a dashed edge. Version 1.3 (stage 6, Task 11): the deck list stretches to the map's full width instead of shrinking to its cards, which on a phone left each card a sliver with its words broken letter by letter. Version 1.4 (stage 6, Task 11): the deck button and the quiet Settings button share a row with the open deck list under it at full width, and every open room has a 3 px ink edge, so a choice of rooms reads the same without the accent. Version 1.5 (stage 7): on a phone at the largest text the icon took so much of a room that its word broke a letter or two to a line, so there the icon sits above the word.
  */
 .map-screen {
   width: min(100%, 36rem);
@@ -128,6 +128,32 @@
 .room-icon,
 .room-done {
   flex: none;
+}
+
+/* On a phone at the largest text the icon sits above the word, so the word has the room's whole width and is never broken. A cleared room's check goes beside its icon. */
+@media (max-width: 47.99rem) {
+  :root[data-text='largest'] .room {
+    display: inline-grid;
+    grid-template-columns: auto auto;
+    justify-items: center;
+    max-width: 43%;
+    padding: 0.3rem;
+    gap: 0 0.3rem;
+  }
+
+  :root[data-text='largest'] .room-word {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    overflow-wrap: normal;
+  }
+
+  :root[data-text='largest'] :is(.room-icon, .room-done, .room .visually-hidden) {
+    grid-row: 1;
+  }
+
+  :root[data-text='largest'] .room:not(:has(.room-done)) .room-icon {
+    grid-column: 1 / -1;
+  }
 }
 
 /* The pen every map icon is drawn with: no fill, the text color, round ends and joins. */
