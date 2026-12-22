@@ -1,9 +1,9 @@
 /*
  * Programmer: Michael Soto
- * Date: 2026-12-15
- * Version: 1.1
+ * Date: 2026-12-22
+ * Version: 1.2
  * Intent: The real Python editor for typed rounds: CodeMirror 6 with Python highlighting, line numbers and four-space indents.
- * Decision: Loaded on its own (React.lazy) so the first screen never waits on it. Tab indents, and CodeMirror's own Escape then Tab moves focus on, so keyboard users are never trapped. Highlight colors come from the page's theme variables, so the after hours and high contrast looks need no second style. The editor owns its text while it is open; a new value from outside (a new challenge or a code key) replaces the text only when it differs. The editor is made in a layout effect, in the same step that takes the plain box away, so no key can land between the two; it takes focus only when the plain box had it.
+ * Decision: Loaded on its own (React.lazy) so the first screen never waits on it. Tab indents, and CodeMirror's own Escape then Tab moves focus on, so keyboard users are never trapped. Highlight colors come from the page's theme variables, so the after hours and high contrast looks need no second style. The editor owns its text while it is open; a new value from outside (a new challenge or a code key) replaces the text only when it differs. The editor is made in a layout effect, in the same step that takes the plain box away, so no key can land between the two; it takes focus only when the plain box had it. Version 1.2 (stage 7): function names are no longer underlined, since an underline in an editor reads as a mistake.
  */
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
@@ -20,7 +20,6 @@ const sketchHighlight = HighlightStyle.define([
   { tag: [tags.keyword, tags.controlKeyword, tags.definitionKeyword], fontWeight: '700', color: 'var(--ink)' },
   { tag: [tags.string, tags.number, tags.bool], color: 'var(--ink-soft)' },
   { tag: tags.comment, fontStyle: 'italic', color: 'var(--ink-soft)' },
-  { tag: [tags.function(tags.variableName), tags.function(tags.definition(tags.variableName))], textDecoration: 'underline' },
 ])
 
 // Returns the extensions that lock or unlock the editor.
